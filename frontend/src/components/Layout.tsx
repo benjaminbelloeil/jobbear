@@ -3,12 +3,14 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
 import { sampleEmails, sampleGoals } from '../sample/data'
+import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
 import PageLoader from './PageLoader'
-import Sidebar from './Sidebar'
+import Sidebar, { RAIL_PADDING } from './Sidebar'
 
 export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed()
 
   const handleLogout = () => {
     tokenStorage.clear()
@@ -19,14 +21,14 @@ export default function Layout() {
   // TODO(me): replace the sample count with the length of your review-queue query.
   const items = [
     { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' as const },
-    { to: '/applications', label: 'Applications', icon: 'list' as const },
+    { to: '/applications', label: 'Applications', icon: 'applications' as const },
     { to: '/calendar', label: 'Calendar', icon: 'calendar' as const, mobileTopBar: true },
-    { to: '/resumes', label: 'Resumes', icon: 'file' as const },
+    { to: '/resumes', label: 'Resumes', icon: 'resume' as const },
     { to: '/inbox', label: 'Inbox', icon: 'inbox' as const, count: sampleEmails.length },
     {
       to: '/profile',
       label: 'Profile',
-      icon: 'user' as const,
+      icon: 'profile' as const,
       mobileTopBar: true,
       footer: true,
     },
@@ -50,8 +52,19 @@ export default function Layout() {
       >
         Skip to content
       </a>
-      <Sidebar items={items} onLogout={handleLogout} goals={goals} />
-      <main id="main" className="lg:pl-60">
+      <Sidebar
+        items={items}
+        onLogout={handleLogout}
+        goals={goals}
+        collapsed={collapsed}
+        onToggleCollapsed={toggleCollapsed}
+      />
+      <main
+        id="main"
+        className={`transition-[padding] duration-300 ease-arrive motion-reduce:transition-none ${
+          collapsed ? RAIL_PADDING : 'lg:pl-60'
+        }`}
+      >
         {/* Keyed by route so each view arrives with a short fade (continuity, not choreography). */}
         <div
           key={location.pathname}

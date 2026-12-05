@@ -16,7 +16,7 @@ const TABS = [
   { id: 'ai', label: 'AI model', icon: 'sparkle' },
   { id: 'email', label: 'Email', icon: 'mail' },
   { id: 'goals', label: 'Goals', icon: 'target' },
-  { id: 'tracking', label: 'Tracking', icon: 'chart' },
+  { id: 'tracking', label: 'Tracking', icon: 'activity' },
   { id: 'privacy', label: 'Privacy', icon: 'shield' },
 ] as const satisfies readonly TabItem<string>[]
 type TabId = (typeof TABS)[number]['id']
