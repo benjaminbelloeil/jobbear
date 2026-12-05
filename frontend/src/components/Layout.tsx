@@ -10,9 +10,12 @@ import {
   ApplicationsSkeleton,
   CalendarSkeleton,
   DashboardSkeleton,
-  FormPageSkeleton,
   InboxSkeleton,
+  NewApplicationSkeleton,
+  ProfileSkeleton,
   ResumesSkeleton,
+  SettingsSkeleton,
+  type SettingsTab,
 } from './states/skeletons'
 import Sidebar, { RAIL_PADDING } from './Sidebar'
 
@@ -83,8 +86,16 @@ export default function Layout() {
           className="view-in px-4 pt-6 pb-32 sm:px-8 lg:px-10 lg:pt-10 lg:pb-16"
         >
           {/* Page code loads here; until it arrives, that page's skeleton holds its place. */}
-          <Suspense fallback={<RouteSkeleton pathname={location.pathname} />}>
-            <Outlet />
+          <Suspense
+            fallback={<RouteSkeleton pathname={location.pathname} search={location.search} />}
+          >
+            {/* Development only: add ?skeleton to any app URL to see that page's skeleton in
+                place, at the same size as the page, to check the two still line up. */}
+            {import.meta.env.DEV && new URLSearchParams(location.search).has('skeleton') ? (
+              <RouteSkeleton pathname={location.pathname} search={location.search} />
+            ) : (
+              <Outlet />
+            )}
           </Suspense>
         </div>
       </main>
@@ -92,17 +103,24 @@ export default function Layout() {
   )
 }
 
+const SETTINGS_TABS: readonly SettingsTab[] = ['ai', 'email', 'goals', 'tracking', 'privacy']
+
 /** The skeleton that matches the page being opened, so nothing jumps when it arrives. */
-function RouteSkeleton({ pathname }: { pathname: string }) {
+function RouteSkeleton({ pathname, search }: { pathname: string; search: string }) {
   const skeleton = (() => {
     if (pathname.startsWith('/dashboard')) return <DashboardSkeleton />
-    if (pathname === '/applications/new') return <FormPageSkeleton />
+    if (pathname === '/applications/new') return <NewApplicationSkeleton />
     if (pathname.startsWith('/applications/')) return <ApplicationDetailSkeleton />
     if (pathname.startsWith('/applications')) return <ApplicationsSkeleton />
     if (pathname.startsWith('/calendar')) return <CalendarSkeleton />
     if (pathname.startsWith('/resumes')) return <ResumesSkeleton />
     if (pathname.startsWith('/inbox')) return <InboxSkeleton />
-    return <FormPageSkeleton />
+    if (pathname.startsWith('/profile')) return <ProfileSkeleton />
+    if (pathname.startsWith('/settings')) {
+      const tab = new URLSearchParams(search).get('tab')
+      return <SettingsSkeleton tab={SETTINGS_TABS.find((t) => t === tab) ?? 'ai'} />
+    }
+    return null
   })()
   return (
     <div role="status" aria-label="Loading page">

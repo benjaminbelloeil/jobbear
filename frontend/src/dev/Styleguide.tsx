@@ -31,6 +31,7 @@ import {
   CalendarSkeleton,
   DashboardSkeleton,
   InboxSkeleton,
+  NewApplicationSkeleton,
   ProfileSkeleton,
   ResumesSkeleton,
   SettingsSkeleton,
@@ -72,6 +73,13 @@ const PAGES: { id: string; label: string; skeleton: ReactNode; empty: ReactNode;
       skeleton: <ApplicationDetailSkeleton />,
       empty: <ApplicationNotFound />,
       what: 'this application',
+    },
+    {
+      id: 'new',
+      label: 'New application',
+      skeleton: <NewApplicationSkeleton />,
+      empty: <ApplicationsNoMatch />,
+      what: 'the form',
     },
     {
       id: 'inbox',
@@ -118,7 +126,7 @@ function PageStatesPreview() {
   const [pageId, setPageId] = useState(PAGES[0]!.id)
   const [state, setState] = useState<(typeof STATES)[number]>('loading')
   const page = PAGES.find((p) => p.id === pageId) ?? PAGES[0]!
-  const formPage = pageId === 'profile' || pageId === 'settings'
+  const formPage = pageId === 'profile' || pageId === 'settings' || pageId === 'new'
 
   return (
     <Panel

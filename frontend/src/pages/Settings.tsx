@@ -53,7 +53,7 @@ export default function Settings() {
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Settings sections" />
 
       <TabPanel key={tab} id={tab} className="mt-6">
-        <Suspense fallback={<SettingsTabSkeleton />}>
+        <Suspense fallback={<SettingsTabSkeleton tab={tab} />}>
           <View />
         </Suspense>
       </TabPanel>
