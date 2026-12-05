@@ -13,73 +13,222 @@
     />
     <title>JobBear</title>
     <style>
-      /* Boot splash: shown from the first byte until React mounts and replaces #root's
-         contents. Plain CSS, because Tailwind isn't loaded yet. */
-      .boot {
+      /* The loading screen. index.html paints it from the first byte; React's LoadingScreen
+         renders the same markup and takes over without a visible change, then fades it out.
+         Plain CSS on purpose: Tailwind isn't loaded yet when this first shows. */
+      /* --ls-sync: React's copy starts each animation where the splash's had got to. */
+      .ls {
         position: fixed;
         inset: 0;
+        z-index: 100;
         display: grid;
         place-items: center;
-        background: #2a1f19;
+        overflow: hidden;
+        background:
+          radial-gradient(55% 45% at 50% 44%, rgb(233 168 37 / 0.14), transparent 70%),
+          radial-gradient(120% 80% at 0% 0%, rgb(233 168 37 / 0.08), transparent 60%), #2a1f19;
+        color: #fafaf7;
+        transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
       }
-      .boot-mark {
-        display: grid;
-        place-items: center;
-        width: 96px;
-        height: 96px;
-        border-radius: 999px;
-        background: #f3f4ef;
-        animation: boot-bob 1.1s ease-in-out infinite;
+      .ls.is-leaving {
+        opacity: 0;
+        pointer-events: none;
       }
-      .boot-dots {
+      .ls-stage {
         display: flex;
-        gap: 6px;
-        justify-content: center;
-        margin-top: 22px;
+        flex-direction: column;
+        align-items: center;
+        transition:
+          transform 500ms cubic-bezier(0.16, 1, 0.3, 1),
+          filter 500ms cubic-bezier(0.16, 1, 0.3, 1);
       }
-      .boot-dots span {
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: #e9a825;
-        animation: boot-dot 1.2s ease-in-out infinite;
+      .ls.is-leaving .ls-stage {
+        transform: scale(1.06);
+        filter: blur(6px);
       }
-      .boot-dots span:nth-child(2) {
-        animation-delay: 150ms;
+      .ls-den {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: clamp(160px, 26vmin, 240px);
+        aspect-ratio: 1;
       }
-      .boot-dots span:nth-child(3) {
-        animation-delay: 300ms;
+      .ls-glow {
+        position: absolute;
+        inset: -18%;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, rgb(233 168 37 / 0.35), transparent);
+        animation: ls-glow 3.2s ease-in-out infinite;
+        animation-delay: var(--ls-sync, 0ms);
       }
-      @keyframes boot-bob {
-        50% {
-          transform: translateY(-6px);
+      .ls-disc {
+        position: absolute;
+        inset: 9%;
+        border-radius: 50%;
+        background: #f3f4ef;
+        box-shadow:
+          0 40px 70px -30px rgb(0 0 0 / 0.75),
+          inset 0 -10px 24px rgb(42 31 25 / 0.12);
+      }
+      .ls-orbit {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        fill: none;
+        stroke: rgb(243 244 239 / 0.1);
+        stroke-width: 1.5;
+        animation: ls-spin 1.6s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      .ls-orbit .ls-arc {
+        stroke: #e9a825;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-dasharray: 64 232;
+      }
+      .ls-bear {
+        position: relative;
+        width: 58%;
+        height: auto;
+        animation: ls-bob 2.4s ease-in-out infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      .ls-eyes {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: ls-blink 4.2s ease-in-out infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      .ls-word {
+        margin: 28px 0 0;
+        font-family: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+        font-size: clamp(28px, 4.2vmin, 40px);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1;
+      }
+      .ls-caption {
+        display: grid;
+        margin: 12px 0 0;
+        font-family: Onest, ui-sans-serif, system-ui, sans-serif;
+        font-size: 15px;
+        color: #d3d4c9;
+        text-align: center;
+      }
+      .ls-caption span {
+        grid-area: 1 / 1;
+        opacity: 0;
+        animation: ls-caption 7.2s ease-in-out infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      .ls-caption span:nth-child(2) {
+        animation-delay: calc(var(--ls-sync, 0ms) + 2.4s);
+      }
+      .ls-caption span:nth-child(3) {
+        animation-delay: calc(var(--ls-sync, 0ms) + 4.8s);
+      }
+      /* Full-width progress line along the bottom edge of the screen. */
+      .ls-bar {
+        position: absolute;
+        inset: auto 0 0;
+        height: 3px;
+        overflow: hidden;
+        background: rgb(243 244 239 / 0.06);
+      }
+      .ls-bar::before {
+        content: '';
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 45%;
+        background: linear-gradient(90deg, transparent, #e9a825 40%, #e9a825 60%, transparent);
+        animation: ls-bar 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      @keyframes ls-spin {
+        to {
+          transform: rotate(360deg);
         }
       }
-      @keyframes boot-dot {
+      @keyframes ls-bob {
+        50% {
+          transform: translateY(-5%);
+        }
+      }
+      @keyframes ls-glow {
+        50% {
+          opacity: 0.55;
+          transform: scale(1.08);
+        }
+      }
+      @keyframes ls-blink {
         0%,
+        92%,
         100% {
-          opacity: 0.25;
-          transform: scale(0.8);
+          transform: scaleY(1);
         }
-        50% {
+        95% {
+          transform: scaleY(0.1);
+        }
+      }
+      @keyframes ls-caption {
+        0% {
+          opacity: 0;
+          transform: translateY(6px);
+          filter: blur(2px);
+        }
+        5%,
+        28% {
           opacity: 1;
-          transform: scale(1);
+          transform: none;
+          filter: none;
+        }
+        33%,
+        100% {
+          opacity: 0;
+          transform: translateY(-6px);
+          filter: blur(2px);
+        }
+      }
+      @keyframes ls-bar {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(240%);
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot-mark,
-        .boot-dots span {
-          animation: none;
+        .ls *,
+        .ls *::before {
+          animation: none !important;
+        }
+        .ls-caption span:first-child {
+          opacity: 1;
+        }
+        .ls-bar::before {
+          width: 100%;
+          opacity: 0.6;
+        }
+        .ls-stage {
+          transition: none;
         }
       }
     </style>
   </head>
   <body>
     <div id="root">
-      <div class="boot" role="status" aria-label="Loading JobBear">
-        <div>
-          <div class="boot-mark">
-            <svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
+      <!-- Same markup as LoadingScreen.tsx: React takes it over without a visible change. -->
+      <div class="ls" role="status" aria-label="Loading JobBear">
+        <div class="ls-stage">
+          <div class="ls-den">
+            <span class="ls-glow"></span>
+            <span class="ls-disc"></span>
+            <svg class="ls-orbit" viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="47" />
+              <circle cx="50" cy="50" r="47" class="ls-arc" />
+            </svg>
+            <svg class="ls-bear" viewBox="0 0 64 64" aria-hidden="true">
               <circle cx="15" cy="16" r="11" fill="#2a1f19" />
               <circle cx="49" cy="16" r="11" fill="#2a1f19" />
               <circle cx="15" cy="16" r="5" fill="#e9a825" />
@@ -87,12 +236,19 @@
               <circle cx="32" cy="36" r="24" fill="#2a1f19" />
               <ellipse cx="32" cy="45" rx="11" ry="8.5" fill="#e9a825" />
               <ellipse cx="32" cy="40.5" rx="4.2" ry="3" fill="#2a1f19" />
-              <circle cx="23" cy="31" r="2.6" fill="#f3f4ef" />
-              <circle cx="41" cy="31" r="2.6" fill="#f3f4ef" />
+              <g class="ls-eyes">
+                <circle cx="23" cy="31" r="2.6" fill="#f3f4ef" />
+                <circle cx="41" cy="31" r="2.6" fill="#f3f4ef" />
+              </g>
             </svg>
           </div>
-          <div class="boot-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+          <p class="ls-word">JobBear</p>
+          <p class="ls-caption" aria-hidden="true">
+            <span>Opening your den…</span><span>Reading the latest replies…</span
+            ><span>Lining up your week…</span>
+          </p>
         </div>
+        <div class="ls-bar" aria-hidden="true"></div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

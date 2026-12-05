@@ -4,12 +4,12 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 
 import ErrorBoundary from './components/ErrorBoundary'
 import Layout from './components/Layout'
-import PageLoader from './components/PageLoader'
+import LoadingScreen, { RouteLoading } from './components/LoadingScreen'
 import Landing from './pages/Landing'
 import NotFound from './pages/NotFound'
 
 // The landing page loads eagerly (it's the front door); app pages load on demand behind
-// the bear loader, which keeps the first download small.
+// the loading screen, which keeps the first download small.
 const ApplicationDetail = lazy(() => import('./pages/ApplicationDetail'))
 const Applications = lazy(() => import('./pages/Applications'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -41,7 +41,7 @@ function AppRoutes() {
   // TODO(me): add a route guard that redirects to /login when there is no token.
   return (
     <ErrorBoundary resetKey={pathname}>
-      <Suspense fallback={<PageLoader />}>
+      <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route index element={<Landing />} />
           <Route path="/login" element={<Login />} />
@@ -70,6 +70,8 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AppRoutes />
+        {/* One full-page loading screen, shown while any page's code loads. */}
+        <LoadingScreen />
       </BrowserRouter>
     </QueryClientProvider>
   )

@@ -1045,31 +1045,6 @@
   }
 }
 
-/* Route loader: the bear bobs while a page chunk loads. */
-.loader-bob {
-  animation: loader-bob 1.1s ease-in-out infinite;
-}
-.loader-dot {
-  animation: loader-dot 1.2s ease-in-out infinite;
-  animation-delay: var(--d, 0ms);
-}
-@keyframes loader-bob {
-  50% {
-    transform: translateY(-6px);
-  }
-}
-@keyframes loader-dot {
-  0%,
-  100% {
-    opacity: 0.25;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 /* The sky beside the dashboard greeting (SkyMark). One arrival per phase, then a slow
    idle loop: the sun rises or sets once, rays breathe or turn, stars twinkle. */
 .sky .sky-rays,
@@ -1185,50 +1160,6 @@
   }
 }
 
-/* Page loader: a honey arc circles the bear's den while it reads; the caption cycles. */
-.loader-orbit {
-  animation: loader-orbit 1.4s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
-}
-.loader-glow {
-  animation: loader-glow 2.4s ease-in-out infinite;
-}
-.loader-caption > span {
-  grid-area: 1 / 1;
-  opacity: 0;
-  animation: loader-caption 7.2s ease-in-out infinite;
-  animation-delay: var(--d, 0ms);
-}
-@keyframes loader-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes loader-glow {
-  50% {
-    opacity: 0.55;
-    transform: scale(1.12);
-  }
-}
-@keyframes loader-caption {
-  0% {
-    opacity: 0;
-    transform: translateY(6px);
-    filter: blur(2px);
-  }
-  5%,
-  28% {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-  33%,
-  100% {
-    opacity: 0;
-    transform: translateY(-6px);
-    filter: blur(2px);
-  }
-}
-
 /* Skeletons: a soft sheen travels across, so waiting reads as progress, not a frozen page. */
 .skeleton-sheen {
   background-image: linear-gradient(
@@ -1310,21 +1241,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tip-in,
-  .loader-orbit,
-  .loader-glow,
   .skeleton-sheen,
   .form-in > * {
     animation: none !important;
   }
   .firefly {
     display: none;
-  }
-  .loader-caption > span {
-    animation: none !important;
-    opacity: 0;
-  }
-  .loader-caption > span:first-child {
-    opacity: 1;
   }
   .btn-sheen::after {
     display: none;

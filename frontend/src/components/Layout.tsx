@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { tokenStorage } from '../api/client'
 import { sampleEmails, sampleGoals } from '../sample/data'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
-import PageLoader from './PageLoader'
+import { RouteLoading } from './LoadingScreen'
 import Sidebar, { RAIL_PADDING } from './Sidebar'
 
 export default function Layout() {
@@ -70,8 +70,8 @@ export default function Layout() {
           key={location.pathname}
           className="view-in px-4 pt-6 pb-32 sm:px-8 lg:px-10 lg:pt-10 lg:pb-16"
         >
-          {/* Page code loads here, so the sidebar stays put while it does. */}
-          <Suspense fallback={<PageLoader inline />}>
+          {/* Page code loads here; the full-page loading screen covers it if it takes a while. */}
+          <Suspense fallback={<RouteLoading />}>
             <Outlet />
           </Suspense>
         </div>
