@@ -2,6 +2,7 @@ import { type CSSProperties, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
+import LoginShowcase from '../components/LoginShowcase'
 import BearMark from '../components/BearMark'
 import Icon from '../components/Icon'
 
@@ -77,7 +78,7 @@ export default function Login() {
           JobBear
         </Link>
 
-        <div className="relative z-10 mt-[8vh] max-w-md xl:mt-[16vh]">
+        <div className="relative z-10 mt-[6vh] max-w-md xl:mt-[14vh]">
           <p className="font-display text-5xl leading-[1.02] font-extrabold tracking-tight">
             {HEADLINE.map((line, i) => (
               <span key={line} className="mask-line">
@@ -89,6 +90,11 @@ export default function Login() {
             JobBear reads recruiter emails, keeps every status change on record, and shows you which
             channels get replies.
           </p>
+        </div>
+
+        {/* What it does, shown rather than told: an application moving itself along. */}
+        <div className="relative z-10 mt-auto pt-6">
+          <LoginShowcase />
         </div>
       </div>
 
