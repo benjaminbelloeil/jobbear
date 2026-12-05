@@ -1,12 +1,6 @@
 import { useId } from 'react'
 
-/**
- * idle, reading, sleeping, waving: the everyday moods.
- * watching: awake and glancing to its right (towards a form beside it).
- * shy: both paws over its eyes (someone is typing a password).
- * peeking: one paw lowered to peek (the password is shown).
- */
-export type BearMood = 'idle' | 'reading' | 'sleeping' | 'waving' | 'watching' | 'shy' | 'peeking'
+export type BearMood = 'idle' | 'reading' | 'sleeping' | 'waving'
 
 interface BearCharacterProps {
   mood?: BearMood
@@ -77,7 +71,7 @@ export default function BearCharacter({
               gives each arm its shape; honey toe pads mark the paws. The right arm hinges at
               its shoulder to wave. Reading holds the envelope instead. */}
           {mood !== 'reading' && (
-            <g className="bear-hang" fill="none" strokeLinecap="round">
+            <g fill="none" strokeLinecap="round">
               <Arm d="M66 156Q53 176 67 199" x={67} nudge={-1} />
               {/* The waving arm: curved at rest, straight while it's raised. Both share the
                   shoulder hinge; index.css cross-fades them in step with the wave. */}
@@ -121,9 +115,8 @@ export default function BearCharacter({
             </g>
           ) : (
             // Solid dot eyes, as in BearMark: calm and friendly (pupils in a ring read as a stare).
-            // The blink animates `transform`, so the glance (reading, watching) lives on a
-            // wrapper, moved in index.css.
-            <g className="bear-look">
+            // The blink animates `transform`, so the reading glance lives on a wrapper.
+            <g transform={mood === 'reading' ? 'translate(0 2)' : undefined}>
               <g className="bear-eyes">
                 <ellipse cx="78" cy="77" rx="5.5" ry="6.5" className="fill-birch-50" />
                 <ellipse cx="122" cy="77" rx="5.5" ry="6.5" className="fill-birch-50" />
@@ -149,15 +142,6 @@ export default function BearCharacter({
           </g>
         )}
 
-        {/* Shy and peeking: the paws come up from the shoulders and cover the eyes. Always
-            drawn (hidden below the body otherwise) so index.css can animate them in and out. */}
-        {mood !== 'reading' && !asleep && (
-          <g className="bear-cover-arms" strokeLinecap="round" fill="none">
-            <CoverArm side="left" />
-            <CoverArm side="right" />
-          </g>
-        )}
-
         {/* Sleeping: Z's drift up */}
         {asleep && (
           <g className="fill-honey font-display" fontWeight="800">
@@ -174,44 +158,6 @@ export default function BearCharacter({
         )}
       </g>
     </svg>
-  )
-}
-
-/**
- * An arm raised to the face: from the shoulder, up past the cheek, ending in a paw that
- * sits over the eye, toe pads pointing up. The right one mirrors the left.
- */
-function CoverArm({ side }: { side: 'left' | 'right' }) {
-  const m = side === 'left' ? 1 : -1
-  const x = (v: number) => 100 - m * (100 - v)
-  return (
-    <g className={`bear-cover bear-cover-${side}`}>
-      {/* Fills the notch between raised arm, cheek and body, so the outline rim
-          doesn't show through as a white wedge. */}
-      <path
-        d={`M${x(60)} 158Q${x(44)} 132 ${x(62)} 112L${x(78)} 130L${x(80)} 150Z`}
-        className="fill-bark"
-      />
-      <path
-        d={`M${x(66)} 158Q${x(34)} 128 ${x(70)} 92`}
-        className="stroke-bark-700"
-        strokeWidth="25"
-        opacity="0.55"
-      />
-      <path d={`M${x(66)} 158Q${x(34)} 128 ${x(70)} 92`} className="stroke-bark" strokeWidth="23" />
-      <ellipse cx={x(78)} cy="79" rx="18" ry="16" className="fill-bark" />
-      <ellipse cx={x(78)} cy="82" rx="9" ry="6.5" className="fill-honey/80" />
-      {[-9, 0, 9].map((dx) => (
-        <ellipse
-          key={dx}
-          cx={x(78) + dx}
-          cy={dx === 0 ? 68 : 70}
-          rx="3.4"
-          ry="3"
-          className="fill-honey/80"
-        />
-      ))}
-    </g>
   )
 }
 

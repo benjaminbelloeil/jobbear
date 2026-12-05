@@ -1,7 +1,9 @@
 import { type CSSProperties, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import BearCharacter, { type BearMood } from '../components/BearCharacter'
+import { motion, useReducedMotion } from 'motion/react'
+
+import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import BearMark from '../components/BearMark'
 import Icon from '../components/Icon'
 
@@ -17,14 +19,12 @@ const FIREFLIES = [
   { left: '90%', s: 3, t: 14, d: 8.5, x: -20 },
 ]
 
-const CAPTIONS: Record<BearMood, string> = {
+const CAPTIONS: Record<LoginBearPose, string> = {
   sleeping: 'Shh, the bear is napping.',
-  idle: 'The bear is up. Welcome back.',
   watching: 'The bear is up. Welcome back.',
   shy: 'No peeking. The bear is covering its eyes.',
   peeking: 'The bear is mostly covering its eyes.',
   waving: 'Go on, then.',
-  reading: 'The bear is reading.',
 }
 
 const HEADLINE = ['Find out which', 'applications', 'actually work.']
@@ -37,7 +37,10 @@ export default function Login() {
   const [field, setField] = useState<'email' | 'password' | null>(null)
   const [atButton, setAtButton] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const mood: BearMood = atButton
+  // How far along the email you've typed (0–1), so the bear's eyes follow the text.
+  const [look, setLook] = useState(0)
+  const reduce = useReducedMotion() ?? false
+  const mood: LoginBearPose = atButton
     ? 'waving'
     : field === 'password'
       ? showPassword
@@ -117,22 +120,23 @@ export default function Login() {
 
         {/* The bear sits on the floor at the wall's corner, partly behind it. Awake, it leans
             out to see the form. */}
-        <div
+        <motion.div
           aria-hidden
-          className={`bear-lean pointer-events-none absolute -right-20 bottom-8 w-60 xl:-right-24 xl:w-84 ${
-            awake ? '-translate-x-12' : 'translate-x-0'
-          }`}
+          className="pointer-events-none absolute -right-20 bottom-8 w-60 xl:-right-24 xl:w-84"
+          initial={false}
+          animate={{ x: awake ? -48 : 0 }}
+          transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 90, damping: 16 }}
         >
-          <span className="absolute inset-x-6 -bottom-2 h-8 rounded-[50%] bg-black/45 blur-md" />
-          <BearCharacter mood={mood} size={336} outlined className="relative h-auto w-full" />
-        </div>
+          <span className="absolute inset-x-8 -bottom-1 h-8 rounded-[50%] bg-black/45 blur-md" />
+          <LoginBear pose={mood} look={look} outlined className="relative h-auto w-full" />
+        </motion.div>
       </div>
 
       {/* The form side is the wall: it stands in front of the room and casts a shadow into it. */}
       <main className="relative z-10 flex items-center justify-center bg-birch px-4 py-12 lg:shadow-[-28px_0_60px_-20px_rgba(0,0,0,0.6)]">
         <div className="form-in w-full max-w-sm">
           <div className="mb-6 lg:hidden" style={order(0)}>
-            <BearCharacter mood={mood} size={84} title="JobBear" />
+            <LoginBear pose={mood} look={look} className="h-auto w-24" />
           </div>
           <h1 className="text-3xl font-extrabold tracking-tight" style={order(0)}>
             Sign in
@@ -160,6 +164,8 @@ export default function Login() {
                   autoComplete="email"
                   className="field"
                   onFocus={() => setField('email')}
+                  // For the bear's eyes only; the form's own state is still yours to add.
+                  onInput={(event) => setLook(Math.min(1, event.currentTarget.value.length / 28))}
                 />
               </span>
             </label>
