@@ -1231,34 +1231,45 @@
   }
 }
 
-/* Field errors from the browser's own checks (required, type="email"). :user-invalid only
-   matches once someone has tried to submit or has left a field they changed, so an untouched
-   form never starts out red. The message under the field depends on why: empty, or not an
-   email (an empty field still shows its placeholder). */
-.field:user-invalid {
+/* Invalid fields: just the border turns red, no fill and no glow. :user-invalid matches
+   once someone has left a field they changed, or tried to submit, so an untouched form
+   never starts out red. aria-invalid covers a wrong sign-in from the server. Nothing is
+   added below the field, so the card never moves. */
+.field:user-invalid,
+.field[aria-invalid='true'] {
   border-color: theme(--color-berry);
-  background-color: theme(--color-berry-50);
-  box-shadow:
-    0 0 0 4px rgb(178 58 85 / 0.14),
-    inset 0 1.5px 2px rgb(42 31 25 / 0.06);
 }
-.field-group:has(.field:user-invalid) .field-icon {
+.field:user-invalid:focus,
+.field[aria-invalid='true']:focus {
+  border-color: theme(--color-berry);
+  box-shadow: inset 0 1.5px 2px rgb(42 31 25 / 0.06);
+}
+.field-group:has(.field:user-invalid, .field[aria-invalid='true']) .field-icon {
   color: theme(--color-berry);
 }
-.field-error {
-  display: none;
-  align-items: flex-start;
-  gap: 0.375rem;
-  margin-top: 0.5rem;
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  color: theme(--color-berry);
+
+/* A quick, small side-to-side shake: "that didn't work". */
+.card-shake {
+  animation: card-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
-.field-error svg {
-  margin-top: 0.1rem;
+@keyframes card-shake {
+  15%,
+  85% {
+    transform: translateX(-2px);
+  }
+  30%,
+  70% {
+    transform: translateX(5px);
+  }
+  45% {
+    transform: translateX(-7px);
+  }
+  60% {
+    transform: translateX(7px);
+  }
 }
-.field-group:has(.field:user-invalid:placeholder-shown) ~ .field-error-missing,
-.field-group:has(.field:user-invalid:not(:placeholder-shown)) ~ .field-error-format {
-  display: flex;
-  animation: view-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+@media (prefers-reduced-motion: reduce) {
+  .card-shake {
+    animation: none;
+  }
 }
