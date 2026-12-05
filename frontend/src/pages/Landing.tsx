@@ -7,6 +7,10 @@ import Comparison from '../components/landing/Comparison'
 import HowItWorks from '../components/landing/HowItWorks'
 import SiteFooter from '../components/landing/SiteFooter'
 import SiteHeader, { type NavLink } from '../components/landing/SiteHeader'
+import WaitlistForm, {
+  type WaitlistPass,
+  type WaitlistStatus,
+} from '../components/landing/WaitlistForm'
 import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
@@ -79,6 +83,20 @@ const PASSES = [
     featured: true,
   },
 ]
+
+const WAITLIST_PASSES: WaitlistPass[] = PASSES.map((pass) => ({
+  value: pass.featured ? 'season' : 'hunt',
+  name: pass.name,
+  founding: pass.founding,
+  days: pass.days,
+}))
+
+/** Development only: `/?waitlist=sending|done|error#reserve` previews each form state. */
+function previewWaitlistStatus(): WaitlistStatus | null {
+  if (!import.meta.env.DEV) return null
+  const value = new URLSearchParams(window.location.search).get('waitlist')
+  return value === 'sending' || value === 'done' || value === 'error' ? value : null
+}
 
 const PASS_FEATURES = [
   'Everything in self-hosted',
@@ -460,33 +478,16 @@ export default function Landing() {
               </p>
             </div>
             <div>
-              {/* TODO(me): store the email and which pass they want (waitlist endpoint or a form
-                service), and count submissions: this is the willingness-to-pay test in
-                docs/replica/pricing.md. Later this becomes a pre-sale checkout. */}
-              <form
-                aria-labelledby="reserve-title"
-                className="flex flex-col gap-2 sm:flex-row"
-                onSubmit={(e) => e.preventDefault()}
-              >
-                <label htmlFor="waitlist-email" className="sr-only">
-                  Email
-                </label>
-                <input
-                  id="waitlist-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  placeholder="you@example.com"
-                  aria-describedby="reserve-note"
-                  className="field py-3"
-                />
-                <button type="submit" className="btn-primary shrink-0 btn-lift btn-lg">
-                  Reserve my pass
-                </button>
-              </form>
-              <p id="reserve-note" className="mt-3 text-sm text-bark-500">
-                We’ll email you once, when Cloud opens. Nothing is charged today.
-              </p>
+              {/* TODO(me) 6.10b: store the email and which pass they want (waitlist endpoint
+                or a form service), and count submissions: this is the willingness-to-pay test.
+                Pass `onSubmit` (read `email` and `pass` from FormData) and drive `status`:
+                'sending' while the request runs, then 'done' or 'error'. Later this becomes a
+                pre-sale checkout. */}
+              <WaitlistForm
+                labelledBy="reserve-title"
+                passes={WAITLIST_PASSES}
+                status={previewWaitlistStatus() ?? 'idle'}
+              />
             </div>
           </div>
         </section>
