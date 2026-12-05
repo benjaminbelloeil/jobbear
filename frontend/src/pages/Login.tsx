@@ -27,6 +27,8 @@ const FEATURES: { icon: IconName; title: string; detail: string }[] = [
   { icon: 'chart', title: 'Shows what works', detail: 'Reply rates by channel' },
 ]
 
+const REPO_URL = 'https://github.com/benjaminbelloeil/jobbear'
+
 const order = (i: number) => ({ '--i': i }) as CSSProperties
 
 export default function Login() {
@@ -125,90 +127,174 @@ export default function Login() {
         </div>
       </div>
 
-      {/* The form side is the wall: it stands in front of the room and casts a shadow into it. */}
-      <main className="relative z-10 flex items-center justify-center bg-birch px-4 py-12 lg:shadow-[-28px_0_60px_-20px_rgba(0,0,0,0.6)]">
-        <div className="form-in w-full max-w-sm">
-          {/* The bear watches the form from above it: it follows the email as you type,
-              covers its eyes for the password and waves at the button. */}
-          <div className="mb-5 flex justify-center" style={order(0)}>
-            <LoginBear pose={mood} look={look} className="h-auto w-28 sm:w-32" />
-          </div>
-          <h1 className="text-center text-3xl font-extrabold tracking-tight" style={order(0)}>
-            Sign in
-          </h1>
-          <p className="mt-1.5 text-center text-bark-500" style={order(1)}>
-            Welcome back to your den.
-          </p>
+      {/* The form side is the wall: it stands in front of the room and casts a shadow into it.
+          A soft honey light and a faint dot texture keep it from reading as a blank page. */}
+      <main className="relative z-10 flex items-center justify-center overflow-hidden bg-birch px-4 pt-[4.5rem] pb-6 lg:shadow-[-28px_0_60px_-20px_rgba(0,0,0,0.6)]">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_45%_at_50%_30%,rgb(233_168_37/0.16),transparent_70%)]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgb(42_31_25/0.09)_1px,transparent_1.5px)] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)] bg-size-[20px_20px]"
+        />
 
-          <form
-            className="form-in mt-8 space-y-5"
-            style={order(2)}
-            // Until login is wired, Enter must not do a native GET with the password in the URL.
-            onSubmit={(event) => event.preventDefault()}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
-            }}
+        <div className="form-in relative w-full max-w-[26rem]">
+          {/* The card, with the bear sitting on its top edge watching the form. */}
+          <div
+            className="relative rounded-[1.75rem] bg-birch-50 px-6 pt-20 pb-7 shadow-[0_40px_80px_-40px_rgba(42,31,25,0.45),0_2px_6px_rgba(42,31,25,0.05)] ring-1 ring-birch-200 sm:px-9 sm:pb-9"
+            style={order(0)}
           >
-            <label className="block" style={order(0)}>
-              <span className="label">Email</span>
-              <span className="field-group mt-1.5">
-                <Icon name="mail" size={16} className="field-icon" />
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  className="field"
-                  onFocus={() => setField('email')}
-                  // For the bear's eyes only; the form's own state is still yours to add.
-                  onInput={(event) => setLook(Math.min(1, event.currentTarget.value.length / 28))}
-                />
-              </span>
-            </label>
-            {/* A div, not a label: the show/hide button must not join the field's name. */}
-            <div style={order(1)}>
-              <label htmlFor="login-password" className="label">
-                Password
-              </label>
-              <span className="field-group mt-1.5">
-                <Icon name="lock" size={16} className="field-icon" />
-                <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  autoComplete="current-password"
-                  className="field pr-12"
-                  onFocus={() => setField('password')}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((shown) => !shown)}
-                  onFocus={() => setField('password')}
-                  aria-label="Show password"
-                  aria-pressed={showPassword}
-                  className="absolute top-1/2 right-1.5 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-control text-bark-500 transition-colors hover:bg-birch-200 hover:text-bark"
-                >
-                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
-                </button>
-              </span>
+            {/* It follows the email as you type, covers its eyes for the password and waves
+                at the button. */}
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-birch-50 p-1.5 shadow-[0_14px_30px_-14px_rgba(42,31,25,0.5)] ring-1 ring-birch-200">
+              <LoginBear pose={mood} look={look} className="h-auto w-28 sm:w-32" />
             </div>
-            {/* TODO(me): error message here: <p role="alert" className="text-sm text-berry">…</p> */}
-            <button
-              type="submit"
-              className="btn-sheen group btn-primary w-full py-2.5"
-              style={order(2)}
-              onMouseEnter={() => setAtButton(true)}
-              onMouseLeave={() => setAtButton(false)}
-              onFocus={() => setAtButton(true)}
-              onBlur={() => setAtButton(false)}
+
+            <div className="form-in">
+              <h1 className="text-center text-3xl font-extrabold tracking-tight" style={order(0)}>
+                Welcome back
+              </h1>
+              <p className="mt-1.5 text-center text-bark-500" style={order(1)}>
+                Sign in to your den.
+              </p>
+
+              <form
+                className="form-in mt-7 space-y-5"
+                style={order(2)}
+                // Until login is wired, Enter must not do a native GET with the password in the URL.
+                onSubmit={(event) => event.preventDefault()}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
+                }}
+              >
+                <label className="block" style={order(0)}>
+                  <span className="label">Email</span>
+                  <span className="field-group mt-1.5">
+                    <Icon name="mail" size={16} className="field-icon" />
+                    <input
+                      type="email"
+                      name="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      className="field"
+                      onFocus={() => setField('email')}
+                      // For the bear's eyes only; the form's own state is still yours to add.
+                      onInput={(event) =>
+                        setLook(Math.min(1, event.currentTarget.value.length / 28))
+                      }
+                    />
+                  </span>
+                </label>
+                {/* A div, not a label: the show/hide button must not join the field's name. */}
+                <div style={order(1)}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <label htmlFor="login-password" className="label">
+                      Password
+                    </label>
+                    {/* Self-hosted JobBear has one account, set in your .env, so "forgot it"
+                        means resetting the hash there: the guide shows how. */}
+                    <a
+                      href={`${REPO_URL}/blob/main/docs/self-hosting.md`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-control text-xs font-medium text-bark-500 underline-offset-4 hover:text-bark hover:underline"
+                    >
+                      Forgot it?
+                    </a>
+                  </div>
+                  <span className="field-group mt-1.5">
+                    <Icon name="lock" size={16} className="field-icon" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      name="password"
+                      autoComplete="current-password"
+                      placeholder="••••••••"
+                      className="field pr-12"
+                      onFocus={() => setField('password')}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((shown) => !shown)}
+                      onFocus={() => setField('password')}
+                      aria-label="Show password"
+                      aria-pressed={showPassword}
+                      className="absolute top-1/2 right-1.5 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-control text-bark-500 transition-colors hover:bg-birch-200 hover:text-bark"
+                    >
+                      <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
+                    </button>
+                  </span>
+                </div>
+                {/* TODO(me): keep the session longer when this is ticked (read `remember`). */}
+                <label className="flex items-center gap-2.5 text-sm text-bark-700" style={order(2)}>
+                  <input type="checkbox" name="remember" className="checkbox mt-0" />
+                  Keep me signed in on this device
+                </label>
+                {/* TODO(me): error message here: <p role="alert" className="text-sm text-berry">…</p> */}
+                <button
+                  type="submit"
+                  className="btn-sheen group btn-primary w-full py-3"
+                  style={order(3)}
+                  onMouseEnter={() => setAtButton(true)}
+                  onMouseLeave={() => setAtButton(false)}
+                  onFocus={() => setAtButton(true)}
+                  onBlur={() => setAtButton(false)}
+                >
+                  Sign in
+                  <Icon
+                    name="arrowRight"
+                    size={16}
+                    className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                  />
+                </button>
+              </form>
+
+              <div className="my-5 flex items-center gap-3 text-xs text-bark-500" style={order(3)}>
+                <span className="h-px flex-1 bg-birch-200" />
+                or
+                <span className="h-px flex-1 bg-birch-200" />
+              </div>
+
+              {/* TODO(me): once the route guard exists, point this at the public demo route. */}
+              <Link to="/dashboard" className="group btn-soft w-full py-3" style={order(4)}>
+                <Icon name="sparkle" size={16} className="text-honey-800" />
+                Look around the demo first
+                <Icon
+                  name="arrowRight"
+                  size={15}
+                  className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                />
+              </Link>
+            </div>
+          </div>
+
+          <footer
+            className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-bark-500"
+            style={order(1)}
+          >
+            <a
+              href={`${REPO_URL}/blob/main/docs/self-hosting.md`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-control hover:text-bark"
             >
-              Sign in
-              <Icon
-                name="arrowRight"
-                size={16}
-                className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
-              />
-            </button>
-          </form>
+              <Icon name="home" size={14} />
+              Self-host it free
+            </a>
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-control hover:text-bark"
+            >
+              <Icon name="github" size={14} />
+              Source on GitHub
+            </a>
+            <Link to="/" className="rounded-control hover:text-bark">
+              jobbear.org
+            </Link>
+          </footer>
         </div>
       </main>
     </div>
