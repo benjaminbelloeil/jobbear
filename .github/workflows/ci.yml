@@ -15,13 +15,15 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # A real Postgres 16 runs next to the job, so tests and migrations hit the same database
+    # engine as production (enums, indexes and constraints behave exactly as they will live).
     services:
       postgres:
         image: postgres:16
         env:
           POSTGRES_USER: jobbear
           POSTGRES_PASSWORD: jobbear
-          POSTGRES_DB: jobbear_test
+          POSTGRES_DB: jobbear
         ports:
           - 5432:5432
         options: >-
@@ -30,9 +32,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql+psycopg://jobbear:jobbear@localhost:5432/jobbear_test
+      # Two databases: migrations run on an empty `jobbear`, tests build their own tables in
+      # `jobbear_test` (conftest drops and recreates them), so neither step hides the other.
+      # Throwaway credentials for the CI-only container, not real secrets.
+      DATABASE_URL: postgresql+psycopg://jobbear:jobbear@localhost:5432/jobbear
       TEST_DATABASE_URL: postgresql+psycopg://jobbear:jobbear@localhost:5432/jobbear_test
       JWT_SECRET: ci-secret
+      PGPASSWORD: jobbear
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -44,6 +50,18 @@ jobs:
         run: uv run ruff check . && uv run ruff format --check .
       - name: Type check
         run: uv run mypy app alembic tests
+      # Migration smoke test. Tests build tables straight from the models, so on their own they
+      # can't notice a migration that is broken or forgotten. This replays every migration on
+      # an empty database, fails if the models have changes no migration covers (alembic
+      # check), and proves each downgrade works by going all the way down and back up.
+      - name: Migrations
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - name: Create test database
+        run: psql -h localhost -U jobbear -d jobbear -c "CREATE DATABASE jobbear_test"
       - name: Test
         run: uv run pytest --cov=app --cov-report=term-missing
 
@@ -61,6 +79,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
