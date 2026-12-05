@@ -1,8 +1,6 @@
 import { type CSSProperties, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { motion, useReducedMotion } from 'motion/react'
-
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import BearMark from '../components/BearMark'
 import Icon from '../components/Icon'
@@ -19,14 +17,6 @@ const FIREFLIES = [
   { left: '90%', s: 3, t: 14, d: 8.5, x: -20 },
 ]
 
-const CAPTIONS: Record<LoginBearPose, string> = {
-  sleeping: 'Shh, the bear is napping.',
-  watching: 'The bear is up. Welcome back.',
-  shy: 'No peeking. The bear is covering its eyes.',
-  peeking: 'The bear is mostly covering its eyes.',
-  waving: 'Go on, then.',
-}
-
 const HEADLINE = ['Find out which', 'applications', 'actually work.']
 
 const order = (i: number) => ({ '--i': i }) as CSSProperties
@@ -39,7 +29,6 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   // How far along the email you've typed (0–1), so the bear's eyes follow the text.
   const [look, setLook] = useState(0)
-  const reduce = useReducedMotion() ?? false
   const mood: LoginBearPose = atButton
     ? 'waving'
     : field === 'password'
@@ -49,7 +38,6 @@ export default function Login() {
       : field === 'email'
         ? 'watching'
         : 'sleeping'
-  const awake = mood !== 'sleeping'
 
   // TODO(me): controlled form state, submit with api.post<TokenResponse>('/auth/login', ...),
   //           store the token with tokenStorage.set, show errors, navigate to /dashboard.
@@ -102,46 +90,20 @@ export default function Login() {
             channels get replies.
           </p>
         </div>
-
-        {/* The room: a floor the bear sits on, and the shadow the wall (the form side) casts
-            back into it. */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-[linear-gradient(to_bottom,transparent,rgb(0_0_0/0.28))]"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-32 h-px bg-birch/6"
-        />
-
-        <p aria-hidden className="relative z-10 mt-auto max-w-[16rem] text-sm text-birch-300">
-          {CAPTIONS[mood]}
-        </p>
-
-        {/* The bear sits on the floor at the wall's corner, partly behind it. Awake, it leans
-            out to see the form. */}
-        <motion.div
-          aria-hidden
-          className="pointer-events-none absolute -right-20 bottom-8 w-60 xl:-right-24 xl:w-84"
-          initial={false}
-          animate={{ x: awake ? -48 : 0 }}
-          transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 90, damping: 16 }}
-        >
-          <span className="absolute inset-x-8 -bottom-1 h-8 rounded-[50%] bg-black/45 blur-md" />
-          <LoginBear pose={mood} look={look} outlined className="relative h-auto w-full" />
-        </motion.div>
       </div>
 
       {/* The form side is the wall: it stands in front of the room and casts a shadow into it. */}
       <main className="relative z-10 flex items-center justify-center bg-birch px-4 py-12 lg:shadow-[-28px_0_60px_-20px_rgba(0,0,0,0.6)]">
         <div className="form-in w-full max-w-sm">
-          <div className="mb-6 lg:hidden" style={order(0)}>
-            <LoginBear pose={mood} look={look} className="h-auto w-24" />
+          {/* The bear watches the form from above it: it follows the email as you type,
+              covers its eyes for the password and waves at the button. */}
+          <div className="mb-5 flex justify-center" style={order(0)}>
+            <LoginBear pose={mood} look={look} className="h-auto w-28 sm:w-32" />
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight" style={order(0)}>
+          <h1 className="text-center text-3xl font-extrabold tracking-tight" style={order(0)}>
             Sign in
           </h1>
-          <p className="mt-1.5 text-bark-500" style={order(1)}>
+          <p className="mt-1.5 text-center text-bark-500" style={order(1)}>
             Welcome back to your den.
           </p>
 

@@ -9,16 +9,14 @@ import {
 import { useEffect, useId, useState } from 'react'
 
 /**
- * The login bear, rigged rather than drawn per pose. Each arm is a two-bone chain
- * (shoulder → elbow → paw): only the paw has a target, it moves there on a spring, and the
- * elbow is solved every frame. So every change of pose is one continuous, interruptible
- * motion, never a swap between drawings. Eyes open, close and look the same way.
+ * The login bear: just the head, in a round frame above the form. Paws rise from the bottom
+ * of the frame on springs, so every change of pose is one continuous, interruptible motion.
  *
- *   sleeping  eyes shut, arms down, Z's
+ *   sleeping  eyes shut, Z's
  *   watching  awake, eyes follow `look` (how far along the email you've typed)
  *   shy       both paws over the eyes (typing a password)
- *   peeking   one paw drops to the cheek (password shown)
- *   waving    right paw up and waving (at the Sign in button)
+ *   peeking   one paw drops (password shown)
+ *   waving    a paw comes up and waves (at the Sign in button)
  */
 export type LoginBearPose = 'sleeping' | 'watching' | 'shy' | 'peeking' | 'waving'
 
@@ -27,123 +25,71 @@ interface LoginBearProps {
   /** 0–1: where the eyes look along the field being typed in. */
   look?: number
   className?: string
-  /** Trace a birch rim so the bark bear reads on a bark background. */
-  outlined?: boolean
 }
 
 type Point = readonly [number, number]
 
-// Artboard 240 × 280. Bone lengths are equal, so the reach is 2 × BONE.
-const BONE = 44
-const SHOULDER_L: Point = [82, 180]
-const SHOULDER_R: Point = [158, 180]
-const EYE_L: Point = [98, 96]
-const EYE_R: Point = [142, 96]
+// Artboard 200 × 200, framed by a circle at its center.
+const EYE_L: Point = [82, 108]
+const EYE_R: Point = [118, 108]
+// Forearms grow from below the frame; only the part inside the circle shows.
+const BASE_L: Point = [62, 240]
+const BASE_R: Point = [138, 240]
+const HIDDEN_L: Point = [62, 236]
+const HIDDEN_R: Point = [138, 236]
 
 const PAWS: Record<LoginBearPose, { left: Point; right: Point }> = {
-  sleeping: { left: [68, 250], right: [172, 250] },
-  watching: { left: [68, 250], right: [172, 250] },
-  shy: { left: [EYE_L[0] + 2, EYE_L[1] + 2], right: [EYE_R[0] - 2, EYE_R[1] + 2] },
-  peeking: { left: [86, 140], right: [EYE_R[0] - 2, EYE_R[1] + 2] },
-  waving: { left: [68, 250], right: [210, 92] },
+  sleeping: { left: HIDDEN_L, right: HIDDEN_R },
+  watching: { left: HIDDEN_L, right: HIDDEN_R },
+  shy: { left: [EYE_L[0], EYE_L[1] + 3], right: [EYE_R[0], EYE_R[1] + 3] },
+  peeking: { left: [70, 160], right: [EYE_R[0], EYE_R[1] + 3] },
+  waving: { left: HIDDEN_L, right: [158, 132] },
 }
 // The wave swings the raised paw between these two points.
-const WAVE_ALT: Point = [196, 76]
+const WAVE_ALT: Point = [150, 118]
 
-const ARM_SPRING = { stiffness: 140, damping: 17, mass: 0.9 }
+const PAW_SPRING = { stiffness: 150, damping: 16, mass: 0.9 }
 const EYE_SPRING = { stiffness: 420, damping: 32 }
-const HEAD_SPRING = { stiffness: 120, damping: 16 }
 const INSTANT = { stiffness: 2000, damping: 120 }
 
-/** Two-bone IK: where the elbow sits for a paw at `target`, bending outwards. */
-function solveElbow(shoulder: Point, target: Point, outward: -1 | 1): Point {
-  const dx = target[0] - shoulder[0]
-  const dy = target[1] - shoulder[1]
-  const d = Math.min(Math.hypot(dx, dy), BONE * 2 - 0.01)
-  const base = Math.atan2(dy, dx)
-  const bend = Math.acos(d / (2 * BONE))
-  const a = [base + bend, base - bend].map(
-    (angle) =>
-      [shoulder[0] + BONE * Math.cos(angle), shoulder[1] + BONE * Math.sin(angle)] as const,
-  )
-  // Pick the elbow that sits further out to the bear's side.
-  return outward < 0 ? (a[0]![0] < a[1]![0] ? a[0]! : a[1]!) : a[0]![0] > a[1]![0] ? a[0]! : a[1]!
-}
-
-/** The paw clamped to the arm's reach, so a far target straightens the arm instead. */
-function reach(shoulder: Point, target: Point): Point {
-  const dx = target[0] - shoulder[0]
-  const dy = target[1] - shoulder[1]
-  const d = Math.hypot(dx, dy)
-  const max = BONE * 2 - 0.01
-  if (d <= max) return target
-  return [shoulder[0] + (dx / d) * max, shoulder[1] + (dy / d) * max]
-}
-
-function Arm({
-  shoulder,
-  x,
-  y,
-  outward,
-}: {
-  shoulder: Point
-  x: MotionValue<number>
-  y: MotionValue<number>
-  outward: -1 | 1
-}) {
-  const geometry = useTransform(() => {
-    const paw = reach(shoulder, [x.get(), y.get()])
-    const elbow = solveElbow(shoulder, paw, outward)
-    const len = Math.hypot(paw[0] - elbow[0], paw[1] - elbow[1]) || 1
-    const dir: Point = [(paw[0] - elbow[0]) / len, (paw[1] - elbow[1]) / len]
-    return { paw, elbow, dir }
-  })
-  const d = useTransform(() => {
-    const { paw, elbow } = geometry.get()
-    return `M${shoulder[0]} ${shoulder[1]}L${elbow[0]} ${elbow[1]}L${paw[0]} ${paw[1]}`
-  })
-  const pawX = useTransform(() => geometry.get().paw[0])
-  const pawY = useTransform(() => geometry.get().paw[1])
-  // Three toe pads ahead of the palm, along the forearm and fanned across it: one path.
+function Paw({ base, x, y }: { base: Point; x: MotionValue<number>; y: MotionValue<number> }) {
+  const arm = useTransform(() => `M${base[0]} ${base[1]}L${x.get()} ${y.get()}`)
+  // Toe pads fan out above the palm, tilted the way the forearm points.
   const toes = useTransform(() => {
-    const { paw, dir } = geometry.get()
+    const dx = x.get() - base[0]
+    const dy = y.get() - base[1]
+    const len = Math.hypot(dx, dy) || 1
+    const dir: Point = [dx / len, dy / len]
     const perp: Point = [-dir[1], dir[0]]
     return [-6.5, 0, 6.5]
       .map((spread) => {
-        const cx = paw[0] + dir[0] * 9 + perp[0] * spread
-        const cy = paw[1] + dir[1] * 9 + perp[1] * spread
+        const cx = x.get() + dir[0] * 9 + perp[0] * spread
+        const cy = y.get() + dir[1] * 9 + perp[1] * spread
         return `M${cx - 3} ${cy}a3 3 0 1 0 6 0a3 3 0 1 0-6 0`
       })
       .join('')
   })
-
   return (
-    <g strokeLinecap="round" strokeLinejoin="round" fill="none">
-      {/* A lighter edge first, so the arm still reads where it crosses the bark head. */}
-      <motion.path d={d} className="stroke-bark-700" strokeWidth={28} />
-      <motion.path d={d} className="stroke-bark" strokeWidth={23} />
+    <g strokeLinecap="round" fill="none">
+      <motion.path d={arm} className="stroke-bark-700" strokeWidth={27} />
+      <motion.path d={arm} className="stroke-bark" strokeWidth={22} />
       <motion.ellipse
-        cx={pawX}
-        cy={pawY}
+        cx={x}
+        cy={y}
         rx={15}
         ry={14}
         className="fill-bark stroke-bark-700"
         strokeWidth={2}
       />
-      <motion.ellipse cx={pawX} cy={pawY} rx={6.5} ry={5.5} className="fill-honey/85" />
+      <motion.ellipse cx={x} cy={y} rx={6.5} ry={5.5} className="fill-honey/85" />
       <motion.path d={toes} className="fill-honey/85" stroke="none" />
     </g>
   )
 }
 
-export default function LoginBear({
-  pose,
-  look = 0.5,
-  className = '',
-  outlined = false,
-}: LoginBearProps) {
+export default function LoginBear({ pose, look = 0.5, className = '' }: LoginBearProps) {
   const reduce = useReducedMotion() ?? false
-  const rimId = useId()
+  const clipId = useId()
   const awake = pose !== 'sleeping'
   const covered = pose === 'shy'
 
@@ -176,13 +122,13 @@ export default function LoginBear({
     return () => window.clearInterval(id)
   }, [pose, reduce])
 
-  const arm = reduce ? INSTANT : ARM_SPRING
+  const pawCfg = reduce ? INSTANT : PAW_SPRING
   const paws = PAWS[pose]
   const right = pose === 'waving' && swing ? WAVE_ALT : paws.right
-  const lx = useSpring(paws.left[0], arm)
-  const ly = useSpring(paws.left[1], arm)
-  const rx = useSpring(right[0], arm)
-  const ry = useSpring(right[1], arm)
+  const lx = useSpring(paws.left[0], pawCfg)
+  const ly = useSpring(paws.left[1], pawCfg)
+  const rx = useSpring(right[0], pawCfg)
+  const ry = useSpring(right[1], pawCfg)
   useEffect(() => {
     lx.set(paws.left[0])
     ly.set(paws.left[1])
@@ -197,108 +143,83 @@ export default function LoginBear({
   const lookY = useSpring(0, eyeCfg)
   useEffect(() => {
     open.set(awake && !blink && !covered ? 1 : 0)
-    lookX.set(pose === 'watching' ? -0.7 + look * 1.6 : pose === 'waving' ? 0.6 : 0)
-    lookY.set(pose === 'watching' ? 0.6 : 0)
+    lookX.set(pose === 'watching' ? -0.8 + look * 1.6 : 0)
+    lookY.set(pose === 'watching' ? 0.7 : 0)
   }, [open, lookX, lookY, awake, blink, covered, pose, look])
-  const eyeRy = useTransform(() => 1.3 + open.get() * 6.4)
-  const leftEyeX = useTransform(() => EYE_L[0] + lookX.get() * 6)
-  const rightEyeX = useTransform(() => EYE_R[0] + lookX.get() * 6)
-  const eyeY = useTransform(() => EYE_L[1] + lookY.get() * 4)
-
-  // The head turns a little towards whatever it's looking at, and dips when shy.
-  const headCfg = reduce ? INSTANT : HEAD_SPRING
-  const headTilt = useSpring(0, headCfg)
-  const headDrop = useSpring(0, headCfg)
-  useEffect(() => {
-    headTilt.set(pose === 'watching' ? (look - 0.5) * 8 + 3 : pose === 'waving' ? -4 : 0)
-    headDrop.set(pose === 'sleeping' ? 5 : 0)
-  }, [headTilt, headDrop, pose, look])
+  const eyeRy = useTransform(() => 1.2 + open.get() * 5.6)
+  const leftEyeX = useTransform(() => EYE_L[0] + lookX.get() * 5)
+  const rightEyeX = useTransform(() => EYE_R[0] + lookX.get() * 5)
+  const eyeY = useTransform(() => EYE_L[1] + lookY.get() * 3.5)
+  // The head follows its eyes a little, so looking reads as the whole bear turning.
+  const headX = useTransform(() => lookX.get() * 3)
 
   return (
-    <svg viewBox="0 0 240 280" className={`overflow-visible ${className}`} aria-hidden="true">
-      {outlined && (
-        <defs>
-          {/* Grow the silhouette evenly (blur the alpha, then threshold it) and paint it
-              birch behind the bear. Fixed region with room for the raised arm. */}
-          <filter id={rimId} filterUnits="userSpaceOnUse" x="-60" y="-60" width="360" height="400">
-            <feGaussianBlur in="SourceAlpha" stdDeviation="3.4" result="soft" />
-            <feComponentTransfer in="soft" result="grown">
-              <feFuncA type="linear" slope="30" intercept="-0.9" />
-            </feComponentTransfer>
-            <feFlood className="bear-rim" />
-            <feComposite in2="grown" operator="in" result="rim" />
-            <feMerge>
-              <feMergeNode in="rim" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-      )}
-      <g filter={outlined ? `url(#${rimId})` : undefined}>
-        {/* Body, breathing slowly */}
-        <motion.g
-          style={{ originX: '50%', originY: '100%' }}
-          animate={reduce ? undefined : { scaleY: [1, 1.018, 1] }}
-          transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-        >
-          <ellipse cx="120" cy="226" rx="76" ry="56" className="fill-bark" />
-          <ellipse cx="120" cy="236" rx="42" ry="34" className="fill-bark-700" />
-        </motion.g>
+    <svg viewBox="0 0 200 200" className={`overflow-visible ${className}`} aria-hidden="true">
+      <defs>
+        <clipPath id={clipId}>
+          <circle cx="100" cy="100" r="96" />
+        </clipPath>
+      </defs>
 
-        {/* Head */}
-        <motion.g style={{ rotate: headTilt, y: headDrop, originX: '50%', originY: '85%' }}>
-          <circle cx="60" cy="52" r="26" className="fill-bark" />
-          <circle cx="60" cy="52" r="12" className="fill-honey" />
-          <circle cx="180" cy="52" r="26" className="fill-bark" />
-          <circle cx="180" cy="52" r="12" className="fill-honey" />
-          <circle cx="120" cy="104" r="64" className="fill-bark" />
-          <ellipse cx="120" cy="130" rx="30" ry="23" className="fill-honey" />
-          <ellipse cx="120" cy="119" rx="10" ry="7" className="fill-bark" />
+      {/* The frame: a warm honey disc the bear sits in. */}
+      <circle cx="100" cy="100" r="96" className="fill-honey-50" />
+      <circle cx="100" cy="100" r="95" fill="none" className="stroke-honey/40" strokeWidth="2" />
+
+      <g clipPath={`url(#${clipId})`}>
+        <motion.g style={{ x: headX }}>
+          {/* Shoulders peek in at the bottom, so the head isn't floating. */}
+          <ellipse cx="100" cy="214" rx="80" ry="44" className="fill-bark" />
+          <circle cx="50" cy="66" r="22" className="fill-bark" />
+          <circle cx="50" cy="66" r="10" className="fill-honey" />
+          <circle cx="150" cy="66" r="22" className="fill-bark" />
+          <circle cx="150" cy="66" r="10" className="fill-honey" />
+          <circle cx="100" cy="114" r="56" className="fill-bark" />
+          <ellipse cx="100" cy="137" rx="26" ry="20" className="fill-honey" />
+          <ellipse cx="100" cy="127" rx="8.5" ry="6" className="fill-bark" />
           <path
-            d="M120 125v5M110 131q10 9 20 0"
+            d="M100 132v4M91 137q9 8 18 0"
             className="stroke-bark"
-            strokeWidth="3.2"
+            strokeWidth="3"
             strokeLinecap="round"
             fill="none"
           />
-          <motion.ellipse cx={leftEyeX} cy={eyeY} rx={6.5} ry={eyeRy} className="fill-birch-50" />
-          <motion.ellipse cx={rightEyeX} cy={eyeY} rx={6.5} ry={eyeRy} className="fill-birch-50" />
+          <motion.ellipse cx={leftEyeX} cy={eyeY} rx={5.6} ry={eyeRy} className="fill-birch-50" />
+          <motion.ellipse cx={rightEyeX} cy={eyeY} rx={5.6} ry={eyeRy} className="fill-birch-50" />
         </motion.g>
 
-        {/* Arms last, so raised paws pass in front of the face. */}
-        <Arm shoulder={SHOULDER_L} x={lx} y={ly} outward={-1} />
-        <Arm shoulder={SHOULDER_R} x={rx} y={ry} outward={1} />
-
-        <AnimatePresence>
-          {!awake && !reduce && (
-            <motion.g
-              key="z"
-              className="fill-honey font-display"
-              fontWeight={800}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.2 } }}
-            >
-              {[
-                { x: 182, y: 40, size: 24, delay: 0 },
-                { x: 198, y: 20, size: 18, delay: 1 },
-                { x: 212, y: 4, size: 13, delay: 2 },
-              ].map((z) => (
-                <motion.text
-                  key={z.x}
-                  x={z.x}
-                  y={z.y}
-                  fontSize={z.size}
-                  animate={{ opacity: [0, 1, 0], x: [0, 8], y: [8, -12] }}
-                  transition={{ duration: 3, repeat: Infinity, delay: z.delay, ease: 'easeOut' }}
-                >
-                  z
-                </motion.text>
-              ))}
-            </motion.g>
-          )}
-        </AnimatePresence>
+        <Paw base={BASE_L} x={lx} y={ly} />
+        <Paw base={BASE_R} x={rx} y={ry} />
       </g>
+
+      <AnimatePresence>
+        {!awake && !reduce && (
+          <motion.g
+            key="z"
+            className="fill-honey-600 font-display"
+            fontWeight={800}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, transition: { duration: 0.2 } }}
+          >
+            {[
+              { x: 160, y: 40, size: 22, delay: 0 },
+              { x: 176, y: 22, size: 17, delay: 1 },
+              { x: 190, y: 6, size: 12, delay: 2 },
+            ].map((z) => (
+              <motion.text
+                key={z.x}
+                x={z.x}
+                y={z.y}
+                fontSize={z.size}
+                animate={{ opacity: [0, 1, 0], x: [0, 8], y: [8, -12] }}
+                transition={{ duration: 3, repeat: Infinity, delay: z.delay, ease: 'easeOut' }}
+              >
+                z
+              </motion.text>
+            ))}
+          </motion.g>
+        )}
+      </AnimatePresence>
     </svg>
   )
 }
