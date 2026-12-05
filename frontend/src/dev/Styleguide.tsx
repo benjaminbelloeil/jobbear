@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import ApplicationRow from '../components/ApplicationRow'
 import BearMark from '../components/BearMark'
@@ -15,6 +15,26 @@ import Pagination from '../components/Pagination'
 import Panel from '../components/Panel'
 import Skeleton from '../components/Skeleton'
 import SkyMark from '../components/SkyMark'
+import {
+  ApplicationNotFound,
+  ApplicationsEmpty,
+  ApplicationsNoMatch,
+  CalendarEmpty,
+  DashboardEmpty,
+  InboxEmpty,
+  ResumesEmpty,
+} from '../components/states/empties'
+import PageState from '../components/states/PageState'
+import {
+  ApplicationDetailSkeleton,
+  ApplicationsSkeleton,
+  CalendarSkeleton,
+  DashboardSkeleton,
+  InboxSkeleton,
+  ProfileSkeleton,
+  ResumesSkeleton,
+  SettingsSkeleton,
+} from '../components/states/skeletons'
 import StatusBadge from '../components/StatusBadge'
 import StatusFilterChips from '../components/StatusFilterChips'
 import StatusTimeline from '../components/StatusTimeline'
@@ -29,6 +49,127 @@ import {
   sampleStatusCounts,
   sampleWeekly,
 } from '../sample/data'
+
+const PAGES: { id: string; label: string; skeleton: ReactNode; empty: ReactNode; what: string }[] =
+  [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      skeleton: <DashboardSkeleton />,
+      empty: <DashboardEmpty />,
+      what: 'your dashboard',
+    },
+    {
+      id: 'applications',
+      label: 'Applications',
+      skeleton: <ApplicationsSkeleton />,
+      empty: <ApplicationsEmpty />,
+      what: 'your applications',
+    },
+    {
+      id: 'detail',
+      label: 'Application',
+      skeleton: <ApplicationDetailSkeleton />,
+      empty: <ApplicationNotFound />,
+      what: 'this application',
+    },
+    {
+      id: 'inbox',
+      label: 'Inbox',
+      skeleton: <InboxSkeleton />,
+      empty: <InboxEmpty />,
+      what: 'your inbox',
+    },
+    {
+      id: 'calendar',
+      label: 'Calendar',
+      skeleton: <CalendarSkeleton />,
+      empty: <CalendarEmpty />,
+      what: 'your calendar',
+    },
+    {
+      id: 'resumes',
+      label: 'Resumes',
+      skeleton: <ResumesSkeleton />,
+      empty: <ResumesEmpty />,
+      what: 'your resumes',
+    },
+    // Profile and Settings are forms: with no saved data they show their defaults, so their
+    // "empty" is the form itself and only loading and error differ.
+    {
+      id: 'profile',
+      label: 'Profile',
+      skeleton: <ProfileSkeleton />,
+      empty: <ApplicationsNoMatch />,
+      what: 'your profile',
+    },
+    {
+      id: 'settings',
+      label: 'Settings',
+      skeleton: <SettingsSkeleton />,
+      empty: <ApplicationsNoMatch />,
+      what: 'your settings',
+    },
+  ]
+const STATES = ['loading', 'error', 'empty'] as const
+
+/** Dev-only preview of 6.6: every page's loading, error and empty state. */
+function PageStatesPreview() {
+  const [pageId, setPageId] = useState(PAGES[0]!.id)
+  const [state, setState] = useState<(typeof STATES)[number]>('loading')
+  const page = PAGES.find((p) => p.id === pageId) ?? PAGES[0]!
+  const formPage = pageId === 'profile' || pageId === 'settings'
+
+  return (
+    <Panel
+      title="Page states"
+      icon="activity"
+      description="What each page shows while loading, when a request fails, and with no data."
+    >
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Page">
+        {PAGES.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={p.id === pageId}
+            onClick={() => setPageId(p.id)}
+            className={p.id === pageId ? 'btn-primary' : 'btn-soft'}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="State">
+        {STATES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={s === state}
+            disabled={formPage && s === 'empty'}
+            onClick={() => setState(s)}
+            className={s === state ? 'btn-honey' : 'btn-ghost'}
+          >
+            {s[0]!.toUpperCase() + s.slice(1)}
+          </button>
+        ))}
+      </div>
+      <div className="mt-6 rounded-panel border border-dashed border-birch-300 bg-birch p-4 sm:p-6">
+        <PageState
+          key={`${pageId}-${state}`}
+          isLoading={state === 'loading'}
+          error={state === 'error' ? new Error('GET /applications → 502 Bad Gateway') : null}
+          onRetry={() => setState('loading')}
+          isEmpty={state === 'empty' && !formPage}
+          skeleton={page.skeleton}
+          empty={page.empty}
+          what={page.what}
+        >
+          <p className="text-sm text-bark-500">The page’s real content renders here.</p>
+        </PageState>
+      </div>
+    </Panel>
+  )
+}
 
 /** Dev-only page: every presentational component rendered with fake data. */
 export default function Styleguide() {
@@ -45,6 +186,8 @@ export default function Styleguide() {
       />
 
       <div className="space-y-6">
+        <PageStatesPreview />
+
         <MetricStrip metrics={sampleMetrics} />
 
         <div className="grid gap-6 lg:grid-cols-3">
