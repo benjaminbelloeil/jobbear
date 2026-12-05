@@ -4,23 +4,26 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 
 import ErrorBoundary from './components/ErrorBoundary'
 import Layout from './components/Layout'
-import PageLoader from './components/PageLoader'
+import LoadingScreen, { RouteLoading } from './components/LoadingScreen'
+import { SkeletonColors } from './components/Skeleton'
 import Landing from './pages/Landing'
+import {
+  ApplicationDetail,
+  Applications,
+  Calendar,
+  Dashboard,
+  Inbox,
+  Login,
+  NewApplication,
+  Profile,
+  Resumes,
+  Settings,
+} from './pages/lazyPages'
 import NotFound from './pages/NotFound'
 
-// The landing page loads eagerly (it's the front door); app pages load on demand behind
-// the bear loader, which keeps the first download small.
-const ApplicationDetail = lazy(() => import('./pages/ApplicationDetail'))
-const Applications = lazy(() => import('./pages/Applications'))
-const Dashboard = lazy(() => import('./pages/Dashboard'))
-const Inbox = lazy(() => import('./pages/Inbox'))
-const Login = lazy(() => import('./pages/Login'))
-const NewApplication = lazy(() => import('./pages/NewApplication'))
-const Resumes = lazy(() => import('./pages/Resumes'))
-const Calendar = lazy(() => import('./pages/Calendar'))
-const Profile = lazy(() => import('./pages/Profile'))
-const Settings = lazy(() => import('./pages/Settings'))
-
+// The landing page loads eagerly (it's the front door); every app page is its own lazy
+// chunk (pages/lazyPages.ts). The first load shows the full-page loading screen; moving
+// between pages inside the app shows that page's skeleton instead (see Layout).
 // Dev-only pages; lazy so they never ship in the production bundle.
 const Styleguide = import.meta.env.DEV ? lazy(() => import('./dev/Styleguide')) : null
 
@@ -41,7 +44,7 @@ function AppRoutes() {
   // TODO(me): add a route guard that redirects to /login when there is no token.
   return (
     <ErrorBoundary resetKey={pathname}>
-      <Suspense fallback={<PageLoader />}>
+      <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route index element={<Landing />} />
           <Route path="/login" element={<Login />} />
@@ -69,7 +72,11 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AppRoutes />
+        <SkeletonColors>
+          <AppRoutes />
+        </SkeletonColors>
+        {/* One full-page loading screen, shown while any page's code loads. */}
+        <LoadingScreen />
       </BrowserRouter>
     </QueryClientProvider>
   )

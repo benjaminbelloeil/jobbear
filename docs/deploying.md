@@ -84,6 +84,39 @@ serves `index.html` for unknown paths and React Router handles `/dashboard` and 
 3. Preview deploys get their own `*.pages.dev` URLs. Add one to `CORS_ORIGINS` if you need
    to test a preview against the real API.
 
+## 4. Custom domain (jobbear.org)
+
+One frontend build serves the landing page and the app, so it needs one domain. The API
+gets its own subdomain:
+
+| Address | Points at | Serves |
+|---|---|---|
+| `jobbear.org` | Cloudflare Pages | landing page and the app (`/login`, `/dashboard`, …) |
+| `www.jobbear.org` | redirect to `jobbear.org` | nothing of its own |
+| `api.jobbear.org` | Railway API service | FastAPI |
+
+Checklist, in this order:
+
+1. **Pages:** project → **Custom domains → Set up a custom domain** → `jobbear.org`. If the
+   domain's DNS is on Cloudflare, Pages creates the record itself; otherwise add the
+   `CNAME` it shows at your registrar. Repeat for `www.jobbear.org`, then add a redirect rule
+   (**Rules → Redirect Rules**) from `www.jobbear.org/*` to `https://jobbear.org/$1`.
+2. **Railway:** API service → **Settings → Networking → Custom Domain** → `api.jobbear.org`.
+   Railway shows a `CNAME` target; add it in DNS. On Cloudflare, set that record to
+   **DNS only** (grey cloud) so Railway can issue its own certificate.
+3. **Wait for HTTPS:** both dashboards show the certificate as active (minutes, sometimes an
+   hour). Then open `https://jobbear.org` and `https://api.jobbear.org/health`.
+4. **Point them at each other:**
+   - Pages → `VITE_API_URL` = `https://api.jobbear.org`, then redeploy (it's baked in at
+     build time).
+   - Railway → `CORS_ORIGINS` = `["https://jobbear.org"]`. List exact origins only, never
+     `*`: the browser sends your login token to this API.
+5. **Check:** log in on `https://jobbear.org/login` with the browser console open. No CORS
+   errors means it's done.
+
+To keep the app apart from the marketing site (`app.jobbear.org`), add it as a second
+custom domain on the same Pages project and to `CORS_ORIGINS`; nothing else changes.
+
 ## Later: Gmail
 
 The Gmail OAuth client needs the deployed redirect URI added in Google Cloud Console, and
