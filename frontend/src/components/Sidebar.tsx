@@ -125,8 +125,8 @@ export default function Sidebar({
   }
 
   /** Hover and focus handlers that name an icon while the rail is folded. */
-  const tipFor = (label: string, hint?: string, always = false) => {
-    if (!collapsed && !always) return {}
+  const tipFor = (label: string, hint?: string) => {
+    if (!collapsed) return {}
     const show = (event: { currentTarget: HTMLElement }) => {
       const box = event.currentTarget.getBoundingClientRect()
       setTip({ label, hint, top: box.top + box.height / 2 })
@@ -320,29 +320,45 @@ export default function Sidebar({
               <span className={railLabel(collapsed)}>Log out</span>
             </button>
           )}
+          {onToggleCollapsed && (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              aria-keyshortcuts="["
+              className={footerLink}
+              {...tipFor('Expand sidebar', '[')}
+            >
+              <span className="relative grid h-[18px] w-[18px] shrink-0 place-items-center">
+                <Icon
+                  name="panelClose"
+                  size={18}
+                  className={`absolute transition-[opacity,rotate] duration-300 ease-arrive motion-reduce:transition-none ${
+                    collapsed ? 'rotate-90 opacity-0' : 'rotate-0 opacity-100'
+                  }`}
+                />
+                <Icon
+                  name="panelOpen"
+                  size={18}
+                  className={`absolute transition-[opacity,rotate] duration-300 ease-arrive motion-reduce:transition-none ${
+                    collapsed ? 'rotate-0 opacity-100' : '-rotate-90 opacity-0'
+                  }`}
+                />
+              </span>
+              <span aria-hidden className={railLabel(collapsed)}>
+                Collapse
+              </span>
+              <kbd
+                aria-hidden
+                className={`ml-auto rounded-[0.3rem] bg-birch/10 px-1.5 font-sans text-[0.6875rem] text-birch-300 ${railLabel(collapsed)}`}
+              >
+                [
+              </kbd>
+            </button>
+          )}
         </div>
       </aside>
-
-      {/* The fold handle rides the sidebar's edge, outside the clipped aside. */}
-      {onToggleCollapsed && (
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-expanded={!collapsed}
-          aria-keyshortcuts="["
-          className={`fixed top-9 z-40 hidden h-6 w-6 place-items-center rounded-full bg-birch-50 text-bark shadow-[0_4px_12px_-4px_rgba(42,31,25,0.5)] ring-1 ring-bark/10 transition-[left,scale,background-color] hover:scale-110 hover:bg-honey focus-visible:scale-110 motion-reduce:hover:scale-100 lg:grid ${fold} ${
-            collapsed ? 'left-[calc(4.125rem-0.75rem)]' : 'left-[calc(15rem-0.75rem)]'
-          }`}
-          {...tipFor(collapsed ? 'Expand sidebar' : 'Collapse sidebar', '[', true)}
-        >
-          <Icon
-            name="chevronLeft"
-            size={14}
-            className={`transition-transform ${fold} ${collapsed ? 'rotate-180' : ''}`}
-          />
-        </button>
-      )}
 
       {tip && (
         <div

@@ -17,22 +17,42 @@ const FIREFLIES = [
   { left: '90%', s: 3, t: 14, d: 8.5, x: -20 },
 ]
 
+const CAPTIONS: Record<BearMood, string> = {
+  sleeping: 'Shh, the bear is napping.',
+  idle: 'The bear is up. Welcome back.',
+  watching: 'The bear is up. Welcome back.',
+  shy: 'No peeking. The bear is covering its eyes.',
+  peeking: 'The bear is mostly covering its eyes.',
+  waving: 'Go on, then.',
+  reading: 'The bear is reading.',
+}
+
 const HEADLINE = ['Find out which', 'applications', 'actually work.']
 
 const order = (i: number) => ({ '--i': i }) as CSSProperties
 
 export default function Login() {
-  // Presentation only: the bear naps until you start signing in, and waves at the button.
-  const [focused, setFocused] = useState(false)
+  // Presentation only: the bear naps until you start signing in, watches the email field,
+  // covers its eyes for the password (peeks when it's shown) and waves at the button.
+  const [field, setField] = useState<'email' | 'password' | null>(null)
   const [atButton, setAtButton] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const mood: BearMood = atButton ? 'waving' : focused ? 'idle' : 'sleeping'
+  const mood: BearMood = atButton
+    ? 'waving'
+    : field === 'password'
+      ? showPassword
+        ? 'peeking'
+        : 'shy'
+      : field === 'email'
+        ? 'watching'
+        : 'sleeping'
+  const awake = mood !== 'sleeping'
 
   // TODO(me): controlled form state, submit with api.post<TokenResponse>('/auth/login', ...),
   //           store the token with tokenStorage.set, show errors, navigate to /dashboard.
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      <div className="relative hidden overflow-hidden bg-bark p-12 text-birch-50 lg:flex lg:flex-col lg:justify-between">
+      <div className="relative hidden overflow-hidden bg-bark p-12 text-birch-50 lg:flex lg:flex-col">
         {/* Dusk light from the top corner, and fireflies drifting up through the trees. */}
         <div
           aria-hidden
@@ -66,7 +86,7 @@ export default function Login() {
           JobBear
         </Link>
 
-        <div className="relative z-10 max-w-md">
+        <div className="relative z-10 mt-[8vh] max-w-md xl:mt-[16vh]">
           <p className="font-display text-5xl leading-[1.02] font-extrabold tracking-tight">
             {HEADLINE.map((line, i) => (
               <span key={line} className="mask-line">
@@ -80,16 +100,36 @@ export default function Login() {
           </p>
         </div>
 
-        {/* The bear dozes in the corner and wakes when you start signing in. */}
-        <div className="relative flex items-end justify-between gap-6">
-          <p aria-hidden className="pb-2 text-sm text-birch-300">
-            {mood === 'sleeping' ? 'Shh, the bear is napping.' : 'The bear is up. Welcome back.'}
-          </p>
-          <BearCharacter mood={mood} size={150} outlined className="-mb-12 shrink-0" />
+        {/* The room: a floor the bear sits on, and the shadow the wall (the form side) casts
+            back into it. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-[linear-gradient(to_bottom,transparent,rgb(0_0_0/0.28))]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-32 h-px bg-birch/6"
+        />
+
+        <p aria-hidden className="relative z-10 mt-auto max-w-[16rem] text-sm text-birch-300">
+          {CAPTIONS[mood]}
+        </p>
+
+        {/* The bear sits on the floor at the wall's corner, partly behind it. Awake, it leans
+            out to see the form. */}
+        <div
+          aria-hidden
+          className={`bear-lean pointer-events-none absolute -right-20 bottom-8 w-60 xl:-right-24 xl:w-84 ${
+            awake ? '-translate-x-12' : 'translate-x-0'
+          }`}
+        >
+          <span className="absolute inset-x-6 -bottom-2 h-8 rounded-[50%] bg-black/45 blur-md" />
+          <BearCharacter mood={mood} size={336} outlined className="relative h-auto w-full" />
         </div>
       </div>
 
-      <main className="flex items-center justify-center px-4 py-12">
+      {/* The form side is the wall: it stands in front of the room and casts a shadow into it. */}
+      <main className="relative z-10 flex items-center justify-center bg-birch px-4 py-12 lg:shadow-[-28px_0_60px_-20px_rgba(0,0,0,0.6)]">
         <div className="form-in w-full max-w-sm">
           <div className="mb-6 lg:hidden" style={order(0)}>
             <BearCharacter mood={mood} size={84} title="JobBear" />
@@ -106,16 +146,21 @@ export default function Login() {
             style={order(2)}
             // Until login is wired, Enter must not do a native GET with the password in the URL.
             onSubmit={(event) => event.preventDefault()}
-            onFocus={() => setFocused(true)}
             onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
+              if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
             }}
           >
             <label className="block" style={order(0)}>
               <span className="label">Email</span>
               <span className="field-group mt-1.5">
                 <Icon name="mail" size={16} className="field-icon" />
-                <input type="email" name="email" autoComplete="email" className="field" />
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  className="field"
+                  onFocus={() => setField('email')}
+                />
               </span>
             </label>
             {/* A div, not a label: the show/hide button must not join the field's name. */}
@@ -131,10 +176,12 @@ export default function Login() {
                   name="password"
                   autoComplete="current-password"
                   className="field pr-12"
+                  onFocus={() => setField('password')}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((shown) => !shown)}
+                  onFocus={() => setField('password')}
                   aria-label="Show password"
                   aria-pressed={showPassword}
                   className="absolute top-1/2 right-1.5 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-control text-bark-500 transition-colors hover:bg-birch-200 hover:text-bark"
