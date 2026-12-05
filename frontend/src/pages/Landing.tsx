@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState, type CSSProperties } from 'react'
-import { Link } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState, type CSSProperties } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 
 import Icon, { type IconName } from '../components/Icon'
 import AiSwitchboard from '../components/landing/AiSwitchboard'
@@ -124,6 +124,20 @@ const H2 =
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
 
 export default function Landing() {
+  // Arriving from another page with a #section (the login's "Sign up" goes to #reserve):
+  // a single-page app doesn't scroll there by itself, so do it once the page has drawn.
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (!hash) return
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(hash.slice(1))
+      if (!target) return
+      target.scrollIntoView({ block: 'start' })
+      target.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [hash])
+
   const [copied, setCopied] = useState(false)
   const [answersRef, answersInView] = useInView<HTMLOListElement>({ threshold: 0.15, once: true })
   const [plansRef, plansInView] = useInView<HTMLDivElement>({ threshold: 0.15, once: true })

@@ -164,6 +164,14 @@ export default function Login() {
                 style={order(2)}
                 // Until login is wired, Enter must not do a native GET with the password in the URL.
                 onSubmit={(event) => event.preventDefault()}
+                // The browser checks the fields (required, a real email) before submit. Its own
+                // bubble is replaced by the red field and the message under it (index.css,
+                // .field:user-invalid), and focus goes to the first field that needs fixing.
+                onInvalidCapture={(event) => {
+                  event.preventDefault()
+                  const first = event.currentTarget.querySelector<HTMLElement>(':invalid')
+                  if (first === event.target) first.focus()
+                }}
                 onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
                 }}
@@ -177,6 +185,8 @@ export default function Login() {
                       name="email"
                       autoComplete="email"
                       placeholder="you@example.com"
+                      required
+                      aria-describedby="email-missing email-format"
                       className="field"
                       onFocus={() => setField('email')}
                       // For the bear's eyes only; the form's own state is still yours to add.
@@ -185,24 +195,21 @@ export default function Login() {
                       }
                     />
                   </span>
+                  {/* Shown by CSS once the browser marks the field invalid (see index.css). */}
+                  <span id="email-missing" className="field-error field-error-missing">
+                    <Icon name="alert" size={14} />
+                    Enter your email.
+                  </span>
+                  <span id="email-format" className="field-error field-error-format">
+                    <Icon name="alert" size={14} />
+                    That doesn’t look like an email. Check for an @ and a domain.
+                  </span>
                 </label>
                 {/* A div, not a label: the show/hide button must not join the field's name. */}
-                <div style={order(1)}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <label htmlFor="login-password" className="label">
-                      Password
-                    </label>
-                    {/* Self-hosted JobBear has one account, set in your .env, so "forgot it"
-                        means resetting the hash there: the guide shows how. */}
-                    <a
-                      href={`${REPO_URL}/blob/main/docs/self-hosting.md`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-control text-xs font-medium text-bark-500 underline-offset-4 hover:text-bark hover:underline"
-                    >
-                      Forgot it?
-                    </a>
-                  </div>
+                <div className="relative" style={order(1)}>
+                  <label htmlFor="login-password" className="label">
+                    Password
+                  </label>
                   <span className="field-group mt-1.5">
                     <Icon name="lock" size={16} className="field-icon" />
                     <input
@@ -211,6 +218,8 @@ export default function Login() {
                       name="password"
                       autoComplete="current-password"
                       placeholder="••••••••"
+                      required
+                      aria-describedby="password-missing"
                       className="field pr-12"
                       onFocus={() => setField('password')}
                     />
@@ -225,13 +234,31 @@ export default function Login() {
                       <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
                     </button>
                   </span>
+                  <span id="password-missing" className="field-error field-error-missing">
+                    <Icon name="alert" size={14} />
+                    Enter your password.
+                  </span>
+                  {/* Last in the DOM so Tab goes email → password → this, but drawn on the
+                      label row. */}
+                  {/* Self-hosted JobBear has one account, set in your .env, so "forgot it"
+                        means resetting the hash there: the guide shows how. */}
+                  <a
+                    href={`${REPO_URL}/blob/main/docs/self-hosting.md`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="absolute top-0.5 right-0 rounded-control text-xs font-medium text-bark-500 underline-offset-4 hover:text-bark hover:underline"
+                  >
+                    Forgot it?
+                  </a>
                 </div>
                 {/* TODO(me): keep the session longer when this is ticked (read `remember`). */}
                 <label className="flex items-center gap-2.5 text-sm text-bark-700" style={order(2)}>
                   <input type="checkbox" name="remember" className="checkbox mt-0" />
                   Keep me signed in on this device
                 </label>
-                {/* TODO(me): error message here: <p role="alert" className="text-sm text-berry">…</p> */}
+                {/* TODO(me): the server's answer, e.g. a wrong password, goes here:
+                    <p role="alert" className="text-sm text-berry">…</p> and set aria-invalid on
+                    the fields so they turn red the same way. */}
                 <button
                   type="submit"
                   className="btn-sheen group btn-primary w-full py-3"
@@ -256,16 +283,19 @@ export default function Login() {
                 <span className="h-px flex-1 bg-birch-200" />
               </div>
 
-              {/* TODO(me): once the route guard exists, point this at the public demo route. */}
-              <Link to="/dashboard" className="group btn-soft w-full py-3" style={order(4)}>
-                <Icon name="sparkle" size={16} className="text-honey-800" />
-                Look around the demo first
-                <Icon
-                  name="arrowRight"
-                  size={15}
-                  className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
-                />
-              </Link>
+              <div className="grid grid-cols-2 gap-3" style={order(4)}>
+                {/* TODO(me): once the route guard exists, point this at the public demo route. */}
+                <Link to="/dashboard" className="group btn-soft py-3">
+                  <Icon name="laptop" size={16} className="text-honey-800" />
+                  Try the demo
+                </Link>
+                {/* No public sign-up yet (one account per self-hosted JobBear); for now this is
+                    the founding-pass reservation on the landing page. */}
+                <Link to="/#reserve" className="group btn-outline-dark py-3">
+                  <Icon name="userPlus" size={16} />
+                  Sign up
+                </Link>
+              </div>
             </div>
           </div>
 

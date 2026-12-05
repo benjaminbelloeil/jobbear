@@ -27,6 +27,7 @@ import {
   House,
   Inbox,
   KeyRound,
+  Laptop,
   LayoutDashboard,
   Link2,
   List,
@@ -52,6 +53,7 @@ import {
   Target,
   TriangleAlert,
   Upload,
+  UserPlus,
   WifiOff,
   X,
 } from 'lucide-react'
@@ -119,6 +121,8 @@ const ICONS = {
   hourglass: Hourglass,
   alert: TriangleAlert,
   offline: WifiOff,
+  laptop: Laptop,
+  userPlus: UserPlus,
   // Data
   chart: ChartColumn,
   pie: ChartPie,
