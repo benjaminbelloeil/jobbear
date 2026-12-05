@@ -42,7 +42,7 @@ export default function PageState({
 }: PageStateProps) {
   if (isLoading) {
     return (
-      <div role="status" aria-busy="true">
+      <div role="status">
         <span className="sr-only">Loading{what ? ` ${what}` : ''}…</span>
         {skeleton}
       </div>

@@ -82,7 +82,7 @@ export default function Login() {
 
         {/* The bear dozes in the corner and wakes when you start signing in. */}
         <div className="relative flex items-end justify-between gap-6">
-          <p aria-live="polite" className="pb-2 text-sm text-birch-300">
+          <p aria-hidden className="pb-2 text-sm text-birch-300">
             {mood === 'sleeping' ? 'Shh, the bear is napping.' : 'The bear is up. Welcome back.'}
           </p>
           <BearCharacter mood={mood} size={150} outlined className="-mb-12 shrink-0" />
@@ -104,6 +104,8 @@ export default function Login() {
           <form
             className="form-in mt-8 space-y-5"
             style={order(2)}
+            // Until login is wired, Enter must not do a native GET with the password in the URL.
+            onSubmit={(event) => event.preventDefault()}
             onFocus={() => setFocused(true)}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
@@ -116,11 +118,15 @@ export default function Login() {
                 <input type="email" name="email" autoComplete="email" className="field" />
               </span>
             </label>
-            <label className="block" style={order(1)}>
-              <span className="label">Password</span>
+            {/* A div, not a label: the show/hide button must not join the field's name. */}
+            <div style={order(1)}>
+              <label htmlFor="login-password" className="label">
+                Password
+              </label>
               <span className="field-group mt-1.5">
                 <Icon name="lock" size={16} className="field-icon" />
                 <input
+                  id="login-password"
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   autoComplete="current-password"
@@ -129,14 +135,14 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((shown) => !shown)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label="Show password"
                   aria-pressed={showPassword}
                   className="absolute top-1/2 right-1.5 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-control text-bark-500 transition-colors hover:bg-birch-200 hover:text-bark"
                 >
                   <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
                 </button>
               </span>
-            </label>
+            </div>
             {/* TODO(me): error message here: <p role="alert" className="text-sm text-berry">…</p> */}
             <button
               type="submit"

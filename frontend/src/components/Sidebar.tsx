@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 
 import BearMark from './BearMark'
@@ -107,6 +107,16 @@ export default function Sidebar({
   const [glide, setGlide] = useState(false)
   const [tip, setTip] = useState<Tip | null>(null)
 
+  // Escape dismisses a rail tooltip without moving focus (WCAG 1.4.13).
+  useEffect(() => {
+    if (!tip) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTip(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tip])
+
   // A tooltip from the folded rail must not linger after it opens or the page changes.
   const [tipKey, setTipKey] = useState(`${collapsed}${pathname}`)
   if (tipKey !== `${collapsed}${pathname}`) {
@@ -188,7 +198,9 @@ export default function Sidebar({
               <div
                 aria-hidden
                 className={`pointer-events-none absolute inset-x-0 top-0 rounded-control bg-birch/10 ${
-                  glide ? 'transition-[transform,height] duration-300 ease-arrive' : ''
+                  glide
+                    ? 'transition-[transform,height] duration-300 ease-arrive motion-reduce:transition-none'
+                    : ''
                 }`}
                 style={{ transform: `translateY(${pill.top}px)`, height: pill.height }}
               >
@@ -200,7 +212,13 @@ export default function Sidebar({
                 <li key={item.to}>
                   <NavLink
                     to={item.to}
-                    aria-label={collapsed ? item.label : undefined}
+                    aria-label={
+                      collapsed
+                        ? item.count
+                          ? `${item.label}, ${item.count} waiting`
+                          : item.label
+                        : undefined
+                    }
                     className={({ isActive }) =>
                       `group flex items-center gap-3 rounded-control px-3 py-2.5 text-sm transition-colors duration-150 ${
                         isActive
