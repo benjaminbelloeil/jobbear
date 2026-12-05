@@ -40,7 +40,7 @@ export default function LoginShowcase() {
         }
 
   return (
-    <div aria-hidden className="relative mx-auto h-60 w-full max-w-lg select-none">
+    <div aria-hidden className="relative mx-auto h-60 w-full max-w-2xl select-none">
       {/* Faint dot grid behind the cards, fading out at the edges. */}
       <div className="demo-dots absolute -inset-10" />
 
@@ -130,6 +130,27 @@ export default function LoginShowcase() {
           </span>
           Recruiter replied
           <span className="text-xs text-birch-300">2 min ago</span>
+        </motion.div>
+      </motion.div>
+
+      {/* An insight from the per-source stats, below and to the left */}
+      <motion.div
+        className="absolute bottom-3 left-0 hidden sm:block"
+        initial={{ opacity: 0, x: -20, rotate: -5 }}
+        animate={{ opacity: 1, x: 0, rotate: -2 }}
+        transition={{ duration: 0.8, delay: 1.1, ease: EASE }}
+      >
+        <motion.div
+          animate={float(5, 6.5)}
+          className="flex items-center gap-2.5 rounded-panel bg-bark-700 px-3.5 py-2.5 text-birch-50 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.8)] ring-1 ring-birch/10"
+        >
+          <span className="grid h-8 w-8 place-items-center rounded-control bg-pine text-birch-50">
+            <Icon name="funnel" size={15} />
+          </span>
+          <span>
+            <span className="block text-sm font-semibold">Referrals reply 4× more</span>
+            <span className="block text-xs text-birch-300">than job boards, this month</span>
+          </span>
         </motion.div>
       </motion.div>
 

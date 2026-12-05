@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import LoginShowcase from '../components/LoginShowcase'
 import BearMark from '../components/BearMark'
-import Icon from '../components/Icon'
+import Icon, { type IconName } from '../components/Icon'
 
 // Fixed positions (not random) so the panel looks the same on every visit and in tests.
 const FIREFLIES = [
@@ -18,7 +18,14 @@ const FIREFLIES = [
   { left: '90%', s: 3, t: 14, d: 8.5, x: -20 },
 ]
 
-const HEADLINE = ['Find out which', 'applications', 'actually work.']
+const HEADLINE = ['Find out which applications', 'actually work.']
+
+// What JobBear does, in three short lines under the headline.
+const FEATURES: { icon: IconName; title: string; detail: string }[] = [
+  { icon: 'mail', title: 'Reads recruiter emails', detail: 'Gmail, or forward them in' },
+  { icon: 'activity', title: 'Keeps every change', detail: 'A full history per application' },
+  { icon: 'chart', title: 'Shows what works', detail: 'Reply rates by channel' },
+]
 
 const order = (i: number) => ({ '--i': i }) as CSSProperties
 
@@ -43,7 +50,7 @@ export default function Login() {
   // TODO(me): controlled form state, submit with api.post<TokenResponse>('/auth/login', ...),
   //           store the token with tokenStorage.set, show errors, navigate to /dashboard.
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+    <div className="grid min-h-screen lg:grid-cols-[1.35fr_1fr]">
       <div className="relative hidden overflow-hidden bg-bark p-12 text-birch-50 lg:flex lg:flex-col">
         {/* Dusk light from the top corner, and fireflies drifting up through the trees. */}
         <div
@@ -78,19 +85,39 @@ export default function Login() {
           JobBear
         </Link>
 
-        <div className="relative z-10 mt-[6vh] max-w-md xl:mt-[14vh]">
-          <p className="font-display text-5xl leading-[1.02] font-extrabold tracking-tight">
+        <div className="relative z-10 mt-[5vh] xl:mt-[10vh]">
+          <p className="font-display text-[clamp(2.25rem,3.6vw,4rem)] leading-[1.02] font-extrabold tracking-tight">
             {HEADLINE.map((line, i) => (
               <span key={line} className="mask-line">
                 <span style={{ '--d': `${150 + i * 110}ms` } as CSSProperties}>{line}</span>
               </span>
             ))}
           </p>
-          <p className="mt-5 view-in text-lg leading-relaxed text-birch-300 [animation-delay:550ms]">
+          <p className="mt-5 max-w-2xl view-in text-lg leading-relaxed text-birch-300 [animation-delay:550ms]">
             JobBear reads recruiter emails, keeps every status change on record, and shows you which
             channels get replies.
           </p>
         </div>
+
+        {/* Three things it does, one line each. Hidden on short screens, where the preview
+            below says the same thing. */}
+        <ul className="relative z-10 mt-8 hidden max-w-3xl grid-cols-3 gap-px overflow-hidden rounded-panel bg-birch/8 ring-1 ring-birch/10 [@media(min-height:820px)]:grid">
+          {FEATURES.map((feature, i) => (
+            <li
+              key={feature.title}
+              className="flex view-in items-start gap-3 bg-bark/60 p-4"
+              style={{ animationDelay: `${650 + i * 90}ms` }}
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[0.7rem] bg-honey/15 text-honey ring-1 ring-honey/25 ring-inset">
+                <Icon name={feature.icon} size={17} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-birch-50">{feature.title}</span>
+                <span className="block text-xs text-birch-300">{feature.detail}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
 
         {/* What it does, shown rather than told: an application moving itself along. */}
         <div className="relative z-10 mt-auto pt-6">
