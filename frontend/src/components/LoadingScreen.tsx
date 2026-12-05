@@ -1,4 +1,11 @@
-import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 
 /*
  * One loading screen for the whole app. index.html paints the same markup (and holds its
@@ -36,8 +43,8 @@ export function RouteLoading() {
 const SHOW_AFTER_MS = 200
 /** Once shown, it stays at least this long, so it never blinks. */
 const MIN_VISIBLE_MS = 450
-/** Matches the .ls fade-out in index.html. */
-const LEAVE_MS = 500
+/** Honey tops up (400 ms), then the sheet lifts (760 ms after a 420 ms wait): index.html. */
+const LEAVE_MS = 1200
 
 type Phase = 'shown' | 'leaving' | 'hidden'
 
@@ -81,6 +88,21 @@ const LEAVING_CLASS = 'ls is-leaving'
 function LoadingMarkup({ leaving }: { leaving: boolean }) {
   // The splash's animations began with the page; pick them up at the same point.
   const [sync] = useState(() => ({ '--ls-sync': `-${Math.round(performance.now())}ms` }))
+  const level = useRef<SVGGElement>(null)
+
+  // Leaving: top the honey up from wherever the rise has got to, then the sheet lifts
+  // (the lift is a CSS transition on .is-leaving, delayed until the honey is full).
+  useLayoutEffect(() => {
+    const el = level.current
+    if (!leaving || !el) return
+    const current = getComputedStyle(el).transform
+    el.style.animation = 'none'
+    el.style.transform = current
+    void el.getBoundingClientRect()
+    el.style.transition = 'transform 400ms cubic-bezier(0.3, 0, 0.2, 1)'
+    el.style.transform = 'translateY(-8px)'
+  }, [leaving])
+
   return (
     <div
       className={leaving ? LEAVING_CLASS : 'ls'}
@@ -90,27 +112,47 @@ function LoadingMarkup({ leaving }: { leaving: boolean }) {
       style={sync as CSSProperties}
     >
       <div className="ls-stage">
-        <div className="ls-den">
-          <span className="ls-glow" />
-          <span className="ls-disc" />
-          <svg className="ls-orbit" viewBox="0 0 100 100" aria-hidden="true">
-            <circle cx="50" cy="50" r="47" />
-            <circle cx="50" cy="50" r="47" className="ls-arc" />
-          </svg>
-          <svg className="ls-bear" viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="15" cy="16" r="11" fill="#2a1f19" />
-            <circle cx="49" cy="16" r="11" fill="#2a1f19" />
-            <circle cx="15" cy="16" r="5" fill="#e9a825" />
-            <circle cx="49" cy="16" r="5" fill="#e9a825" />
-            <circle cx="32" cy="36" r="24" fill="#2a1f19" />
-            <ellipse cx="32" cy="45" rx="11" ry="8.5" fill="#e9a825" />
-            <ellipse cx="32" cy="40.5" rx="4.2" ry="3" fill="#2a1f19" />
-            <g className="ls-eyes">
-              <circle cx="23" cy="31" r="2.6" fill="#f3f4ef" />
-              <circle cx="41" cy="31" r="2.6" fill="#f3f4ef" />
+        <svg className="ls-jar" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <clipPath id="ls-clip">
+              <circle cx="15" cy="16" r="11" />
+              <circle cx="49" cy="16" r="11" />
+              <circle cx="32" cy="36" r="24" />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#ls-clip)">
+            <rect width="64" height="64" className="ls-empty" />
+            <g ref={level} className="ls-level">
+              <g className="ls-wave-back">
+                <path
+                  className="ls-honey-back"
+                  d="M0 3Q8 -1 16 3T32 3T48 3T64 3T80 3T96 3T112 3T128 3V80H0Z"
+                />
+              </g>
+              <g className="ls-wave">
+                <path
+                  className="ls-honey"
+                  d="M0 5Q8 1 16 5T32 5T48 5T64 5T80 5T96 5T112 5T128 5V80H0Z"
+                />
+              </g>
             </g>
-          </svg>
-        </div>
+          </g>
+          <g fill="#2a1f19">
+            <circle cx="15" cy="16" r="5" opacity="0.14" />
+            <circle cx="49" cy="16" r="5" opacity="0.14" />
+            <ellipse cx="32" cy="45" rx="11" ry="8.5" opacity="0.1" />
+            <circle cx="23" cy="31" r="2.6" />
+            <circle cx="41" cy="31" r="2.6" />
+            <ellipse cx="32" cy="40.5" rx="4.2" ry="3" />
+            <path
+              d="M32 43.5v2.2M28 46.8q4 3.2 8 0"
+              fill="none"
+              stroke="#2a1f19"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          </g>
+        </svg>
         <p className="ls-word">JobBear</p>
         <p className="ls-caption" aria-hidden="true">
           {CAPTIONS.map((text) => (

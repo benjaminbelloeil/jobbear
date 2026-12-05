@@ -36,7 +36,8 @@ describe('LoadingScreen', () => {
     wait(100)
     expect(screenEl()).toHaveClass('is-leaving')
 
-    wait(600)
+    // Honey tops up, then the sheet lifts away.
+    wait(1300)
     expect(screenEl()).not.toBeInTheDocument()
   })
 
@@ -49,19 +50,19 @@ describe('LoadingScreen', () => {
 
   it('does not flash for a quick in-app load', () => {
     const { getByText } = render(<Harness initiallyLoading={false} />)
-    wait(1200)
+    wait(1500)
     expect(screenEl()).not.toBeInTheDocument()
 
     act(() => getByText('toggle').click()) // a page starts loading
     wait(100)
     act(() => getByText('toggle').click()) // ...and finishes within 200 ms
-    wait(1000)
+    wait(1500)
     expect(screenEl()).not.toBeInTheDocument()
   })
 
   it('shows for a slow in-app load', () => {
     const { getByText } = render(<Harness initiallyLoading={false} />)
-    wait(1200)
+    wait(1500)
 
     act(() => getByText('toggle').click())
     wait(250)
