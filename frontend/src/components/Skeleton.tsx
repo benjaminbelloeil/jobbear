@@ -1,17 +1,46 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import LoadingSkeleton, { SkeletonTheme } from 'react-loading-skeleton'
+
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
+
+/*
+ * Loading placeholders, drawn by react-loading-skeleton (MIT): its shimmer is a single
+ * GPU-friendly gradient sweep. Our wrapper owns size and corner radius through className
+ * (h-*, w-*, rounded-*), so every page skeleton keeps its exact layout.
+ */
 
 interface SkeletonProps {
   className?: string
   style?: CSSProperties
 }
 
-/** Loading placeholder block with a travelling sheen. Size it with className (h-*, w-*). */
 export default function Skeleton({ className = '', style }: SkeletonProps) {
   return (
-    <div
+    <span
       aria-hidden
-      className={`skeleton-sheen rounded-control bg-birch-200 ${className}`}
+      className={`block overflow-hidden rounded-control ${className}`}
       style={style}
-    />
+    >
+      <LoadingSkeleton
+        height="100%"
+        borderRadius={0}
+        containerClassName="block h-full leading-none"
+      />
+    </span>
+  )
+}
+
+/** Birch colours for every skeleton below it; the shimmer stops for reduced motion. */
+export function SkeletonColors({ children }: { children: ReactNode }) {
+  const reduce = usePrefersReducedMotion()
+  return (
+    <SkeletonTheme
+      baseColor="#E4E5DD"
+      highlightColor="#FAFAF7"
+      duration={1.4}
+      enableAnimation={!reduce}
+    >
+      {children}
+    </SkeletonTheme>
   )
 }

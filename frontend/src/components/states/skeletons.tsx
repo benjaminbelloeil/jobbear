@@ -243,3 +243,17 @@ export function FormPageSkeleton() {
 
 export const ProfileSkeleton = FormPageSkeleton
 export const SettingsSkeleton = FormPageSkeleton
+
+/** One settings tab's panels, shown inside the page while that tab's code loads. */
+export function SettingsTabSkeleton() {
+  return (
+    <div className="space-y-6">
+      <PanelSkeleton>
+        <Fields count={4} />
+      </PanelSkeleton>
+      <PanelSkeleton>
+        <Fields count={2} />
+      </PanelSkeleton>
+    </div>
+  )
+}

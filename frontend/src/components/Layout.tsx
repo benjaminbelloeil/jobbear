@@ -1,16 +1,28 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
 import { sampleEmails, sampleGoals } from '../sample/data'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
-import { RouteLoading } from './LoadingScreen'
+import { prefetchPages } from '../pages/lazyPages'
+import {
+  ApplicationDetailSkeleton,
+  ApplicationsSkeleton,
+  CalendarSkeleton,
+  DashboardSkeleton,
+  FormPageSkeleton,
+  InboxSkeleton,
+  ResumesSkeleton,
+} from './states/skeletons'
 import Sidebar, { RAIL_PADDING } from './Sidebar'
 
 export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const [collapsed, toggleCollapsed] = useSidebarCollapsed()
+
+  // Once the first page is up, quietly load the others so tab switches are instant.
+  useEffect(() => prefetchPages(), [])
 
   const handleLogout = () => {
     tokenStorage.clear()
@@ -70,12 +82,31 @@ export default function Layout() {
           key={location.pathname}
           className="view-in px-4 pt-6 pb-32 sm:px-8 lg:px-10 lg:pt-10 lg:pb-16"
         >
-          {/* Page code loads here; the full-page loading screen covers it if it takes a while. */}
-          <Suspense fallback={<RouteLoading />}>
+          {/* Page code loads here; until it arrives, that page's skeleton holds its place. */}
+          <Suspense fallback={<RouteSkeleton pathname={location.pathname} />}>
             <Outlet />
           </Suspense>
         </div>
       </main>
+    </div>
+  )
+}
+
+/** The skeleton that matches the page being opened, so nothing jumps when it arrives. */
+function RouteSkeleton({ pathname }: { pathname: string }) {
+  const skeleton = (() => {
+    if (pathname.startsWith('/dashboard')) return <DashboardSkeleton />
+    if (pathname === '/applications/new') return <FormPageSkeleton />
+    if (pathname.startsWith('/applications/')) return <ApplicationDetailSkeleton />
+    if (pathname.startsWith('/applications')) return <ApplicationsSkeleton />
+    if (pathname.startsWith('/calendar')) return <CalendarSkeleton />
+    if (pathname.startsWith('/resumes')) return <ResumesSkeleton />
+    if (pathname.startsWith('/inbox')) return <InboxSkeleton />
+    return <FormPageSkeleton />
+  })()
+  return (
+    <div role="status" aria-label="Loading page">
+      {skeleton}
     </div>
   )
 }

@@ -1,13 +1,16 @@
-import type { ComponentType } from 'react'
+import { type ComponentType, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import PageHeader from '../components/PageHeader'
 import Tabs, { TabPanel, type TabItem } from '../components/Tabs'
-import AiSettings from './settings/AiSettings'
-import EmailSettings from './settings/EmailSettings'
-import GoalSettings from './settings/GoalSettings'
-import PrivacySettings from './settings/PrivacySettings'
-import TrackingSettings from './settings/TrackingSettings'
+import { SettingsTabSkeleton } from '../components/states/skeletons'
+
+// Each tab is its own chunk, loaded when it's first opened.
+const AiSettings = lazy(() => import('./settings/AiSettings'))
+const EmailSettings = lazy(() => import('./settings/EmailSettings'))
+const GoalSettings = lazy(() => import('./settings/GoalSettings'))
+const PrivacySettings = lazy(() => import('./settings/PrivacySettings'))
+const TrackingSettings = lazy(() => import('./settings/TrackingSettings'))
 
 // One section at a time instead of one long page. The tab lives in the URL (?tab=goals) so
 // the sidebar's "Edit goals" link lands on the right one. Each tab is its own file in
@@ -50,7 +53,9 @@ export default function Settings() {
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Settings sections" />
 
       <TabPanel key={tab} id={tab} className="mt-6">
-        <View />
+        <Suspense fallback={<SettingsTabSkeleton />}>
+          <View />
+        </Suspense>
       </TabPanel>
     </>
   )

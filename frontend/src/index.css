@@ -1160,27 +1160,6 @@
   }
 }
 
-/* Skeletons: a soft sheen travels across, so waiting reads as progress, not a frozen page. */
-.skeleton-sheen {
-  background-image: linear-gradient(
-    100deg,
-    transparent 30%,
-    rgb(250 250 247 / 0.7) 50%,
-    transparent 70%
-  );
-  background-size: 220% 100%;
-  background-repeat: no-repeat;
-  animation: skeleton-sheen 1.6s ease-in-out infinite;
-}
-@keyframes skeleton-sheen {
-  from {
-    background-position: 120% 0;
-  }
-  to {
-    background-position: -120% 0;
-  }
-}
-
 /* Login: fireflies drift up through the dark panel; the form arrives field by field. */
 .firefly {
   position: absolute;
@@ -1241,7 +1220,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tip-in,
-  .skeleton-sheen,
   .form-in > * {
     animation: none !important;
   }
