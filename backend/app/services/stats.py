@@ -21,20 +21,113 @@ Edge cases (decided in 3.1):
       from the company. SYSTEM events never count as a reply.
     - APPLIED -> GHOSTED -> INTERVIEWING is a response (a late reply). Its first
       response is the INTERVIEWING event, because the GHOSTED one is SYSTEM.
+    - WITHDRAWN is not a response either: it is my own move, not the company's.
+    - The creation event (from_status is NULL, to_status APPLIED) is not a reply.
+    - by_status always has all 8 ApplicationStatus keys; missing ones are 0.
 """
 
+from sqlalchemy import Date, cast, distinct, func, select
 from sqlalchemy.orm import Session
 
+from app.models.application import Application
+from app.models.enums import ApplicationStatus
+from app.models.status_event import StatusEvent
 from app.schemas.stats import StatsSummary, WeeklyStats
+
+# get_summary is built from the five small helpers below; each one is a single
+# query (or plain arithmetic) that can be tested on its own.
+
+
+def _count_by_status(db: Session) -> dict[ApplicationStatus, int]:
+    """How many applications are in each status right now.
+
+    Always returns all 8 statuses; a status nobody is in maps to 0.
+    """
+    result = {x: 0 for x in ApplicationStatus}
+    stmt = select(Application.status, func.count()).group_by(Application.status)
+    counts = dict(db.execute(stmt).all())
+    result.update(counts)
+    return result
+
+
+def _rate(part: int, total: int) -> float:
+    """part / total, or 0.0 when total is 0."""
+    if total == 0:
+        return 0.0
+    return part / total
+
+
+def _count_ever_reached(db: Session, status: ApplicationStatus) -> int:
+    """How many different applications have *ever* had an event moving them to `status`.
+
+    Reads status_events, not Application.status.
+    """
+    stmt = select(func.count(distinct(StatusEvent.application_id)))
+    return db.scalar(stmt.where(StatusEvent.to_status == status)) or 0
+
+
+def _count_responded(db: Session) -> int:
+    """How many different applications got any reply.
+
+    A reply is an event whose to_status is not APPLIED, GHOSTED or WITHDRAWN.
+    """
+    stmt = select(func.count(distinct(StatusEvent.application_id)))
+    return (
+        db.scalar(
+            stmt.where(
+                StatusEvent.to_status.not_in(
+                    [
+                        ApplicationStatus.APPLIED,
+                        ApplicationStatus.GHOSTED,
+                        ApplicationStatus.WITHDRAWN,
+                    ]
+                )
+            )
+        )
+        or 0
+    )
+
+
+def _avg_days_to_first_response(db: Session) -> float | None:
+    """Average days from applied_at to each application's first reply. None if no replies."""
+    stmt = (
+        select(
+            StatusEvent.application_id, func.min(StatusEvent.occurred_at).label("first_reply_at")
+        )
+        .where(
+            StatusEvent.to_status.not_in(
+                [ApplicationStatus.APPLIED, ApplicationStatus.GHOSTED, ApplicationStatus.WITHDRAWN]
+            )
+        )
+        .group_by(StatusEvent.application_id)
+    )
+    first_reply = stmt.subquery()
+    days = cast(first_reply.c.first_reply_at, Date) - Application.applied_at
+    outer = (
+        select(func.avg(days))
+        .select_from(Application)
+        .join(first_reply, first_reply.c.application_id == Application.id)
+    )
+    avg = db.scalar(outer)
+    if avg is None:
+        return None
+    return float(avg)
 
 
 def get_summary(db: Session) -> StatsSummary:
     """Compute the StatsSummary described in the module docstring."""
-    # TODO(me): implement. Try to do the counting in SQL (GROUP BY), not Python loops.
-    raise NotImplementedError
+    by_status = _count_by_status(db)
+    total = sum(by_status.values())
+    return StatsSummary(
+        total=total,
+        by_status=by_status,
+        response_rate=_rate(_count_responded(db), total),
+        oa_rate=_rate(_count_ever_reached(db, ApplicationStatus.OA), total),
+        interview_rate=_rate(_count_ever_reached(db, ApplicationStatus.INTERVIEWING), total),
+        avg_days_to_first_response=_avg_days_to_first_response(db),
+    )
 
 
 def get_weekly(db: Session, weeks: int, goal: int) -> WeeklyStats:
     """Return the last `weeks` ISO weeks (oldest first), zero-filled, with the goal."""
-    # TODO(me): implement (hint: date_trunc('week', ...) in Postgres).
     raise NotImplementedError

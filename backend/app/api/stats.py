@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import DbSession
 from app.schemas.stats import StatsSummary, WeeklyStats
+from app.services.stats import get_summary
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -11,8 +12,7 @@ router = APIRouter(prefix="/stats", tags=["stats"])
 @router.get("/summary", response_model=StatsSummary)
 def summary(db: DbSession) -> StatsSummary:
     """Totals by status, response/OA/interview rates, avg days to first response."""
-    # TODO(me): delegate to services.stats.get_summary.
-    raise NotImplementedError
+    return get_summary(db)
 
 
 @router.get("/weekly", response_model=WeeklyStats)
