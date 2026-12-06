@@ -13,86 +13,226 @@
     />
     <title>JobBear</title>
     <style>
-      /* Boot splash: shown from the first byte until React mounts and replaces #root's
-         contents. Plain CSS, because Tailwind isn't loaded yet. */
-      .boot {
+      /* The loading screen. index.html paints it from the first byte; React's LoadingScreen
+         renders the same markup and takes over without a visible change. A bear-shaped jar
+         fills with honey while the page loads; when it's ready the honey tops up and the
+         whole sheet lifts away. Plain CSS on purpose: Tailwind isn't loaded yet.
+         --ls-sync: React's copy starts each animation where the splash's had got to. */
+      .ls {
         position: fixed;
         inset: 0;
+        z-index: 100;
         display: grid;
         place-items: center;
-        background: #2a1f19;
+        background:
+          radial-gradient(45% 40% at 50% 45%, rgb(233 168 37 / 0.12), transparent 70%), #f3f4ef;
+        color: #2a1f19;
+        box-shadow: 0 40px 80px -20px rgb(42 31 25 / 0.35);
+        transition: transform 760ms cubic-bezier(0.76, 0, 0.24, 1) 420ms;
       }
-      .boot-mark {
-        display: grid;
-        place-items: center;
-        width: 96px;
-        height: 96px;
-        border-radius: 999px;
-        background: #f3f4ef;
-        animation: boot-bob 1.1s ease-in-out infinite;
+      .ls.is-leaving {
+        transform: translateY(-104%);
+        pointer-events: none;
       }
-      .boot-dots {
+      .ls-stage {
         display: flex;
-        gap: 6px;
-        justify-content: center;
-        margin-top: 22px;
+        flex-direction: column;
+        align-items: center;
       }
-      .boot-dots span {
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: #e9a825;
-        animation: boot-dot 1.2s ease-in-out infinite;
+      .ls-jar {
+        width: clamp(150px, 24vmin, 220px);
+        height: auto;
+        overflow: visible;
+        filter: drop-shadow(0 22px 30px rgb(42 31 25 / 0.18));
       }
-      .boot-dots span:nth-child(2) {
-        animation-delay: 150ms;
+      .ls-empty {
+        fill: #e4e5dd;
       }
-      .boot-dots span:nth-child(3) {
-        animation-delay: 300ms;
+      .ls-level {
+        animation: ls-rise 5s cubic-bezier(0.15, 0.7, 0.2, 1) both;
+        animation-delay: var(--ls-sync, 0ms);
       }
-      @keyframes boot-bob {
-        50% {
-          transform: translateY(-6px);
+      .ls-wave {
+        animation: ls-wave 1.8s linear infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      .ls-wave-back {
+        animation: ls-wave-back 2.7s linear infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      .ls-honey {
+        fill: #e9a825;
+      }
+      .ls-honey-back {
+        fill: #c98a0e;
+      }
+      .ls-word {
+        margin: 26px 0 0;
+        font-family: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
+        font-size: clamp(28px, 4.2vmin, 40px);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1;
+      }
+      .ls-caption {
+        display: grid;
+        margin: 12px 0 0;
+        font-family: Onest, ui-sans-serif, system-ui, sans-serif;
+        font-size: 15px;
+        color: #76695f;
+        text-align: center;
+      }
+      .ls-caption span {
+        grid-area: 1 / 1;
+        opacity: 0;
+        animation: ls-caption 7.2s ease-in-out infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      .ls-caption span:nth-child(2) {
+        animation-delay: calc(var(--ls-sync, 0ms) + 2.4s);
+      }
+      .ls-caption span:nth-child(3) {
+        animation-delay: calc(var(--ls-sync, 0ms) + 4.8s);
+      }
+      /* A thin honey line along the bottom edge, for "still working". */
+      .ls-bar {
+        position: absolute;
+        inset: auto 0 0;
+        height: 3px;
+        overflow: hidden;
+        background: rgb(42 31 25 / 0.06);
+      }
+      .ls-bar::before {
+        content: '';
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 45%;
+        background: linear-gradient(90deg, transparent, #e9a825 40%, #e9a825 60%, transparent);
+        animation: ls-bar 1.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+        animation-delay: var(--ls-sync, 0ms);
+      }
+      @keyframes ls-rise {
+        from {
+          transform: translateY(62px);
+        }
+        to {
+          transform: translateY(17px);
         }
       }
-      @keyframes boot-dot {
-        0%,
-        100% {
-          opacity: 0.25;
-          transform: scale(0.8);
+      @keyframes ls-wave {
+        to {
+          transform: translateX(-32px);
         }
-        50% {
+      }
+      @keyframes ls-wave-back {
+        from {
+          transform: translateX(-32px);
+        }
+        to {
+          transform: translateX(0);
+        }
+      }
+      @keyframes ls-caption {
+        0% {
+          opacity: 0;
+          transform: translateY(6px);
+          filter: blur(2px);
+        }
+        5%,
+        28% {
           opacity: 1;
-          transform: scale(1);
+          transform: none;
+          filter: none;
+        }
+        33%,
+        100% {
+          opacity: 0;
+          transform: translateY(-6px);
+          filter: blur(2px);
+        }
+      }
+      @keyframes ls-bar {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(240%);
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .boot-mark,
-        .boot-dots span {
-          animation: none;
+        .ls *,
+        .ls *::before {
+          animation: none !important;
+        }
+        .ls-level {
+          transform: translateY(30px);
+        }
+        .ls-caption span:first-child {
+          opacity: 1;
+        }
+        .ls {
+          transition: opacity 300ms ease-out;
+        }
+        .ls.is-leaving {
+          transform: none;
+          opacity: 0;
         }
       }
     </style>
   </head>
   <body>
     <div id="root">
-      <div class="boot" role="status" aria-label="Loading JobBear">
-        <div>
-          <div class="boot-mark">
-            <svg viewBox="0 0 64 64" width="60" height="60" aria-hidden="true">
-              <circle cx="15" cy="16" r="11" fill="#2a1f19" />
-              <circle cx="49" cy="16" r="11" fill="#2a1f19" />
-              <circle cx="15" cy="16" r="5" fill="#e9a825" />
-              <circle cx="49" cy="16" r="5" fill="#e9a825" />
-              <circle cx="32" cy="36" r="24" fill="#2a1f19" />
-              <ellipse cx="32" cy="45" rx="11" ry="8.5" fill="#e9a825" />
-              <ellipse cx="32" cy="40.5" rx="4.2" ry="3" fill="#2a1f19" />
-              <circle cx="23" cy="31" r="2.6" fill="#f3f4ef" />
-              <circle cx="41" cy="31" r="2.6" fill="#f3f4ef" />
-            </svg>
-          </div>
-          <div class="boot-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <!-- Same markup as LoadingScreen.tsx: React takes it over without a visible change. -->
+      <div class="ls" role="status" aria-label="Loading JobBear">
+        <div class="ls-stage">
+          <svg class="ls-jar" viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <clipPath id="ls-clip">
+                <circle cx="15" cy="16" r="11" />
+                <circle cx="49" cy="16" r="11" />
+                <circle cx="32" cy="36" r="24" />
+              </clipPath>
+            </defs>
+            <g clip-path="url(#ls-clip)">
+              <rect width="64" height="64" class="ls-empty" />
+              <g class="ls-level">
+                <g class="ls-wave-back">
+                  <path
+                    class="ls-honey-back"
+                    d="M0 3Q8 -1 16 3T32 3T48 3T64 3T80 3T96 3T112 3T128 3V80H0Z"
+                  />
+                </g>
+                <g class="ls-wave">
+                  <path
+                    class="ls-honey"
+                    d="M0 5Q8 1 16 5T32 5T48 5T64 5T80 5T96 5T112 5T128 5V80H0Z"
+                  />
+                </g>
+              </g>
+            </g>
+            <g fill="#2a1f19">
+              <circle cx="15" cy="16" r="5" opacity="0.14" />
+              <circle cx="49" cy="16" r="5" opacity="0.14" />
+              <ellipse cx="32" cy="45" rx="11" ry="8.5" opacity="0.1" />
+              <circle cx="23" cy="31" r="2.6" />
+              <circle cx="41" cy="31" r="2.6" />
+              <ellipse cx="32" cy="40.5" rx="4.2" ry="3" />
+              <path
+                d="M32 43.5v2.2M28 46.8q4 3.2 8 0"
+                fill="none"
+                stroke="#2a1f19"
+                stroke-width="1.4"
+                stroke-linecap="round"
+              />
+            </g>
+          </svg>
+          <p class="ls-word">JobBear</p>
+          <p class="ls-caption" aria-hidden="true">
+            <span>Opening your den…</span><span>Reading the latest replies…</span
+            ><span>Lining up your week…</span>
+          </p>
         </div>
+        <div class="ls-bar" aria-hidden="true"></div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

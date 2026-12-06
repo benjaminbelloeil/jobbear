@@ -17,7 +17,7 @@ const initials = (name: string) =>
     .slice(0, 2)
 
 const TABS = [
-  { id: 'search', label: 'Your search', icon: 'briefcase' },
+  { id: 'search', label: 'Your search', icon: 'search' },
   { id: 'account', label: 'Account', icon: 'user' },
   { id: 'data', label: 'Your data', icon: 'shield' },
 ] as const satisfies readonly TabItem<string>[]
@@ -25,7 +25,7 @@ type TabId = (typeof TABS)[number]['id']
 
 const WORK_STYLES: { label: string; icon: IconName; detail: string }[] = [
   { label: 'On site', icon: 'building', detail: 'At the office every day' },
-  { label: 'Hybrid', icon: 'calendar', detail: 'A few days in, the rest at home' },
+  { label: 'Hybrid', icon: 'swap', detail: 'A few days in, the rest at home' },
   { label: 'Remote', icon: 'globe', detail: 'From anywhere' },
 ]
 

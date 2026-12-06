@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 
 import BearMark from './BearMark'
@@ -28,10 +28,16 @@ interface SidebarProps {
   onLogout?: () => void
   /** This week's goals, shown at the foot of the sidebar. */
   goals?: WeeklyGoal[]
+  /** Desktop only: folded to an icon rail. */
+  collapsed?: boolean
+  onToggleCollapsed?: () => void
 }
 
+/** Content offset when folded: the icons keep their exact position, only the labels go. */
+export const RAIL_PADDING = 'lg:pl-[4.125rem]'
+
 /** The brand lock-up. Inside the app it always leads to the dashboard, never the website. */
-function Brand({ compact = false }: { compact?: boolean }) {
+function Brand({ compact = false, hideName = false }: { compact?: boolean; hideName?: boolean }) {
   return (
     <Link
       to="/dashboard"
@@ -39,17 +45,32 @@ function Brand({ compact = false }: { compact?: boolean }) {
       className="group flex items-center gap-2.5 rounded-control font-display font-bold tracking-tight text-birch-50"
     >
       <span
-        className={`grid place-items-center rounded-full bg-birch transition-transform duration-300 ease-arrive group-hover:scale-105 group-hover:-rotate-6 ${
+        className={`grid shrink-0 place-items-center rounded-full bg-birch transition-transform duration-300 ease-arrive group-hover:scale-105 group-hover:-rotate-6 ${
           compact ? 'h-9 w-9' : 'h-10 w-10'
         }`}
       >
         <BearMark size={compact ? 26 : 30} />
       </span>
-      <span aria-hidden className={compact ? 'text-lg' : 'text-xl'}>
+      <span aria-hidden className={`${railLabel(hideName)} ${compact ? 'text-lg' : 'text-xl'}`}>
         JobBear
       </span>
     </Link>
   )
+}
+
+/** A label that fades and slides away when the rail folds, instead of reflowing. */
+function railLabel(collapsed: boolean) {
+  return `whitespace-nowrap transition-[opacity,translate] duration-200 ease-arrive motion-reduce:transition-none ${
+    collapsed
+      ? 'pointer-events-none -translate-x-1 opacity-0'
+      : 'translate-x-0 opacity-100 delay-75'
+  }`
+}
+
+interface Tip {
+  label: string
+  hint?: string
+  top: number
 }
 
 function CountBadge({ count, className = '' }: { count: number; className?: string }) {
@@ -69,14 +90,51 @@ const topBarButton =
   'grid h-10 w-10 place-items-center rounded-control text-birch-300 transition-colors hover:bg-birch/5 hover:text-birch-50'
 
 /**
- * Desktop: a fixed bark sidebar with a highlight that glides to the current page.
+ * Desktop: a fixed bark sidebar with a highlight that glides to the current page. It folds
+ * to an icon rail (edge handle or "["); folded, each icon names itself in a tooltip.
  * Mobile: a slim top bar and a bottom tab bar with the "New" action raised in the middle.
  */
-export default function Sidebar({ items, onLogout, goals = [] }: SidebarProps) {
+export default function Sidebar({
+  items,
+  onLogout,
+  goals = [],
+  collapsed = false,
+  onToggleCollapsed,
+}: SidebarProps) {
   const { pathname } = useLocation()
   const listRef = useRef<HTMLUListElement>(null)
   const [pill, setPill] = useState<{ top: number; height: number } | null>(null)
   const [glide, setGlide] = useState(false)
+  const [tip, setTip] = useState<Tip | null>(null)
+
+  // Escape dismisses a rail tooltip without moving focus (WCAG 1.4.13).
+  useEffect(() => {
+    if (!tip) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTip(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tip])
+
+  // A tooltip from the folded rail must not linger after it opens or the page changes.
+  const [tipKey, setTipKey] = useState(`${collapsed}${pathname}`)
+  if (tipKey !== `${collapsed}${pathname}`) {
+    setTipKey(`${collapsed}${pathname}`)
+    setTip(null)
+  }
+
+  /** Hover and focus handlers that name an icon while the rail is folded. */
+  const tipFor = (label: string, hint?: string) => {
+    if (!collapsed) return {}
+    const show = (event: { currentTarget: HTMLElement }) => {
+      const box = event.currentTarget.getBoundingClientRect()
+      setTip({ label, hint, top: box.top + box.height / 2 })
+    }
+    const hide = () => setTip(null)
+    return { onMouseEnter: show, onFocus: show, onMouseLeave: hide, onBlur: hide }
+  }
+  const fold = 'duration-300 ease-arrive motion-reduce:transition-none'
 
   // Measure the active link so the highlight can slide to it rather than jump.
   useLayoutEffect(() => {
@@ -107,20 +165,31 @@ export default function Sidebar({ items, onLogout, goals = [] }: SidebarProps) {
   return (
     <>
       {/* Desktop */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto bg-bark px-3 py-6 lg:flex">
+      <aside
+        className={`fixed inset-y-0 left-0 z-30 hidden flex-col overflow-x-hidden overflow-y-auto bg-bark px-3 py-6 transition-[width] lg:flex ${fold} ${
+          collapsed ? 'w-[4.125rem]' : 'w-60'
+        }`}
+      >
         {/* A low honey glow behind the brand, like light through the trees. */}
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(120%_80%_at_0%_0%,rgb(233_168_37/0.12),transparent_70%)]"
         />
 
-        <div className="relative px-2">
-          <Brand />
+        <div className="relative pl-px">
+          <Brand hideName={collapsed} />
         </div>
 
-        <Link to="/applications/new" className="btn-honey relative mt-7 w-full py-2.5">
+        <Link
+          to="/applications/new"
+          aria-label={collapsed ? 'New application' : undefined}
+          className={`btn-honey relative mt-7 justify-start overflow-hidden px-[0.8125rem] py-2.5 transition-[width,background-color] ${fold} ${
+            collapsed ? 'w-[2.625rem]' : 'w-full'
+          }`}
+          {...tipFor('New application')}
+        >
           <Icon name="plus" size={16} />
-          New application
+          <span className={railLabel(collapsed)}>New application</span>
         </Link>
 
         <nav aria-label="Main" className="relative mt-7 flex-1">
@@ -129,7 +198,9 @@ export default function Sidebar({ items, onLogout, goals = [] }: SidebarProps) {
               <div
                 aria-hidden
                 className={`pointer-events-none absolute inset-x-0 top-0 rounded-control bg-birch/10 ${
-                  glide ? 'transition-[transform,height] duration-300 ease-arrive' : ''
+                  glide
+                    ? 'transition-[transform,height] duration-300 ease-arrive motion-reduce:transition-none'
+                    : ''
                 }`}
                 style={{ transform: `translateY(${pill.top}px)`, height: pill.height }}
               >
@@ -141,6 +212,13 @@ export default function Sidebar({ items, onLogout, goals = [] }: SidebarProps) {
                 <li key={item.to}>
                   <NavLink
                     to={item.to}
+                    aria-label={
+                      collapsed
+                        ? item.count
+                          ? `${item.label}, ${item.count} waiting`
+                          : item.label
+                        : undefined
+                    }
                     className={({ isActive }) =>
                       `group flex items-center gap-3 rounded-control px-3 py-2.5 text-sm transition-colors duration-150 ${
                         isActive
@@ -148,16 +226,34 @@ export default function Sidebar({ items, onLogout, goals = [] }: SidebarProps) {
                           : 'text-birch-300 hover:bg-birch/5 hover:text-birch-50'
                       }`
                     }
+                    {...tipFor(item.label, item.count ? `${item.count} waiting` : undefined)}
                   >
                     {({ isActive }) => (
                       <>
-                        <Icon
-                          name={item.icon}
-                          size={18}
-                          className={`transition-colors duration-150 ${isActive ? 'text-honey' : ''}`}
-                        />
-                        {item.label}
-                        {item.count ? <CountBadge count={item.count} className="ml-auto" /> : null}
+                        <span className="relative">
+                          <Icon
+                            name={item.icon}
+                            size={18}
+                            className={`transition-[color,scale] duration-200 ease-arrive group-hover:scale-110 motion-reduce:group-hover:scale-100 ${
+                              isActive ? 'text-honey' : ''
+                            }`}
+                          />
+                          {item.count ? (
+                            <span
+                              aria-hidden
+                              className={`absolute -top-1 -right-1 h-2 w-2 rounded-full bg-honey ring-2 ring-bark transition-[opacity,scale] duration-200 ease-arrive ${
+                                collapsed ? 'scale-100 opacity-100' : 'scale-0 opacity-0'
+                              }`}
+                            />
+                          ) : null}
+                        </span>
+                        <span className={railLabel(collapsed)}>{item.label}</span>
+                        {item.count ? (
+                          <CountBadge
+                            count={item.count}
+                            className={`ml-auto ${railLabel(collapsed)}`}
+                          />
+                        ) : null}
                       </>
                     )}
                   </NavLink>
@@ -167,35 +263,119 @@ export default function Sidebar({ items, onLogout, goals = [] }: SidebarProps) {
           </div>
         </nav>
 
-        {goals.length > 0 && <GoalsCard goals={goals} goalsMet={goalsMet} />}
+        {goals.length > 0 &&
+          (collapsed ? (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={`This week: ${goalsMet} of ${goals.length} goals met. Open the sidebar to see them.`}
+              className="relative mt-6 grid h-[2.625rem] w-[2.625rem] shrink-0 view-in place-items-center rounded-[0.7rem] bg-honey/15 text-honey ring-1 ring-honey/25 transition-colors duration-150 ring-inset hover:bg-honey/25"
+              {...tipFor('This week', `${goalsMet} of ${goals.length} goals met`)}
+            >
+              <Icon name="target" size={17} />
+              <span
+                aria-hidden
+                className="absolute -top-1.5 -right-1.5 rounded-full bg-honey px-1 text-[0.625rem] leading-4 font-bold text-bark tabular-nums ring-2 ring-bark"
+              >
+                {goalsMet}/{goals.length}
+              </span>
+            </button>
+          ) : (
+            // A fixed inner width, so the card is uncovered as the rail opens instead of reflowing.
+            <div className="min-w-[13.5rem] view-in">
+              <GoalsCard goals={goals} goalsMet={goalsMet} />
+            </div>
+          ))}
 
         <div className="relative mt-4 space-y-0.5 border-t border-birch/10 pt-4">
           {footerItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
+              aria-label={collapsed ? item.label : undefined}
               className={({ isActive }) =>
                 isActive
                   ? `${footerLink.replace('text-birch-300', 'text-birch-50')} bg-birch/10 font-semibold`
                   : footerLink
               }
+              {...tipFor(item.label)}
             >
               {({ isActive }) => (
                 <>
                   <Icon name={item.icon} size={18} className={isActive ? 'text-honey' : ''} />
-                  {item.label}
+                  <span className={railLabel(collapsed)}>{item.label}</span>
                 </>
               )}
             </NavLink>
           ))}
           {onLogout && (
-            <button type="button" onClick={onLogout} className={footerLink}>
+            <button
+              type="button"
+              onClick={onLogout}
+              aria-label={collapsed ? 'Log out' : undefined}
+              className={footerLink}
+              {...tipFor('Log out')}
+            >
               <Icon name="logout" size={18} />
-              Log out
+              <span className={railLabel(collapsed)}>Log out</span>
+            </button>
+          )}
+          {onToggleCollapsed && (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              aria-keyshortcuts="["
+              className={footerLink}
+              {...tipFor('Expand sidebar', '[')}
+            >
+              <span className="relative grid h-[18px] w-[18px] shrink-0 place-items-center">
+                <Icon
+                  name="panelClose"
+                  size={18}
+                  className={`absolute transition-[opacity,rotate] duration-300 ease-arrive motion-reduce:transition-none ${
+                    collapsed ? 'rotate-90 opacity-0' : 'rotate-0 opacity-100'
+                  }`}
+                />
+                <Icon
+                  name="panelOpen"
+                  size={18}
+                  className={`absolute transition-[opacity,rotate] duration-300 ease-arrive motion-reduce:transition-none ${
+                    collapsed ? 'rotate-0 opacity-100' : '-rotate-90 opacity-0'
+                  }`}
+                />
+              </span>
+              <span aria-hidden className={railLabel(collapsed)}>
+                Collapse
+              </span>
+              <kbd
+                aria-hidden
+                className={`ml-auto rounded-[0.3rem] bg-birch/10 px-1.5 font-sans text-[0.6875rem] text-birch-300 ${railLabel(collapsed)}`}
+              >
+                [
+              </kbd>
             </button>
           )}
         </div>
       </aside>
+
+      {tip && (
+        <div
+          role="tooltip"
+          className={`tip-in pointer-events-none fixed z-50 hidden -translate-y-1/2 items-center gap-2 rounded-control bg-bark-700 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-birch-50 shadow-[0_8px_20px_-8px_rgba(42,31,25,0.6)] lg:flex ${
+            collapsed ? 'left-[calc(4.125rem+0.75rem)]' : 'left-[calc(15rem+1.25rem)]'
+          }`}
+          style={{ top: tip.top }}
+        >
+          {tip.label}
+          {tip.hint && (
+            <kbd className="rounded-[0.3rem] bg-birch/10 px-1.5 font-sans text-[0.6875rem] text-birch-300 tabular-nums">
+              {tip.hint}
+            </kbd>
+          )}
+        </div>
+      )}
 
       {/* Mobile: top bar */}
       <header className="sticky top-0 z-30 border-b border-birch/10 bg-bark/95 text-birch-50 backdrop-blur-md lg:hidden">

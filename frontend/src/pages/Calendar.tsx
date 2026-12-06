@@ -13,7 +13,7 @@ import {
 // Each kind of event has its own look, so a week reads at a glance: interviews in honey,
 // deadlines in bark, decisions as a honey outline, follow-ups dashed (they're optional).
 const KIND: Record<SampleAgendaItem['kind'], { icon: IconName; label: string; chip: string }> = {
-  INTERVIEW: { icon: 'calendar', label: 'Interview', chip: 'bg-honey text-bark' },
+  INTERVIEW: { icon: 'interview', label: 'Interview', chip: 'bg-honey text-bark' },
   ASSESSMENT: { icon: 'code', label: 'Assessment', chip: 'bg-bark text-birch-50' },
   DECISION: {
     icon: 'flag',
