@@ -26,13 +26,15 @@ Edge cases (decided in 3.1):
     - by_status always has all 8 ApplicationStatus keys; missing ones are 0.
 """
 
+from datetime import date, timedelta
+
 from sqlalchemy import Date, cast, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models.application import Application
 from app.models.enums import ApplicationStatus
 from app.models.status_event import StatusEvent
-from app.schemas.stats import StatsSummary, WeeklyStats
+from app.schemas.stats import StatsSummary, WeeklyStat, WeeklyStats
 
 # get_summary is built from the five small helpers below; each one is a single
 # query (or plain arithmetic) that can be tested on its own.
@@ -129,5 +131,35 @@ def get_summary(db: Session) -> StatsSummary:
 
 
 def get_weekly(db: Session, weeks: int, goal: int) -> WeeklyStats:
-    """Return the last `weeks` ISO weeks (oldest first), zero-filled, with the goal."""
-    raise NotImplementedError
+    """Return the last `weeks` ISO weeks (oldest first), zero-filled, with the goal.
+
+    Gap filling happens in Python, not with Postgres generate_series:
+    - The query stays a plain GROUP BY, the same shape as _count_by_status.
+    - The list of Mondays is built from date.today() and timedelta, so it can be
+      read and checked without a database.
+    - At most 52 weeks come back, so filling the gaps in Python costs nothing.
+    Trade-off: generate_series + LEFT JOIN would do it all in one query and use
+    the database's clock for "this week". Here "this week" follows the server's
+    date.today() instead.
+    """
+    week_label = func.date_trunc("week", Application.applied_at)
+    today = date.today()
+    this_monday = today - timedelta(days=today.weekday())
+    oldest_monday = this_monday - timedelta(weeks=weeks - 1)
+    stmt = (
+        select(week_label, func.count())
+        .where(Application.applied_at >= oldest_monday)
+        .group_by(week_label)
+    )
+    rows = db.execute(stmt).all()
+    counts: dict[date, int] = {}
+    for monday, count in rows:
+        counts[monday.date()] = count
+    mondays: list[date] = []
+    for i in range(weeks):
+        mondays.append(oldest_monday + timedelta(weeks=i))
+    rows_out: list[WeeklyStat] = []
+    for monday in mondays:
+        n = counts.get(monday, 0)
+        rows_out.append(WeeklyStat(week_start=monday, applications=n, goal=goal))
+    return WeeklyStats(weeks=rows_out, goal=goal)
