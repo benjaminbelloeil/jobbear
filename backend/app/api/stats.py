@@ -4,8 +4,8 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import DbSession
 from app.config import settings
-from app.schemas.stats import StatsSummary, WeeklyStats
-from app.services.stats import get_summary, get_weekly
+from app.schemas.stats import SourceStat, StatsSummary, WeeklyStats
+from app.services.stats import get_by_source, get_summary, get_weekly
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -20,3 +20,9 @@ def summary(db: DbSession) -> StatsSummary:
 def weekly(db: DbSession, weeks: Annotated[int, Query(ge=1, le=52)] = 12) -> WeeklyStats:
     """Applications per week for the last `weeks` weeks vs. settings.weekly_goal."""
     return get_weekly(db, weeks, settings.weekly_goal)
+
+
+@router.get("/sources", response_model=list[SourceStat])
+def sources(db: DbSession) -> list[SourceStat]:
+    """Applications, response rate and interview rate for each source."""
+    return get_by_source(db)

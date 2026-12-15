@@ -28,13 +28,21 @@ Edge cases (decided in 3.1):
 
 from datetime import date, timedelta
 
-from sqlalchemy import Date, cast, distinct, func, select
+from sqlalchemy import ColumnElement, Date, cast, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models.application import Application
-from app.models.enums import ApplicationStatus
+from app.models.enums import ApplicationSource, ApplicationStatus
 from app.models.status_event import StatusEvent
-from app.schemas.stats import StatsSummary, WeeklyStat, WeeklyStats
+from app.schemas.stats import SourceStat, StatsSummary, WeeklyStat, WeeklyStats
+
+# Statuses that never count as a reply from the company: APPLIED is the starting
+# point, GHOSTED is our own SYSTEM job, WITHDRAWN is the user's own move.
+# Filtering on to_status is enough to keep SYSTEM events out: the only SYSTEM event
+# (the ghosting job) moves to GHOSTED, which is already in this tuple. If another
+# SYSTEM event is ever added, also filter StatusEvent.source != EventSource.SYSTEM.
+NOT_A_REPLY = (ApplicationStatus.APPLIED, ApplicationStatus.GHOSTED, ApplicationStatus.WITHDRAWN)
+
 
 # get_summary is built from the five small helpers below; each one is a single
 # query (or plain arithmetic) that can be tested on its own.
@@ -74,20 +82,7 @@ def _count_responded(db: Session) -> int:
     A reply is an event whose to_status is not APPLIED, GHOSTED or WITHDRAWN.
     """
     stmt = select(func.count(distinct(StatusEvent.application_id)))
-    return (
-        db.scalar(
-            stmt.where(
-                StatusEvent.to_status.not_in(
-                    [
-                        ApplicationStatus.APPLIED,
-                        ApplicationStatus.GHOSTED,
-                        ApplicationStatus.WITHDRAWN,
-                    ]
-                )
-            )
-        )
-        or 0
-    )
+    return db.scalar(stmt.where(StatusEvent.to_status.not_in(NOT_A_REPLY))) or 0
 
 
 def _avg_days_to_first_response(db: Session) -> float | None:
@@ -96,11 +91,7 @@ def _avg_days_to_first_response(db: Session) -> float | None:
         select(
             StatusEvent.application_id, func.min(StatusEvent.occurred_at).label("first_reply_at")
         )
-        .where(
-            StatusEvent.to_status.not_in(
-                [ApplicationStatus.APPLIED, ApplicationStatus.GHOSTED, ApplicationStatus.WITHDRAWN]
-            )
-        )
+        .where(StatusEvent.to_status.not_in(NOT_A_REPLY))
         .group_by(StatusEvent.application_id)
     )
     first_reply = stmt.subquery()
@@ -163,3 +154,50 @@ def get_weekly(db: Session, weeks: int, goal: int) -> WeeklyStats:
         n = counts.get(monday, 0)
         rows_out.append(WeeklyStat(week_start=monday, applications=n, goal=goal))
     return WeeklyStats(weeks=rows_out, goal=goal)
+
+
+def _count_replied_by_source(
+    db: Session, condition: ColumnElement[bool]
+) -> dict[ApplicationSource, int]:
+    """Per source, how many different applications have an event matching `condition`.
+
+    Groups by Application.source (ATS, REFERRAL, ...), not StatusEvent.source
+    (MANUAL / EMAIL / SYSTEM), which is a different column with the same name.
+    distinct matters: one application can have several reply events.
+    """
+    stmt = (
+        select(Application.source, func.count(distinct(StatusEvent.application_id)))
+        .join(Application, StatusEvent.application_id == Application.id)
+        .where(condition)
+        .group_by(Application.source)
+    )
+    return {source: count for source, count in db.execute(stmt).all()}
+
+
+def get_by_source(db: Session) -> list[SourceStat]:
+    """Response and interview rate per application source, one row per source.
+
+    Three grouped queries (applications, replied, interviewed), merged in Python, so the
+    query count stays at 3 however many sources exist.
+
+    All 5 sources are always listed, even with 0 applications (rates 0.0). The chart then
+    always has the same rows, matching by_status, which always has all 8 statuses.
+    """
+    apps_stmt = select(Application.source, func.count()).group_by(Application.source)
+    apps: dict[ApplicationSource, int] = {s: n for s, n in db.execute(apps_stmt).all()}
+    responded = _count_replied_by_source(db, StatusEvent.to_status.not_in(NOT_A_REPLY))
+    interviewed = _count_replied_by_source(
+        db, StatusEvent.to_status == ApplicationStatus.INTERVIEWING
+    )
+    rows: list[SourceStat] = []
+    for source in ApplicationSource:
+        n = apps.get(source, 0)
+        rows.append(
+            SourceStat(
+                source=source,
+                applications=n,
+                response_rate=_rate(responded.get(source, 0), n),
+                interview_rate=_rate(interviewed.get(source, 0), n),
+            )
+        )
+    return rows
