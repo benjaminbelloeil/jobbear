@@ -149,6 +149,38 @@ def test_summary_late_reply_after_ghosted_counts_from_the_reply_not_the_ghosting
     assert summary.avg_days_to_first_response == pytest.approx(5.0)
 
 
+def test_summary_imported_replies_count_for_rates_but_not_for_days_to_reply(
+    db_session: Session, company: Company
+) -> None:
+    """A SYSTEM (imported) reply is real history for the rates, but its timestamp is the
+    import time, so the average only uses replies with a real time (MANUAL / EMAIL)."""
+    imported = _make_application(db_session, company, APPLIED_ON)
+    _move(
+        db_session,
+        imported,
+        ApplicationStatus.REJECTED,
+        EventSource.SYSTEM,
+        at=datetime(2026, 12, 15, 12, tzinfo=UTC),  # the day of the import: 75 days later
+    )
+    real = _make_application(db_session, company, APPLIED_ON)
+    _move(db_session, real, ApplicationStatus.OA, at=datetime(2026, 10, 4, 12, tzinfo=UTC))
+
+    summary = get_summary(db_session)
+
+    assert summary.response_rate == 1.0  # both companies answered
+    assert summary.avg_days_to_first_response == pytest.approx(3.0)  # only the real reply
+
+
+def test_summary_avg_is_none_when_only_imported_replies_exist(
+    db_session: Session, company: Company
+) -> None:
+    """Only imported replies: there is no real reply time, so the average is None, not 75."""
+    app = _make_application(db_session, company, APPLIED_ON)
+    _move(db_session, app, ApplicationStatus.REJECTED, EventSource.SYSTEM)
+
+    assert get_summary(db_session).avg_days_to_first_response is None
+
+
 def test_summary_avg_is_none_when_applications_have_no_replies(
     db_session: Session, company: Company
 ) -> None:
