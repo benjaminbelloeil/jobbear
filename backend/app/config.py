@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import EmailStr, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,8 +27,12 @@ class Settings(BaseSettings):
     admin_password_hash: str = ""
 
     # Integrations
+    # Which AI the email classifier uses. Each provider needs only its own key.
+    ai_provider: Literal["anthropic", "gemini"] = "anthropic"
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-haiku-5-5"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.1-flash-lite"
     classifier_confidence_threshold: float = Field(default=0.8, ge=0, le=1)
     google_client_secrets_path: Path = Path("./secrets/client_secret.json")
     google_token_path: Path = Path("./secrets/gmail_token.json")

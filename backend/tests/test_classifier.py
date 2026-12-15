@@ -8,14 +8,24 @@ import anthropic
 import httpx2
 import pytest
 from anthropic import Anthropic
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
 
+from app.config import Settings
+from app.integrations import classifier as classifier_module
 from app.integrations.classifier import (
     MAX_SNIPPET_CHARS,
+    OUTPUT_SCHEMA,
+    SYSTEM_PROMPT,
     ClassificationResult,
     ClassifierConfigError,
     build_client,
+    build_gemini_client,
     build_user_message,
     classify_email,
+    classify_email_gemini,
+    make_classifier,
     parse_classification,
     should_auto_update,
     status_for_classification,
@@ -206,3 +216,130 @@ def test_threshold_edge(confidence: float, expected: bool) -> None:
 def test_labels_without_status_never_auto_update(classification: EmailClassification) -> None:
     result = ClassificationResult(classification=classification, confidence=1.0)
     assert should_auto_update(result, threshold=0.8) is False
+
+
+# --- Gemini --------------------------------------------------------------------------
+# Same contract as Claude, so the same cases: good JSON, bad JSON, no text, API error.
+# The fake returns real google.genai response objects, so `.text` behaves as in production.
+
+GEMINI_MODEL = "gemini-3.1-flash-lite"
+
+
+class FakeGeminiModels:
+    """Stands in for `client.models`: records each call and returns a canned response."""
+
+    def __init__(self, response: Any = None, error: Exception | None = None) -> None:
+        self.response = response
+        self.error = error
+        self.calls: list[dict[str, Any]] = []
+
+    def generate_content(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+class FakeGeminiClient:
+    def __init__(self, models: FakeGeminiModels) -> None:
+        self.models = models
+
+
+def gemini_response(
+    text: str | None, finish_reason: str = "STOP"
+) -> genai_types.GenerateContentResponse:
+    parts = [genai_types.Part(text=text)] if text is not None else None
+    content = genai_types.Content(parts=parts) if parts else None
+    return genai_types.GenerateContentResponse(
+        candidates=[genai_types.Candidate(content=content, finish_reason=finish_reason)]
+    )
+
+
+def fake_gemini(
+    response: Any = None, error: Exception | None = None
+) -> tuple[genai.Client, FakeGeminiModels]:
+    models = FakeGeminiModels(response=response, error=error)
+    return cast(genai.Client, FakeGeminiClient(models)), models
+
+
+@pytest.mark.parametrize("key", ["", "   "])
+def test_build_gemini_client_missing_key_raises_clear_error(key: str) -> None:
+    with pytest.raises(ClassifierConfigError, match="GEMINI_API_KEY"):
+        build_gemini_client(key)
+
+
+def test_gemini_valid_json_is_parsed() -> None:
+    payload = {"classification": "OA_INVITE", "confidence": 0.93, "company_guess": "Stripe"}
+    client, _ = fake_gemini(gemini_response(json.dumps(payload)))
+
+    result = classify_email_gemini(client, GEMINI_MODEL, "Assessment", "Please complete...")
+
+    assert result == ClassificationResult(
+        classification=EmailClassification.OA_INVITE, confidence=0.93, company_guess="Stripe"
+    )
+
+
+def test_gemini_sends_shared_prompt_schema_and_wrapped_email() -> None:
+    payload = {"classification": "OTHER", "confidence": 1.0, "company_guess": None}
+    client, models = fake_gemini(gemini_response(json.dumps(payload)))
+
+    classify_email_gemini(client, GEMINI_MODEL, "Weekly digest", "10 new jobs for you")
+
+    (call,) = models.calls
+    assert call["model"] == GEMINI_MODEL
+    assert call["contents"] == build_user_message("Weekly digest", "10 new jobs for you")
+    config = call["config"]
+    assert config.system_instruction == SYSTEM_PROMPT
+    assert config.response_mime_type == "application/json"
+    assert config.response_json_schema == OUTPUT_SCHEMA
+
+
+def test_gemini_malformed_json_is_unsure() -> None:
+    client, _ = fake_gemini(gemini_response("Sure! It's a rejection."))
+
+    assert classify_email_gemini(client, GEMINI_MODEL, "Hi", "...") == UNSURE
+
+
+def test_gemini_no_text_from_a_safety_block_is_unsure() -> None:
+    client, _ = fake_gemini(gemini_response(None, finish_reason="SAFETY"))
+
+    assert classify_email_gemini(client, GEMINI_MODEL, "Hi", "...") == UNSURE
+
+
+def test_gemini_api_error_propagates_so_the_sync_retries() -> None:
+    error = genai_errors.ServerError(503, {"error": {"code": 503, "message": "overloaded"}})
+    client, _ = fake_gemini(error=error)
+
+    with pytest.raises(genai_errors.ServerError):
+        classify_email_gemini(client, GEMINI_MODEL, "Interview", "Are you free Tuesday?")
+
+
+# --- make_classifier -----------------------------------------------------------------
+
+
+def test_make_classifier_gemini_without_key_fails_at_startup() -> None:
+    settings = Settings(ai_provider="gemini", gemini_api_key="")
+
+    with pytest.raises(ClassifierConfigError, match="GEMINI_API_KEY"):
+        make_classifier(settings)
+
+
+def test_make_classifier_anthropic_without_key_fails_at_startup() -> None:
+    settings = Settings(ai_provider="anthropic", anthropic_api_key="")
+
+    with pytest.raises(ClassifierConfigError, match="ANTHROPIC_API_KEY"):
+        make_classifier(settings)
+
+
+def test_make_classifier_gemini_calls_gemini_with_the_configured_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    payload = {"classification": "REJECTION", "confidence": 0.9, "company_guess": None}
+    client, models = fake_gemini(gemini_response(json.dumps(payload)))
+    monkeypatch.setattr(classifier_module, "build_gemini_client", lambda key: client)
+    settings = Settings(ai_provider="gemini", gemini_api_key="test", gemini_model="gemini-x")
+
+    result = make_classifier(settings)("Update", "We went with other candidates.")
+
+    assert result.classification == EmailClassification.REJECTION
+    assert models.calls[0]["model"] == "gemini-x"

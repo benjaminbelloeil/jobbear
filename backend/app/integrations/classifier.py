@@ -1,4 +1,8 @@
-"""Classify job emails with the Claude API.
+"""Classify job emails with an AI model: Claude (default) or Gemini.
+
+Pick the provider with settings.ai_provider. Both send the same prompt and JSON schema and
+go through the same parsing, so they differ only in the client and the one API call.
+Callers use make_classifier(settings) and don't need to know which provider is behind it.
 
 Contract:
     Input: email subject + snippet.
@@ -23,14 +27,19 @@ Two kinds of failure, handled differently on purpose:
       the sync stops without marking anything processed, and the next run retries.
 
 Docs: https://docs.claude.com/en/api/messages  (and "structured outputs")
+      https://ai.google.dev/gemini-api/docs/structured-output
 """
 
 import logging
+from collections.abc import Callable
 from typing import Any, assert_never
 
 from anthropic import Anthropic
+from google import genai
+from google.genai import types as genai_types
 from pydantic import BaseModel, Field, ValidationError
 
+from app.config import Settings
 from app.models import ApplicationStatus, EmailClassification
 
 logger = logging.getLogger(__name__)
@@ -179,6 +188,66 @@ def classify_email(
     # Log the subject and the label only, never the email body.
     logger.info("Classified %r as %s (%.2f)", subject, result.classification, result.confidence)
     return result
+
+
+def build_gemini_client(api_key: str) -> genai.Client:
+    """Create the Gemini client, failing clearly if the key is missing (like build_client)."""
+    if not api_key.strip():
+        raise ClassifierConfigError("GEMINI_API_KEY is not set (see .env.example)")
+    return genai.Client(api_key=api_key)
+
+
+def classify_email_gemini(
+    client: genai.Client, model: str, subject: str, snippet: str
+) -> ClassificationResult:
+    """Same contract as classify_email, using Gemini's generate_content.
+
+    The prompt, the JSON schema and parse_classification are shared, so both providers
+    are held to the same rules. API errors propagate, exactly as with Claude.
+    """
+    response = client.models.generate_content(
+        model=model,
+        contents=build_user_message(subject, snippet),
+        config=genai_types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            max_output_tokens=MAX_TOKENS,
+            response_mime_type="application/json",
+            response_json_schema=OUTPUT_SCHEMA,
+        ),
+    )
+
+    # A safety block or a max-tokens stop leaves no text: that's "unsure", not an error.
+    text = response.text
+    if not text:
+        reason = response.candidates[0].finish_reason if response.candidates else None
+        logger.warning(
+            "Classifier returned no text (finish_reason=%s) for subject %r", reason, subject
+        )
+        return unsure()
+
+    result = parse_classification(text)
+    logger.info("Classified %r as %s (%.2f)", subject, result.classification, result.confidence)
+    return result
+
+
+# What the sync job calls: (subject, snippet) -> result, whatever the provider.
+Classifier = Callable[[str, str], ClassificationResult]
+
+
+def make_classifier(settings: Settings) -> Classifier:
+    """Build the classifier for settings.ai_provider, checking its key up front."""
+    match settings.ai_provider:
+        case "anthropic":
+            claude = build_client(settings.anthropic_api_key)
+            model = settings.anthropic_model
+            return lambda subject, snippet: classify_email(claude, model, subject, snippet)
+        case "gemini":
+            gemini = build_gemini_client(settings.gemini_api_key)
+            gemini_model = settings.gemini_model
+            return lambda subject, snippet: classify_email_gemini(
+                gemini, gemini_model, subject, snippet
+            )
+    assert_never(settings.ai_provider)
 
 
 def status_for_classification(classification: EmailClassification) -> ApplicationStatus | None:
