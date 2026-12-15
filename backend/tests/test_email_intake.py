@@ -1,0 +1,108 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models.email import Email
+from app.services.email_intake import SNIPPET_LENGTH, make_snippet
+
+FIXTURE = Path(__file__).parent / "fixtures" / "inbound_email.json"
+SECRET = "test-inbound-secret"
+URL = "/emails/inbound"
+
+
+@pytest.fixture(autouse=True)
+def inbound_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "inbound_email_secret", SECRET)
+
+
+@pytest.fixture
+def payload() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(FIXTURE.read_text())
+    return data
+
+
+def count_emails(db: Session) -> int:
+    return db.scalar(select(func.count()).select_from(Email)) or 0
+
+
+def test_new_email_is_stored_with_201(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["stored"] is True
+    email = db_session.get(Email, body["id"])
+    assert email is not None
+    assert email.message_id == payload["message_id"]
+    assert email.sender == payload["sender"]
+    assert email.subject == payload["subject"]
+    assert email.received_at.isoformat() == payload["received_at"]
+    assert email.snippet is not None
+    assert email.snippet.startswith("Hi Alex, Thank you for applying")
+    assert len(email.snippet) == SNIPPET_LENGTH
+    assert email.application_id is None
+    assert email.classification is None
+
+
+def test_duplicate_message_id_stores_nothing_and_returns_200(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    headers = {"X-Inbound-Secret": SECRET}
+    first = client.post(URL, json=payload, headers=headers)
+    second = client.post(URL, json=payload, headers=headers)
+
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert second.json() == {"stored": False, "id": None}
+    assert count_emails(db_session) == 1
+
+
+def test_wrong_secret_returns_401(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": "nope"})
+
+    assert response.status_code == 401
+    assert count_emails(db_session) == 0
+
+
+def test_missing_secret_returns_401(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    response = client.post(URL, json=payload)
+
+    assert response.status_code == 401
+    assert count_emails(db_session) == 0
+
+
+def test_empty_secret_setting_rejects_even_an_empty_header(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, payload: dict[str, Any]
+) -> None:
+    monkeypatch.setattr(settings, "inbound_email_secret", "")
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": ""})
+
+    assert response.status_code == 401
+
+
+def test_received_at_without_time_zone_is_rejected(
+    client: TestClient, payload: dict[str, Any]
+) -> None:
+    payload["received_at"] = "2026-12-14T16:42:07"
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    assert response.status_code == 422
+
+
+def test_snippet_collapses_whitespace_and_handles_empty_body() -> None:
+    assert make_snippet("  Hello\n\n  there\tfriend ") == "Hello there friend"
+    assert make_snippet("   \n ") is None
