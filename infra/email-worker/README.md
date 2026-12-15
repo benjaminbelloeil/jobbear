@@ -1,0 +1,52 @@
+# Email Worker (forwarding intake)
+
+A [Cloudflare Email Worker](https://developers.cloudflare.com/email-routing/email-workers/)
+that receives forwarded job emails, turns each one into JSON and POSTs it to
+`POST /emails/inbound` with the `X-Inbound-Secret` header.
+
+```
+Gmail filter ──forward──▶ jobs@<your-domain> ──Email Routing──▶ this worker ──POST──▶ JobBear API
+```
+
+The JSON shape is the contract in
+[`backend/tests/fixtures/inbound_email.json`](../../backend/tests/fixtures/inbound_email.json):
+`message_id` (the email's own `Message-ID` header), `sender`, `subject`, `received_at`
+(ISO 8601 with a time zone) and `text` (plain-text body).
+
+The API answers 201 for a new email and 200 `{stored: false}` for one it already has, so
+retries are safe. On any other answer the worker forwards the email to `FALLBACK_ADDRESS`
+(if set) or bounces it, so nothing disappears silently.
+
+## Setup checklist (owner does these, nothing here is deployed)
+
+- [ ] **Cloudflare account** with your domain on it, and **Email Routing** turned on for
+      the domain (Cloudflare adds the MX and SPF records).
+- [ ] **Generate the shared secret** and keep it out of git:
+      `python -c "import secrets; print(secrets.token_urlsafe(32))"`
+- [ ] **API side:** set `INBOUND_EMAIL_SECRET` to that value in the backend's environment
+      (Railway variables in production, `.env` locally). Empty means every call gets 401.
+- [ ] **Worker side:** in this folder, `npm install`, then
+      `npx wrangler secret put INBOUND_EMAIL_SECRET` (same value).
+- [ ] Set `API_URL` in `wrangler.toml` to the public API URL. Optionally set
+      `FALLBACK_ADDRESS` to a verified destination address.
+- [ ] `npx wrangler deploy`.
+- [ ] **Routing rule:** Email Routing → Routing rules → custom address (e.g. `jobs@…`)
+      → action "Send to a Worker" → `jobbear-email-intake`.
+- [ ] **Gmail:** add `jobs@…` as a forwarding address. Gmail mails a confirmation code to
+      it, which lands as a row in `emails` (the code is in its `snippet`). Then make a
+      filter that forwards job emails to `jobs@…`.
+- [ ] **Check it:** send yourself a test email to `jobs@…` and look for a new row in
+      `emails`. `npx wrangler tail` shows the worker's logs (never the body).
+
+## Testing without Cloudflare
+
+You don't need any of the above to work on the API. Send the fixture by hand:
+
+```bash
+curl -X POST localhost:8000/emails/inbound \
+  -H "X-Inbound-Secret: $INBOUND_EMAIL_SECRET" \
+  -H "Content-Type: application/json" \
+  -d @backend/tests/fixtures/inbound_email.json
+```
+
+First call: 201. Second call: 200 with `"stored": false`.

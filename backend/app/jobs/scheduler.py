@@ -11,9 +11,14 @@ Enabled only when settings.scheduler_enabled is true (see main.py lifespan).
 Note: with several uvicorn workers each process would run its own scheduler.
 """
 
+from datetime import UTC, datetime
+
 from apscheduler.schedulers.background import BackgroundScheduler
 
+from app.config import settings
+from app.db import SessionLocal
 from app.schemas.email import EmailSyncResult
+from app.services.ghosting import mark_ghosted
 
 
 def run_gmail_sync() -> EmailSyncResult:
@@ -24,8 +29,10 @@ def run_gmail_sync() -> EmailSyncResult:
 
 def run_ghosting() -> int:
     """One ghosting pass. Returns the number of applications ghosted."""
-    # TODO(me): open a session and call services.ghosting.mark_ghosted.
-    raise NotImplementedError
+    with SessionLocal() as db:
+        return mark_ghosted(
+            db, now=datetime.now(UTC), ghosted_after_days=settings.ghosted_after_days
+        )
 
 
 def create_scheduler() -> BackgroundScheduler:

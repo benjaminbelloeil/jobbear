@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     classifier_confidence_threshold: float = Field(default=0.8, ge=0, le=1)
     google_client_secrets_path: Path = Path("./secrets/client_secret.json")
     google_token_path: Path = Path("./secrets/gmail_token.json")
+    # Shared secret the email receiver sends in `X-Inbound-Secret`. Empty rejects every call.
+    inbound_email_secret: str = ""
 
     # Jobs
     scheduler_enabled: bool = False

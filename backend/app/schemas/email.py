@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from app.models.enums import EmailClassification
 
@@ -26,3 +26,27 @@ class EmailSyncResult(BaseModel):
     matched: int
     unmatched: int
     status_updates: int
+
+
+class InboundEmail(BaseModel):
+    """What the email receiver POSTs to /emails/inbound (see tests/fixtures/inbound_email.json).
+
+    `message_id` is the email's own Message-ID header, so it identifies the email however it
+    arrived. `received_at` must carry a time zone: the column is timestamptz.
+    """
+
+    message_id: str = Field(min_length=1, max_length=255)
+    sender: str = Field(min_length=1, max_length=500)
+    subject: str = Field(default="", max_length=1000)
+    received_at: AwareDatetime
+    text: str = ""
+
+    @field_validator("message_id", "sender", "subject")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return value.strip()
+
+
+class InboundEmailResult(BaseModel):
+    stored: bool
+    id: int | None = None
