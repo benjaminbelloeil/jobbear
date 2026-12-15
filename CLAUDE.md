@@ -16,7 +16,7 @@ I'm Benjamin, a CS student building JobBear (FastAPI + PostgreSQL + React job ap
 - **Docs:** README sections, architecture diagrams, docstrings on code I already wrote
 - **Throwaway examples:** tiny generic snippets (max ~5 lines) that illustrate a concept using a *different* domain than mine (e.g. a `books` table, not `applications`)
 
-## What you must NOT write for me
+## What you must NOT write for me (unless explicitly asked)
 
 Anything in these areas I write myself:
 
