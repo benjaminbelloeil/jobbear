@@ -32,15 +32,16 @@ from sqlalchemy import ColumnElement, Date, cast, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models.application import Application
-from app.models.enums import ApplicationSource, ApplicationStatus
+from app.models.enums import ApplicationSource, ApplicationStatus, EventSource
 from app.models.status_event import StatusEvent
 from app.schemas.stats import SourceStat, StatsSummary, WeeklyStat, WeeklyStats
 
 # Statuses that never count as a reply from the company: APPLIED is the starting
 # point, GHOSTED is our own SYSTEM job, WITHDRAWN is the user's own move.
-# Filtering on to_status is enough to keep SYSTEM events out: the only SYSTEM event
-# (the ghosting job) moves to GHOSTED, which is already in this tuple. If another
-# SYSTEM event is ever added, also filter StatusEvent.source != EventSource.SYSTEM.
+# SYSTEM events come from two places. The ghosting job moves to GHOSTED, which is in
+# this tuple, so it never counts. The Notion import replays real history (a rejection
+# that really happened), so it DOES count for the rates, but its timestamps are the
+# import time, not when the company replied: see _avg_days_to_first_response.
 NOT_A_REPLY = (ApplicationStatus.APPLIED, ApplicationStatus.GHOSTED, ApplicationStatus.WITHDRAWN)
 
 
@@ -86,12 +87,19 @@ def _count_responded(db: Session) -> int:
 
 
 def _avg_days_to_first_response(db: Session) -> float | None:
-    """Average days from applied_at to each application's first reply. None if no replies."""
+    """Average days from applied_at to each application's first reply. None if no replies.
+
+    Only MANUAL and EMAIL events count here, because only they carry the real time of the
+    reply. SYSTEM events are either ghosting (not a reply) or the Notion import, whose
+    occurred_at is the moment of the import: counting those would measure "applied ->
+    imported", not "applied -> answered". Imported apps still count toward the rates.
+    """
     stmt = (
         select(
             StatusEvent.application_id, func.min(StatusEvent.occurred_at).label("first_reply_at")
         )
         .where(StatusEvent.to_status.not_in(NOT_A_REPLY))
+        .where(StatusEvent.source != EventSource.SYSTEM)
         .group_by(StatusEvent.application_id)
     )
     first_reply = stmt.subquery()
