@@ -1,0 +1,200 @@
+"""Match an incoming email to the application it is about.
+
+Provider-neutral: works on a sender header and a subject, so forwarded emails (v1,
+`POST /emails/inbound`) and the Gmail API (v2) share the same rules.
+
+The guiding idea: a wrong match is worse than no match. No match costs one click in the
+review queue; a wrong match could move the wrong application to REJECTED. So the rules go
+from most reliable to least reliable, and anything unclear returns None.
+
+Rules, in order:
+    1. Sender domain. The sender's domain, or one of its parent domains
+       (`mail.stripe.com` -> `stripe.com`), equals `companies.domain`. Skipped for ATS and
+       job-board senders (`greenhouse.io`, `lever.co`, ...), whose domain is not the company's.
+    2. Company name. The company's name appears as a whole word in the subject or in the
+       sender's display name ("Stripe via Greenhouse <no-reply@greenhouse.io>"). The body is
+       not searched: it is full of other names (signatures, "companies like X", newsletters).
+    3. Application. Among that company's OPEN applications (see OPEN_STATUSES):
+       - exactly one: that one;
+       - several: the one whose position appears in the subject, if exactly one does;
+       - otherwise None, and the email waits in the review queue.
+"""
+
+import re
+from email.utils import parseaddr
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import Application, ApplicationStatus, Company, Email
+
+# Senders whose domain belongs to a hiring tool or job board, not to the employer.
+# For these, the company has to come from the subject or the display name.
+ATS_DOMAINS: frozenset[str] = frozenset(
+    {
+        # Applicant tracking systems
+        "greenhouse.io",
+        "greenhouse-mail.io",
+        "lever.co",
+        "ashbyhq.com",
+        "myworkday.com",
+        "workday.com",
+        "smartrecruiters.com",
+        "icims.com",
+        "jobvite.com",
+        "workable.com",
+        "workablemail.com",
+        "bamboohr.com",
+        "recruitee.com",
+        "teamtailor.com",
+        "personio.de",
+        "taleo.net",
+        "successfactors.com",
+        "breezy.hr",
+        "applytojob.com",
+        # Job boards that send "your application was sent to X"
+        "linkedin.com",
+        "indeed.com",
+        "glassdoor.com",
+        "wellfound.com",
+    }
+)
+
+# Statuses where an email can still be about this application.
+# GHOSTED is included on purpose: a ghosted application coming back is exactly what we want
+# to catch. ACCEPTED and WITHDRAWN are finished. REJECTED is left out too: a late reply after
+# a rejection is rare, and keeping it would make a re-application at the same company
+# ambiguous (two "open" applications) for every email that follows.
+OPEN_STATUSES: frozenset[ApplicationStatus] = frozenset(
+    {
+        ApplicationStatus.APPLIED,
+        ApplicationStatus.OA,
+        ApplicationStatus.INTERVIEWING,
+        ApplicationStatus.OFFER,
+        ApplicationStatus.GHOSTED,
+    }
+)
+
+
+def sender_domain(sender: str) -> str | None:
+    """Lowercase domain of a From header like 'Stripe <jobs@stripe.com>', or None if malformed."""
+    _, address = parseaddr(sender)
+    if "@" not in address:
+        return None
+    domain = address.rsplit("@", 1)[1].strip().rstrip(".").lower()
+    # Needs at least "name.tld"; rejects "a@b", "a@.com" and the like.
+    labels = domain.split(".")
+    if len(labels) < 2 or not all(labels):
+        return None
+    return domain
+
+
+def candidate_domains(domain: str) -> list[str]:
+    """The domain and its parents with at least two labels, most specific first.
+
+    `mail.careers.stripe.com` -> [mail.careers.stripe.com, careers.stripe.com, stripe.com]
+    """
+    labels = domain.lower().split(".")
+    return [".".join(labels[i:]) for i in range(len(labels) - 1)]
+
+
+def is_ats(domain: str) -> bool:
+    """True if the domain (or a parent, e.g. `hire.lever.co`) is an ATS or job-board sender."""
+    return any(candidate in ATS_DOMAINS for candidate in candidate_domains(domain))
+
+
+def _normalize_company_domain(domain: str) -> str:
+    """Stored domains may be 'www.Stripe.com' or 'stripe.com.'; compare on 'stripe.com'."""
+    domain = domain.strip().rstrip(".").lower()
+    return domain.removeprefix("www.")
+
+
+def _contains_word(text: str, phrase: str) -> bool:
+    """Whole-word, case-insensitive search, so 'Box' does not match 'Inbox digest'.
+
+    Lookarounds instead of \\b, because names can start or end with a non-word character
+    ("C++", "Klarna.").
+    """
+    pattern = rf"(?<!\w){re.escape(phrase.strip())}(?!\w)"
+    return re.search(pattern, text, flags=re.IGNORECASE) is not None
+
+
+def _company_by_domain(db: Session, domain: str) -> Company | None:
+    """Rule 1: the company whose domain is the most specific match for the sender's domain."""
+    candidates = candidate_domains(domain)
+    # Also accept a stored "www." prefix or trailing dot; Python normalises the rest below.
+    lookup = candidates + [f"www.{c}" for c in candidates] + [f"{c}." for c in candidates]
+    companies = db.scalars(
+        select(Company).where(func.lower(func.trim(Company.domain)).in_(lookup))
+    ).all()
+    if not companies:
+        return None
+
+    def specificity(company: Company) -> int:
+        # Lower index in `candidates` = more specific domain.
+        return candidates.index(_normalize_company_domain(company.domain or ""))
+
+    best = min(specificity(company) for company in companies)
+    winners = [company for company in companies if specificity(company) == best]
+    # Two companies sharing a domain is a data problem; don't pick one at random.
+    return winners[0] if len(winners) == 1 else None
+
+
+def _company_by_name(db: Session, text: str) -> Company | None:
+    """Rule 2: the single company whose name appears in `text` as a whole word.
+
+    Fine to load every company: one user has a few hundred rows at most.
+    When several names match, a name contained in a longer matching name is dropped
+    ("Meta" inside "Meta Reality Labs"). If more than one remains, give up.
+    """
+    hits = [
+        company
+        for company in db.scalars(select(Company)).all()
+        if company.name.strip() and _contains_word(text, company.name)
+    ]
+    longest = [
+        hit
+        for hit in hits
+        if not any(
+            other is not hit
+            and len(other.name) > len(hit.name)
+            and _contains_word(other.name, hit.name)
+            for other in hits
+        )
+    ]
+    return longest[0] if len(longest) == 1 else None
+
+
+def _application_for_company(db: Session, company: Company, subject: str) -> Application | None:
+    """Rule 3: the company's one open application, or the one named in the subject."""
+    open_applications = db.scalars(
+        select(Application)
+        .where(Application.company_id == company.id, Application.status.in_(OPEN_STATUSES))
+        .order_by(Application.applied_at.desc(), Application.id.desc())
+    ).all()
+    if len(open_applications) == 1:
+        return open_applications[0]
+    named = [app for app in open_applications if _contains_word(subject, app.position)]
+    return named[0] if len(named) == 1 else None
+
+
+def match_application(db: Session, sender: str, subject: str) -> Application | None:
+    """Find the application an email is about (see the module docstring), or None."""
+    domain = sender_domain(sender)
+
+    company = None
+    if domain is not None and not is_ats(domain):
+        company = _company_by_domain(db, domain)
+
+    if company is None:
+        display_name, _ = parseaddr(sender)
+        company = _company_by_name(db, f"{subject}\n{display_name}")
+
+    if company is None:
+        return None
+    return _application_for_company(db, company, subject)
+
+
+def match_email(db: Session, email: Email) -> Application | None:
+    """Match a stored Email row (for the intake -> match -> classify chain in 5.2)."""
+    return match_application(db, email.sender, email.subject)
