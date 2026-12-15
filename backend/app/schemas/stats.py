@@ -2,7 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from app.models.enums import ApplicationStatus
+from app.models.enums import ApplicationSource, ApplicationStatus
 
 
 class StatsSummary(BaseModel):
@@ -23,3 +23,10 @@ class WeeklyStat(BaseModel):
 class WeeklyStats(BaseModel):
     weeks: list[WeeklyStat]
     goal: int
+
+
+class SourceStat(BaseModel):
+    source: ApplicationSource
+    applications: int
+    response_rate: float
+    interview_rate: float
