@@ -22,10 +22,22 @@ class EmailRead(BaseModel):
 
 
 class EmailSyncResult(BaseModel):
-    fetched: int
-    matched: int
-    unmatched: int
-    status_updates: int
+    """Counts from one sync pass (services.email_sync.sync_emails).
+
+    processed: emails that went through the pipeline and got `processed_at`.
+    matched: of those, linked to an application.
+    auto_updated: of those, the status was changed without asking.
+    needs_review: of those, left for the review queue.
+    errors: emails that failed and stay unprocessed; the next pass retries them.
+    stopped_early: the pass gave up after several failures in a row (provider down?).
+    """
+
+    processed: int = 0
+    matched: int = 0
+    auto_updated: int = 0
+    needs_review: int = 0
+    errors: int = 0
+    stopped_early: bool = False
 
 
 class InboundEmail(BaseModel):

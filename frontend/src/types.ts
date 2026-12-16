@@ -101,10 +101,12 @@ export interface Email {
 }
 
 export interface EmailSyncResult {
-  fetched: number
+  processed: number
   matched: number
-  unmatched: number
-  status_updates: number
+  auto_updated: number
+  needs_review: number
+  errors: number
+  stopped_early: boolean
 }
 
 export type ApplicationSort = '-applied_at' | 'applied_at' | '-last_activity_at' | 'company'

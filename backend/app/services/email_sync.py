@@ -1,0 +1,168 @@
+"""The email pipeline, one pass: stored email -> match -> classify -> status update.
+
+Intake is forwarding (4.3), so nothing is fetched here: the emails are already in the
+`emails` table. A pass picks up every email that has not been processed or reviewed yet,
+oldest first, and for each one:
+
+    1. Match it to an application (4.4). An email that is already linked keeps its link.
+    2. Classify it (4.2) and store `classification` and `confidence`.
+    3. If it matched, `should_auto_update` is true, and the transition is allowed, apply
+       the status with `change_status(..., EventSource.EMAIL)` and link the event to the
+       email (`event.email_id`). An invalid transition is not an error: the email is left
+       for the review queue, where a human decides.
+    4. Set `processed_at`.
+
+Commits: one per email. A crash halfway through keeps the emails already done, and a
+retry never re-applies a status for them (they are no longer `processed_at IS NULL`).
+
+Failures (the classifier's API did not answer, or anything else that raises for one
+email): roll that email back, leave it unprocessed so the next pass retries it, log the
+error without the body, and move on to the next email, so one bad email can't block the
+others. After MAX_CONSECUTIVE_FAILURES failures in a row the pass stops: by then the
+provider is down or the key is wrong, and calling it for every remaining email would
+only burn rate limit.
+
+"Needs review" mirrors the review queue (4.5): no application, or a confidence below the
+threshold, or a confident label whose transition the rules refuse.
+"""
+
+import logging
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.integrations.classifier import (
+    ClassificationResult,
+    Classifier,
+    should_auto_update,
+    status_for_classification,
+)
+from app.integrations.matching import match_email
+from app.models import Application, Email, EventSource
+from app.schemas.email import EmailSyncResult
+from app.services.status_rules import InvalidTransitionError, change_status
+
+logger = logging.getLogger(__name__)
+
+MAX_CONSECUTIVE_FAILURES = 3
+
+
+def pending_emails(db: Session) -> list[Email]:
+    """Emails stored but not processed yet, oldest first.
+
+    Emails a human already reviewed are skipped even if the sync never saw them: the
+    human's decision wins and the sync must not undo it.
+    """
+    return list(
+        db.scalars(
+            select(Email)
+            .where(Email.processed_at.is_(None), Email.reviewed_at.is_(None))
+            .order_by(Email.received_at, Email.id)
+        )
+    )
+
+
+def _apply_status(
+    db: Session, email: Email, application: Application, result: ClassificationResult
+) -> bool:
+    """Apply the status the label implies. True if applied, False if the rules refuse it."""
+    to_status = status_for_classification(result.classification)
+    if to_status is None:  # should_auto_update already excludes this; narrows the type
+        return False
+    try:
+        event = change_status(db, application, to_status, EventSource.EMAIL)
+    except InvalidTransitionError:
+        logger.info(
+            "Email %s: %s -> %s not allowed, left for review",
+            email.id,
+            application.status,
+            to_status,
+        )
+        return False
+    event.email_id = email.id
+    return True
+
+
+def process_email(
+    db: Session, email: Email, classify: Classifier, *, threshold: float, now: datetime
+) -> tuple[bool, bool]:
+    """Run one email through the pipeline. Returns (matched, auto_updated). No commit.
+
+    The classifier runs before anything is written, so if it raises, the email row is
+    untouched and the rollback has nothing of ours to undo.
+    """
+    application = email.application or match_email(db, email)
+    result = classify(email.subject, email.snippet or "")
+
+    email.application = application
+    email.classification = result.classification
+    email.confidence = result.confidence
+
+    auto_updated = False
+    if application is not None and should_auto_update(result, threshold):
+        auto_updated = _apply_status(db, email, application, result)
+
+    email.processed_at = now
+    return application is not None, auto_updated
+
+
+def needs_review(email: Email, *, auto_updated: bool, threshold: float) -> bool:
+    """True if a processed email should wait for a human (see the module docstring).
+
+    Settled without a human: an applied status, or a matched CONFIRMATION/OTHER the model
+    was sure about (there is nothing to change).
+    """
+    if auto_updated:
+        return False
+    if email.application_id is None or email.confidence is None:
+        return True
+    if email.confidence < threshold:
+        return True
+    # Confident and matched but not applied: either the label implies no status
+    # (settled) or the transition was refused (a human decides).
+    return email.classification is not None and (
+        status_for_classification(email.classification) is not None
+    )
+
+
+def sync_emails(
+    db: Session, classify: Classifier, *, threshold: float, now: datetime
+) -> EmailSyncResult:
+    """Process every pending email (see the module docstring) and return the counts."""
+    result = EmailSyncResult()
+    consecutive_failures = 0
+
+    for email in pending_emails(db):
+        email_id = email.id  # read now: a rollback expires the object
+        try:
+            matched, auto_updated = process_email(db, email, classify, threshold=threshold, now=now)
+            db.commit()
+        except Exception:
+            # Broad on purpose: whatever went wrong, this email must stay unprocessed
+            # and the others must still run. The traceback names the cause; the email
+            # body is never logged.
+            db.rollback()
+            logger.exception("Email sync failed for email %s; will retry next run", email_id)
+            result.errors += 1
+            consecutive_failures += 1
+            if consecutive_failures >= MAX_CONSECUTIVE_FAILURES:
+                logger.error("Email sync stopped after %d failures in a row", consecutive_failures)
+                result.stopped_early = True
+                break
+            continue
+
+        consecutive_failures = 0
+        result.processed += 1
+        result.matched += matched
+        result.auto_updated += auto_updated
+        result.needs_review += needs_review(email, auto_updated=auto_updated, threshold=threshold)
+
+    logger.info(
+        "Email sync: %d processed, %d auto-updated, %d for review, %d errors",
+        result.processed,
+        result.auto_updated,
+        result.needs_review,
+        result.errors,
+    )
+    return result
