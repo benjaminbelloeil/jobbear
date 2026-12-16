@@ -1,0 +1,165 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+
+import { api, ApiError } from '../api/client'
+import { queryKeys } from '../api/queryKeys'
+import { isDemo } from '../mode'
+import { demoApi } from '../sample/demoApi'
+import type {
+  Application,
+  ApplicationCreate,
+  Company,
+  Email,
+  EmailSyncResult,
+  ReviewApplyRequest,
+  StatusChangeRequest,
+} from '../types'
+
+/*
+ * Every write the UI makes. Each hook sends one request and then tells TanStack Query which
+ * cached data is now out of date ("invalidate"), so every page showing it refetches. Thanks
+ * to the key hierarchy in api/queryKeys.ts, invalidating `applications.all` refreshes every
+ * list, detail and timeline at once.
+ *
+ * Demo builds send nothing: the same call goes to sample/demoApi.ts, which changes its
+ * in-memory data, and the same invalidations make the pages re-read it.
+ */
+function apiOrDemo<A, R>(
+  fromApi: (args: A) => Promise<R>,
+  fromDemo: (args: NoInfer<A>) => NoInfer<R>,
+): (args: A) => Promise<R> {
+  return isDemo() ? (args) => Promise.resolve().then(() => fromDemo(args)) : fromApi
+}
+
+/** POST /companies (409 if the name exists). */
+export function useCreateCompany() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (body: { name: string }) => api.post<Company>('/companies', body),
+      (body) => demoApi.createCompany(body),
+    ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.companies.all }),
+  })
+}
+
+/** POST /applications. The new application starts in APPLIED with its first event. */
+export function useCreateApplication() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (body: ApplicationCreate) => api.post<Application>('/applications', body),
+      (body) => demoApi.createApplication(body),
+    ),
+    onSuccess: (app: Application) => {
+      // Seed the detail page we're about to open, so it shows without a loading state.
+      queryClient.setQueryData(queryKeys.applications.detail(app.id), app)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+      // New total, new week count, new source row.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+    },
+  })
+}
+
+/** PATCH /applications/{id}: details and notes. Never the status, so no event is written. */
+export function useUpdateApplication(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (changes: Partial<ApplicationCreate>) =>
+        api.patch<Application>(`/applications/${id}`, changes),
+      (changes) => demoApi.updateApplication(id, changes),
+    ),
+    onSuccess: (app: Application) => {
+      queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+      // The source or the date may have changed, and both feed the stats.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+    },
+  })
+}
+
+/** POST /applications/{id}/status. A transition the rules refuse comes back as 422. */
+export function useChangeStatus(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (body: StatusChangeRequest) => api.post<Application>(`/applications/${id}/status`, body),
+      (body) => demoApi.changeStatus(id, body),
+    ),
+    onSuccess: (app: Application) => {
+      queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      // Its timeline gained a row, the lists show the new status, the rates moved.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+    },
+  })
+}
+
+/** Take an email out of the cached review queue right away (the card disappears at once). */
+function removeFromQueue(queryClient: ReturnType<typeof useQueryClient>, emailId: number) {
+  queryClient.setQueryData<Email[]>(queryKeys.emails.review(), (queue) =>
+    queue?.filter((email) => email.id !== emailId),
+  )
+}
+
+/** 409 = handled elsewhere already (another tab, the sync): the queue is stale, reload it. */
+function refreshIfAlreadyReviewed(queryClient: ReturnType<typeof useQueryClient>, error: Error) {
+  if (error instanceof ApiError && error.status === 409) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+  }
+}
+
+/** POST /emails/{id}/apply: link it to an application and, optionally, change the status. */
+export function useApplyEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      ({ emailId, body }: { emailId: number; body: ReviewApplyRequest }) =>
+        api.post<Email>(`/emails/${emailId}/apply`, body),
+      ({ emailId, body }) => demoApi.applyEmail(emailId, body),
+    ),
+    onSuccess: (email: Email) => {
+      removeFromQueue(queryClient, email.id)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+    },
+    onError: (error) => refreshIfAlreadyReviewed(queryClient, error),
+  })
+}
+
+/** POST /emails/{id}/dismiss: out of the queue, nothing else changes. */
+export function useDismissEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (emailId: number) => api.post<Email>(`/emails/${emailId}/dismiss`),
+      (emailId) => demoApi.dismissEmail(emailId),
+    ),
+    onSuccess: (email: Email) => {
+      removeFromQueue(queryClient, email.id)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+    },
+    onError: (error) => refreshIfAlreadyReviewed(queryClient, error),
+  })
+}
+
+/**
+ * POST /emails/sync: run a sync now. 409 means one is already running (the scheduler, or an
+ * earlier click); the page shows that as information, not as an error.
+ */
+export function useSyncEmails() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      () => api.post<EmailSyncResult>('/emails/sync'),
+      () => demoApi.sync(),
+    ),
+    onSuccess: () => {
+      // New emails can land in the queue and move applications along.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+    },
+  })
+}

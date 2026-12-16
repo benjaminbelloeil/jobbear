@@ -1,66 +1,127 @@
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useRef } from 'react'
 
 import EmailReviewCard from '../components/EmailReviewCard'
 import Icon from '../components/Icon'
+import ReviewActions from '../components/inbox/ReviewActions'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
 import { InboxEmpty } from '../components/states/empties'
 import PageState from '../components/states/PageState'
 import { InboxSkeleton } from '../components/states/skeletons'
+import { useApplications } from '../hooks/useApplications'
+import { useSyncEmails } from '../hooks/useMutations'
 import { useReviewQueue } from '../hooks/useReviewQueue'
+import { errorMessage, hasStatus } from '../lib/apiErrors'
+import type { EmailSyncResult } from '../types'
+
+/** One sentence about what a sync did. */
+function describeSync(result: EmailSyncResult): string {
+  if (result.processed === 0 && result.errors === 0) return 'Synced. No new recruiter emails.'
+  const parts = [
+    `${result.processed} new ${result.processed === 1 ? 'email' : 'emails'}`,
+    `${result.matched} matched`,
+    `${result.auto_updated} updated on their own`,
+    `${result.needs_review} for you to check`,
+  ]
+  if (result.errors) parts.push(`${result.errors} failed and will be retried`)
+  const end = result.stopped_early ? ' The sync stopped early; try again later.' : ''
+  return `Synced: ${parts.join(', ')}.${end}`
+}
 
 export default function Inbox() {
   const queue = useReviewQueue()
   const emails = queue.data ?? []
+  const sync = useSyncEmails()
+  // For the "which application" picker on each card.
+  const applications = useApplications({ sort: '-last_activity_at', page_size: 100 })
+  // When a card is handled it disappears; focus moves to the count above the list instead of
+  // falling back to the top of the page.
+  const countRef = useRef<HTMLParagraphElement>(null)
+  const focusCount = () => countRef.current?.focus()
 
-  // TODO(6.8): "Sync now" → POST /emails/sync; "Apply" and "Dismiss" → POST /emails/{id}/…
-  return (
-    <PageState
-      isLoading={queue.isPending}
-      error={queue.error}
-      onRetry={() => void queue.refetch()}
-      isEmpty={queue.isSuccess && emails.length === 0}
-      skeleton={<InboxSkeleton />}
-      empty={<InboxEmpty />}
-      what="your inbox"
+  // 409 is not a failure: a sync (the scheduler's, or an earlier click) is already running.
+  const syncRunning = hasStatus(sync.error, 409)
+  const syncNote = sync.isSuccess
+    ? describeSync(sync.data)
+    : syncRunning
+      ? 'A sync is already running. New emails will show up here when it finishes.'
+      : ''
+  const syncError =
+    sync.isError && !syncRunning ? errorMessage(sync.error, 'The sync didn’t run. Try again.') : ''
+
+  const syncButton = (
+    <button
+      type="button"
+      onClick={() => {
+        if (!sync.isPending) sync.mutate()
+      }}
+      aria-disabled={sync.isPending || undefined}
+      aria-busy={sync.isPending || undefined}
+      className="btn-primary aria-disabled:cursor-wait"
     >
-      <PageHeader
-        title="Inbox"
-        description="Recruiter emails JobBear couldn't match, or wasn't sure about. Nothing changes until you decide."
-        actions={
-          <button type="button" className="btn-primary">
-            <Icon name="refresh" size={16} />
-            Sync now
-          </button>
-        }
+      <Icon
+        name="refresh"
+        size={16}
+        className={sync.isPending ? 'animate-spin motion-reduce:animate-none' : ''}
       />
+      {sync.isPending ? 'Syncing…' : 'Sync now'}
+    </button>
+  )
 
-      <p className="mb-4 text-sm text-bark-500">
-        {emails.length === 1 ? '1 email needs' : `${emails.length} emails need`} a decision.
-      </p>
+  return (
+    <>
+      {/* While the queue loads, the skeleton draws the header too; after that the header
+          (and "Sync now") stays up whatever the queue holds, including inbox zero. */}
+      {!queue.isPending && (
+        <>
+          <PageHeader
+            title="Inbox"
+            description="Recruiter emails JobBear couldn't match, or wasn't sure about. Nothing changes until you decide."
+            actions={syncButton}
+          />
+          {/* The sync's outcome, announced politely; a real failure is an alert. */}
+          <p role="status" className="mb-4 text-sm text-bark-700 empty:hidden">
+            {syncNote}
+          </p>
+          <p role="alert" className="mb-4 text-sm font-medium text-berry empty:hidden">
+            {syncError}
+          </p>
+        </>
+      )}
 
-      <Panel className="p-0 sm:p-0">
-        <div className="list-in divide-y divide-birch-200">
-          {emails.map((email, index) => (
-            <div key={email.id} style={{ '--i': index } as CSSProperties}>
-              <EmailReviewCard
-                email={email}
-                actions={
-                  <>
-                    <button type="button" className="btn-primary">
-                      <Icon name="check" size={16} />
-                      Apply to application
-                    </button>
-                    <button type="button" className="btn-ghost">
-                      Dismiss
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          ))}
-        </div>
-      </Panel>
-    </PageState>
+      <PageState
+        isLoading={queue.isPending}
+        error={queue.error}
+        onRetry={() => void queue.refetch()}
+        isEmpty={queue.isSuccess && emails.length === 0}
+        skeleton={<InboxSkeleton />}
+        empty={<InboxEmpty />}
+        what="your inbox"
+      >
+        <p ref={countRef} tabIndex={-1} className="mb-4 text-sm text-bark-500 outline-none">
+          {emails.length === 1 ? '1 email needs' : `${emails.length} emails need`} a decision.
+        </p>
+
+        <Panel className="p-0 sm:p-0">
+          <div className="list-in divide-y divide-birch-200">
+            {emails.map((email, index) => (
+              <div key={email.id} style={{ '--i': index } as CSSProperties}>
+                <EmailReviewCard
+                  email={email}
+                  actions={
+                    <ReviewActions
+                      email={email}
+                      applications={applications.data?.items ?? []}
+                      applicationsFailed={applications.isError}
+                      onDone={focusCount}
+                    />
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </Panel>
+      </PageState>
+    </>
   )
 }

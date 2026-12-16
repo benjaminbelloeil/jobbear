@@ -11,6 +11,8 @@ interface DatePickerProps {
   id?: string
   label: string
   hint?: string
+  /** An error for this field: drawn under it in red and announced with it. */
+  error?: string
   placeholder?: string
   /** Hide the Clear button when a date is required. */
   required?: boolean
@@ -64,6 +66,7 @@ export default function DatePicker({
   id,
   label,
   hint,
+  error,
   placeholder = 'Pick a date',
   required = false,
   className = '',
@@ -161,6 +164,8 @@ export default function DatePicker({
         aria-expanded={open}
         aria-controls={dialogId}
         aria-labelledby={`${labelId} ${buttonId}`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${autoId}-error` : undefined}
         onClick={() => {
           if (open) return close(false)
           setFocusDay(selected ?? today)
@@ -289,6 +294,11 @@ export default function DatePicker({
 
       {name && <input type="hidden" name={name} value={current} />}
       {hint && <span className="hint">{hint}</span>}
+      {error && (
+        <span id={`${autoId}-error`} className="field-error">
+          {error}
+        </span>
+      )}
     </div>
   )
 }

@@ -4,14 +4,19 @@
  * know which one they are talking to. Nothing here is ever sent anywhere.
  */
 import { ApiError } from '../api/client'
+import { defaultNextAction, isTransitionAllowed } from '../lib/statusRules'
 import type {
   Application,
+  ApplicationCreate,
   ApplicationFilters,
   ApplicationPage,
   Company,
   Email,
+  EmailSyncResult,
+  ReviewApplyRequest,
   SourceStat,
   StatsSummary,
+  StatusChangeRequest,
   StatusEvent,
   WeeklyStats,
 } from '../types'
@@ -26,11 +31,57 @@ import {
   sampleWeekly,
 } from './data'
 
-/** The demo's "database". Kept in memory so the demo's own edits (6.8) survive a refetch. */
+/**
+ * The demo's "database". Kept in memory, so changes made in the demo survive a refetch and
+ * show up on every page, and vanish on reload. Visitors can try every button safely.
+ */
 const db = {
   applications: [...sampleApplications],
   events: [...sampleEvents],
   emails: [...sampleEmails],
+  companies: uniqueCompanies(sampleApplications),
+}
+
+function uniqueCompanies(apps: Application[]): Company[] {
+  const byId = new Map<number, Company>()
+  for (const app of apps) if (app.company) byId.set(app.company.id, app.company)
+  return [...byId.values()]
+}
+
+const nextId = (rows: { id: number }[]) => Math.max(0, ...rows.map((row) => row.id)) + 1
+const nowIso = () => new Date().toISOString()
+
+/** Same checks and message as services/status_rules.change_status. */
+function moveStatus(
+  app: Application,
+  to: StatusChangeRequest['to_status'],
+  source: StatusEvent['source'],
+  note: string | null = null,
+): Application {
+  if (!isTransitionAllowed(app.status, to)) {
+    throw new ApiError(422, `Cannot move from ${app.status} to ${to}`)
+  }
+  const updated: Application = {
+    ...app,
+    status: to,
+    next_action: defaultNextAction(to),
+    last_activity_at: nowIso(),
+    updated_at: nowIso(),
+  }
+  db.applications = db.applications.map((row) => (row.id === app.id ? updated : row))
+  db.events = [
+    ...db.events,
+    {
+      id: nextId(db.events),
+      application_id: app.id,
+      from_status: app.status,
+      to_status: to,
+      source,
+      occurred_at: nowIso(),
+      note,
+    },
+  ]
+  return updated
 }
 
 export const demoApi = {
@@ -65,9 +116,7 @@ export const demoApi = {
   },
 
   companies(): Company[] {
-    const byId = new Map<number, Company>()
-    for (const app of db.applications) if (app.company) byId.set(app.company.id, app.company)
-    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+    return [...db.companies].sort((a, b) => a.name.localeCompare(b.name))
   },
 
   // The sample stats describe a longer history (48 applications) than the 12 sample rows,
@@ -107,6 +156,120 @@ export const demoApi = {
   reviewQueue(): Email[] {
     return db.emails.filter((email) => email.reviewed_at === null)
   },
+
+  // --- Writes (6.8). Each mirrors its endpoint's rules and errors. ---
+
+  createCompany(body: { name: string }): Company {
+    const name = body.name.trim()
+    if (db.companies.some((company) => company.name.toLowerCase() === name.toLowerCase())) {
+      throw new ApiError(409, `Company with name '${name}' already exists.`)
+    }
+    const company: Company = {
+      id: nextId(db.companies),
+      name,
+      domain: null,
+      website: null,
+      location: null,
+      created_at: nowIso(),
+    }
+    db.companies = [...db.companies, company]
+    return company
+  },
+
+  createApplication(body: ApplicationCreate): Application {
+    const company = db.companies.find((row) => row.id === body.company_id)
+    if (!company) throw new ApiError(404, `Company with id '${body.company_id}' not found.`)
+    const app: Application = {
+      id: nextId(db.applications),
+      company_id: company.id,
+      company,
+      position: body.position,
+      job_url: body.job_url ?? null,
+      source: body.source ?? 'ATS',
+      location: body.location ?? null,
+      remote: body.remote ?? false,
+      status: 'APPLIED',
+      next_action: defaultNextAction('APPLIED'),
+      applied_at: body.applied_at,
+      last_activity_at: nowIso(),
+      notes: body.notes ?? null,
+      created_at: nowIso(),
+      updated_at: nowIso(),
+    }
+    db.applications = [app, ...db.applications]
+    db.events = [
+      ...db.events,
+      {
+        id: nextId(db.events),
+        application_id: app.id,
+        from_status: null,
+        to_status: 'APPLIED',
+        source: 'MANUAL',
+        occurred_at: nowIso(),
+        note: null,
+      },
+    ]
+    return app
+  },
+
+  updateApplication(id: number, changes: Partial<ApplicationCreate>): Application {
+    const app = demoApi.application(id)
+    const company =
+      changes.company_id === undefined
+        ? app.company
+        : (db.companies.find((row) => row.id === changes.company_id) ?? app.company)
+    // Like PATCH: only the keys that were sent change (an undefined value isn't "sent").
+    const sent = Object.fromEntries(
+      Object.entries(changes).filter(([, value]) => value !== undefined),
+    ) as Partial<ApplicationCreate>
+    const updated: Application = { ...app, ...sent, company, updated_at: nowIso() }
+    db.applications = db.applications.map((row) => (row.id === id ? updated : row))
+    return updated
+  },
+
+  changeStatus(id: number, body: StatusChangeRequest): Application {
+    return moveStatus(demoApi.application(id), body.to_status, 'MANUAL', body.note ?? null)
+  },
+
+  applyEmail(id: number, body: ReviewApplyRequest): Email {
+    const email = openEmail(id)
+    const targetId = body.application_id ?? email.application_id
+    if (targetId === null || targetId === undefined) {
+      throw new ApiError(422, 'Pick the application this email belongs to.')
+    }
+    const app = demoApi.application(targetId)
+    if (body.to_status) moveStatus(app, body.to_status, 'EMAIL')
+    return closeEmail({ ...email, application_id: app.id })
+  },
+
+  dismissEmail(id: number): Email {
+    return closeEmail(openEmail(id))
+  },
+
+  sync(): EmailSyncResult {
+    // The demo has no mailbox: a sync finds nothing new.
+    return {
+      processed: 0,
+      matched: 0,
+      auto_updated: 0,
+      needs_review: 0,
+      errors: 0,
+      stopped_early: false,
+    }
+  },
+}
+
+function openEmail(id: number): Email {
+  const email = db.emails.find((row) => row.id === id)
+  if (!email) throw new ApiError(404, `Email with id '${id}' not found.`)
+  if (email.reviewed_at) throw new ApiError(409, 'This email was already reviewed.')
+  return email
+}
+
+function closeEmail(email: Email): Email {
+  const closed = { ...email, reviewed_at: nowIso() }
+  db.emails = db.emails.map((row) => (row.id === email.id ? closed : row))
+  return closed
 }
 
 /** The same error the real client throws, so pages handle a demo 404 like a real one. */

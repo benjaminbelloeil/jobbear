@@ -35,3 +35,8 @@ export function useApplicationExtras(id: number): ApplicationExtras {
     resumes: sampleResumes,
   }
 }
+
+/** Resume versions for a "Resume sent" picker: sample ones in the demo, none until v2. */
+export function useResumeVersions(): SampleResume[] {
+  return isDemo() ? sampleResumes : []
+}

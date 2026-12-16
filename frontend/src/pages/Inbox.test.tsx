@@ -1,7 +1,7 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { tokenStorage } from '../api/client'
-import { makeEmail } from '../test/fixtures'
+import { makeApplication, makeEmail } from '../test/fixtures'
 import { mockFetch, renderWithProviders } from '../test/utils'
 import Inbox from './Inbox'
 
@@ -24,4 +24,139 @@ describe('Inbox', () => {
     renderWithProviders(<Inbox />)
     expect(await screen.findByText('Inbox zero. The bear approves.')).toBeInTheDocument()
   })
+})
+
+describe('Inbox actions', () => {
+  beforeEach(() => tokenStorage.set('t'))
+
+  const apps = {
+    body: {
+      items: [makeApplication({ id: 5, status: 'APPLIED', position: 'Data Engineer' })],
+      total: 1,
+      page: 1,
+      page_size: 100,
+    },
+  }
+
+  it('applies an email with the suggested status and removes its card', async () => {
+    let sent: unknown
+    mockFetch({
+      // Like the real queue: once applied, the email is no longer in it.
+      'GET /emails/review': () => ({
+        body: sent ? [] : [makeEmail({ id: 1, subject: 'OA invite', application_id: 5 })],
+      }),
+      'GET /applications': apps,
+      'POST /emails/1/apply': (body) => {
+        sent = body
+        return { body: makeEmail({ id: 1, reviewed_at: '2026-12-15T10:00:00Z' }) }
+      },
+    })
+    renderWithProviders(<Inbox />)
+    await screen.findByText('OA invite')
+    // The OA invite suggests "Move to OA" once the matched application has loaded.
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: /Status/ })).toHaveTextContent('Move to OA'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Apply to application/ }))
+    await waitFor(() => expect(screen.queryByText('OA invite')).not.toBeInTheDocument())
+    expect(sent).toEqual({ application_id: 5, to_status: 'OA' })
+  })
+
+  it('asks which application before applying an unmatched email', async () => {
+    const fetchMock = mockFetch({
+      'GET /emails/review': { body: [makeEmail({ id: 2, subject: 'Hi there' })] },
+      'GET /applications': apps,
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: /Apply to application/ }))
+    expect(screen.getByText('Pick the application this email is about.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  })
+
+  it('dismisses an email', async () => {
+    let dismissed = false
+    mockFetch({
+      'GET /emails/review': () => ({
+        body: dismissed ? [] : [makeEmail({ id: 3, subject: 'Newsletter' })],
+      }),
+      'GET /applications': apps,
+      'POST /emails/3/dismiss': () => {
+        dismissed = true
+        return { body: makeEmail({ id: 3, reviewed_at: '2026-12-15T10:00:00Z' }) }
+      },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(screen.queryByText('Newsletter')).not.toBeInTheDocument())
+  })
+
+  it('treats a 409 from Sync now as "already running", not an error', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [] },
+      'POST /emails/sync': { status: 409, body: { detail: 'Sync already running.' } },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('A sync is already running.')
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
+  })
+
+  it('reports what a sync did', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [] },
+      'POST /emails/sync': {
+        body: {
+          processed: 3,
+          matched: 2,
+          auto_updated: 1,
+          needs_review: 1,
+          errors: 0,
+          stopped_early: false,
+        },
+      },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
+    expect(await screen.findByText(/Synced: 3 new emails, 2 matched/)).toBeInTheDocument()
+  })
+
+  it('shows the server’s reason when sync isn’t set up (503)', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [] },
+      'POST /emails/sync': { status: 503, body: { detail: 'GEMINI_API_KEY is not set' } },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('GEMINI_API_KEY is not set'),
+    )
+  })
+})
+
+it('a dismiss failure shows even after an apply failure', async () => {
+  tokenStorage.set('t')
+  mockFetch({
+    'GET /emails/review': { body: [makeEmail({ id: 4, subject: 'Hello', application_id: 5 })] },
+    'GET /applications': {
+      body: { items: [makeApplication({ id: 5 })], total: 1, page: 1, page_size: 100 },
+    },
+    'POST /emails/4/apply': {
+      status: 422,
+      body: { detail: 'Cannot move from APPLIED to APPLIED' },
+    },
+    'POST /emails/4/dismiss': { status: 500, body: { detail: 'Dismiss broke' } },
+  })
+  renderWithProviders(<Inbox />)
+  fireEvent.click(await screen.findByRole('button', { name: /Apply to application/ }))
+  await waitFor(() =>
+    expect(screen.getAllByRole('alert').some((el) => el.textContent?.includes('Cannot move'))).toBe(
+      true,
+    ),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole('alert').some((el) => el.textContent?.includes('Dismiss broke')),
+    ).toBe(true),
+  )
 })
