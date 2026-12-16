@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
 import BearCharacter from '../components/BearCharacter'
@@ -14,17 +14,15 @@ import MetricStrip from '../components/MetricStrip'
 import NeedsYouList from '../components/NeedsYouList'
 import Panel from '../components/Panel'
 import Tabs, { TabPanel } from '../components/Tabs'
-import {
-  SAMPLE_GHOST_AFTER_DAYS,
-  sampleEmails,
-  sampleFunnel,
-  sampleGoingQuiet,
-  sampleInsights,
-  sampleMetrics,
-  sampleNeedsYou,
-  sampleStatusCounts,
-  sampleWeekly,
-} from '../sample/data'
+import Skeleton from '../components/Skeleton'
+import { DashboardEmpty } from '../components/states/empties'
+import ErrorPanel from '../components/states/ErrorPanel'
+import PageState from '../components/states/PageState'
+import { DashboardSkeleton } from '../components/states/skeletons'
+import { useGoingQuiet, useInsights, useNeedsYou } from '../hooks/useDashboard'
+import { useReviewQueue } from '../hooks/useReviewQueue'
+import { useSourceStats, useStatsSummary, useWeeklyStats } from '../hooks/useStats'
+import { toMetrics, toStatusCounts } from '../lib/dashboard'
 
 /** Arrival order for the dashboard's one entrance (see .dash-in in index.css). */
 const order = (i: number) => ({ '--i': i }) as CSSProperties
@@ -50,21 +48,63 @@ function greeting(hour: number) {
   return 'Good evening'
 }
 
+/**
+ * One panel's own loading and error states, so a slow or failed chart doesn't blank the whole
+ * dashboard: the summary decides the page (PageState below), each panel handles the rest.
+ */
+function PanelData({
+  query,
+  what,
+  height,
+  children,
+}: {
+  query: { isPending: boolean; error: unknown; refetch: () => unknown }
+  what: string
+  height: string
+  children: ReactNode
+}) {
+  if (query.error) {
+    return (
+      <ErrorPanel compact error={query.error} onRetry={() => void query.refetch()} what={what} />
+    )
+  }
+  if (query.isPending) {
+    return (
+      <div role="status">
+        <span className="sr-only">Loading {what}…</span>
+        <Skeleton className={`w-full ${height}`} />
+      </div>
+    )
+  }
+  return <>{children}</>
+}
+
 export default function Dashboard() {
-  // TODO(me): replace every `sample*` import with real data:
-  //   - GET /stats/summary → metrics (format rates as "42%") and by_status → StatusCount[]
-  //   - GET /stats/weekly → <WeeklyVolumeChart weeks goal />
-  //   - per-source endpoint (docs/replica/diff.md, item E) → <SourceFunnel rows />
-  //   - needs-you + going-quiet lists from applications (next_action, last_activity_at)
-  //   - insights: decide whether the backend writes these sentences or the frontend does
-  //   - the inbox count in the header: same review-queue query as the sidebar badge
-  //   Show <Skeleton /> blocks while loading.
   const now = new Date()
-  const waiting = sampleEmails.length
   const [tab, setTab] = useState<TabId>('today')
 
+  const summary = useStatsSummary()
+  const weekly = useWeeklyStats()
+  const sources = useSourceStats()
+  // Same query (same key) as the sidebar badge and the Inbox page: one request for all three.
+  const reviewQueue = useReviewQueue()
+  const needsYou = useNeedsYou()
+  const goingQuiet = useGoingQuiet()
+  const insights = useInsights(summary.data, sources.data, weekly.data)
+
+  const waiting = reviewQueue.data?.length ?? 0
+  const total = summary.data?.total ?? 0
+
   return (
-    <>
+    <PageState
+      isLoading={summary.isPending}
+      error={summary.error}
+      onRetry={() => void summary.refetch()}
+      isEmpty={summary.isSuccess && total === 0}
+      skeleton={<DashboardSkeleton />}
+      empty={<DashboardEmpty />}
+      what="your dashboard"
+    >
       <header className="dash-in mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:mb-8">
         <div className="flex min-w-0 items-center gap-4">
           <BearCharacter mood="waving" size={64} className="hidden shrink-0 sm:block" />
@@ -90,7 +130,9 @@ export default function Dashboard() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-honey opacity-60" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-honey-600" />
                 </span>
-                {sampleNeedsYou.length} things need you this week
+                {needsYou.items.length === 1
+                  ? '1 thing needs you'
+                  : `${needsYou.items.length} things need you`}
                 <Icon
                   name="arrowRight"
                   size={14}
@@ -119,7 +161,7 @@ export default function Dashboard() {
       </header>
 
       <div className="dash-in" style={order(1)}>
-        <MetricStrip metrics={sampleMetrics} />
+        {summary.data && <MetricStrip metrics={toMetrics(summary.data, weekly.data)} />}
       </div>
 
       <Tabs
@@ -155,17 +197,34 @@ export default function Dashboard() {
                 </Link>
               }
             >
-              <NeedsYouList items={sampleNeedsYou} />
+              <PanelData query={needsYou} what="what needs you" height="h-56">
+                {needsYou.items.length > 0 ? (
+                  <NeedsYouList items={needsYou.items} />
+                ) : (
+                  <p className="py-6 text-sm text-bark-500">
+                    Nothing waiting on you. Every open application is with the company.
+                  </p>
+                )}
+              </PanelData>
             </Panel>
 
             <Panel
               title="Going quiet"
-              description={`No reply yet. JobBear marks an application ghosted after ${SAMPLE_GHOST_AFTER_DAYS} days.`}
+              description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
               icon="hourglass"
               className="dash-in panel-hover xl:col-span-5"
               style={order(6)}
             >
-              <GoingQuietList items={sampleGoingQuiet} ghostAfterDays={SAMPLE_GHOST_AFTER_DAYS} />
+              <PanelData query={goingQuiet} what="quiet applications" height="h-56">
+                {goingQuiet.items.length > 0 ? (
+                  <GoingQuietList
+                    items={goingQuiet.items}
+                    ghostAfterDays={goingQuiet.ghostAfterDays}
+                  />
+                ) : (
+                  <p className="py-6 text-sm text-bark-500">Nothing is waiting on a first reply.</p>
+                )}
+              </PanelData>
             </Panel>
           </>
         )}
@@ -173,12 +232,24 @@ export default function Dashboard() {
           <>
             <Panel
               title="Applications per week"
-              description={`Bars turn honey when you hit your goal of ${sampleWeekly.goal}.`}
+              description={
+                weekly.data
+                  ? `Bars turn honey when you hit your goal of ${weekly.data.goal}.`
+                  : 'Bars turn honey when you hit your weekly goal.'
+              }
               icon="chart"
               className="dash-in panel-hover xl:col-span-8"
               style={order(3)}
             >
-              <WeeklyVolumeChart weeks={sampleWeekly.weeks} goal={sampleWeekly.goal} height={260} />
+              <PanelData query={weekly} what="weekly volume" height="h-[260px]">
+                {weekly.data && (
+                  <WeeklyVolumeChart
+                    weeks={weekly.data.weeks}
+                    goal={weekly.data.goal}
+                    height={260}
+                  />
+                )}
+              </PanelData>
             </Panel>
 
             <Panel
@@ -188,7 +259,7 @@ export default function Dashboard() {
               className="dash-in panel-hover xl:col-span-4"
               style={order(7)}
             >
-              <StatusBreakdown items={sampleStatusCounts} />
+              {summary.data && <StatusBreakdown items={toStatusCounts(summary.data)} />}
             </Panel>
           </>
         )}
@@ -207,9 +278,17 @@ export default function Dashboard() {
               <div className="relative">
                 <h2 className="pr-16 text-lg font-bold tracking-tight">What’s working</h2>
                 <p className="mt-0.5 mb-6 pr-16 text-sm text-birch-300">
-                  From your last 48 applications.
+                  From your {total} {total === 1 ? 'application' : 'applications'}.
                 </p>
-                <InsightList insights={sampleInsights} />
+                {insights.length > 0 ? (
+                  <InsightList insights={insights} />
+                ) : (
+                  <p className="text-sm text-birch-300">
+                    {sources.isPending
+                      ? 'Reading your numbers…'
+                      : 'A few more applications and patterns start to show here.'}
+                  </p>
+                )}
               </div>
             </section>
 
@@ -220,11 +299,13 @@ export default function Dashboard() {
               className="dash-in panel-hover xl:col-span-8"
               style={order(5)}
             >
-              <SourceFunnel rows={sampleFunnel} />
+              <PanelData query={sources} what="your channels" height="h-56">
+                {sources.data && <SourceFunnel rows={sources.data} />}
+              </PanelData>
             </Panel>
           </>
         )}
       </TabPanel>
-    </>
+    </PageState>
   )
 }
