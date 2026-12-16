@@ -1,0 +1,66 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+
+import { api } from '../api/client'
+import { normalizeFilters, queryKeys } from '../api/queryKeys'
+import { demoApi } from '../sample/demoApi'
+import type {
+  Application,
+  ApplicationFilters,
+  ApplicationPage,
+  Company,
+  StatusEvent,
+} from '../types'
+import { fromApiOrDemo } from './demoQuery'
+
+/** GET /applications with filters, sort and page. */
+export function useApplications(filters: ApplicationFilters) {
+  const normalized = normalizeFilters(filters)
+  return useQuery({
+    queryKey: queryKeys.applications.list(normalized),
+    ...fromApiOrDemo(
+      (signal) => api.get<ApplicationPage>('/applications', { query: { ...normalized }, signal }),
+      () => demoApi.applications(normalized),
+    ),
+    // Changing page or filter keeps showing the old rows until the new ones arrive, instead
+    // of flashing the skeleton on every click.
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** GET /applications/{id}. Disabled until the id is a real number (e.g. a bad URL). */
+export function useApplication(id: number) {
+  return useQuery({
+    queryKey: queryKeys.applications.detail(id),
+    ...fromApiOrDemo(
+      (signal) => api.get<Application>(`/applications/${id}`, { signal }),
+      () => demoApi.application(id),
+    ),
+    enabled: Number.isInteger(id) && id > 0,
+  })
+}
+
+/** GET /applications/{id}/events: the status history, oldest first. */
+export function useApplicationEvents(id: number) {
+  return useQuery({
+    queryKey: queryKeys.applications.events(id),
+    ...fromApiOrDemo(
+      (signal) => api.get<StatusEvent[]>(`/applications/${id}/events`, { signal }),
+      () => demoApi.events(id),
+    ),
+    enabled: Number.isInteger(id) && id > 0,
+  })
+}
+
+/** GET /companies, for the company filter and the new-application form. */
+export function useCompanies() {
+  return useQuery({
+    queryKey: queryKeys.companies.all,
+    // Companies change rarely; don't refetch them on every page visit. (Before the spread, so
+    // the demo's "never stale" still wins there.)
+    staleTime: 5 * 60_000,
+    ...fromApiOrDemo(
+      (signal) => api.get<Company[]>('/companies', { signal }),
+      () => demoApi.companies(),
+    ),
+  })
+}

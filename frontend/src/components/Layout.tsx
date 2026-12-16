@@ -4,7 +4,8 @@ import { Outlet, useLocation } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
 import { isDemo } from '../mode'
-import { sampleEmails, sampleGoals } from '../sample/data'
+import { useWeeklyGoals } from '../hooks/useDashboard'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
 import { prefetchPages } from '../pages/lazyPages'
 import {
@@ -37,13 +38,15 @@ export default function Layout() {
     queryClient.clear()
   }
 
-  // TODO(me): replace the sample count with the length of your review-queue query.
+  // The badge shares the Inbox page's query (same key), so it's one request for both.
+  const reviewQueue = useReviewQueue()
+  const waiting = reviewQueue.data?.length
   const items = [
     { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' as const },
     { to: '/applications', label: 'Applications', icon: 'applications' as const },
     { to: '/calendar', label: 'Calendar', icon: 'calendar' as const, mobileTopBar: true },
     { to: '/resumes', label: 'Resumes', icon: 'resume' as const },
-    { to: '/inbox', label: 'Inbox', icon: 'inbox' as const, count: sampleEmails.length },
+    { to: '/inbox', label: 'Inbox', icon: 'inbox' as const, count: waiting },
     {
       to: '/profile',
       label: 'Profile',
@@ -60,8 +63,7 @@ export default function Layout() {
     },
   ]
 
-  // TODO(me): this week's progress per goal; applications come from GET /stats/weekly.
-  const goals = sampleGoals
+  const goals = useWeeklyGoals()
 
   return (
     <div className="min-h-screen">

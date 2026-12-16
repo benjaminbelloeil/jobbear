@@ -14,51 +14,46 @@ import Select from '../components/form/Select'
 import Panel from '../components/Panel'
 import StatusBadge from '../components/StatusBadge'
 import { NEXT_ACTION_LABELS, SOURCE_LABELS, STATUS_META } from '../components/statusStyles'
-import {
-  sampleApplications,
-  sampleEmailLinks,
-  sampleEvents,
-  sampleKeywordMatch,
-  samplePostings,
-  sampleResumeByApplication,
-  sampleResumes,
-} from '../sample/data'
-import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
+import { ApiError } from '../api/client'
+import { ApplicationNotFound } from '../components/states/empties'
+import ErrorPanel from '../components/states/ErrorPanel'
+import PageState from '../components/states/PageState'
+import { ApplicationDetailSkeleton } from '../components/states/skeletons'
+import { useApplication, useApplicationEvents } from '../hooks/useApplications'
+import { useApplicationExtras } from '../hooks/useApplicationExtras'
+import { APPLICATION_SOURCES, APPLICATION_STATUSES, type Application } from '../types'
 
 const plainDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 export default function ApplicationDetail() {
-  const { id } = useParams()
-  const [editing, setEditing] = useState(false)
+  const id = Number(useParams().id)
+  const application = useApplication(id)
+  // A bad id in the URL (/applications/abc) never reaches the API: it is simply not found.
+  const validId = Number.isInteger(id) && id > 0
+  const notFound =
+    !validId || (application.error instanceof ApiError && application.error.status === 404)
 
-  // TODO(me): replace the sample lookup with useQuery for GET /applications/:id and
-  //   GET /applications/:id/events. Status change → POST /applications/:id/status (show the
-  //   422 message when a transition isn't allowed); notes → PATCH. Only sample application 1
-  //   has history in the sample data.
-  const app = sampleApplications.find((a) => a.id === Number(id))
-  if (!app) {
-    return (
-      <EmptyState
-        title="This application doesn't exist"
-        action={
-          <Link to="/applications" className="btn-primary">
-            Back to applications
-          </Link>
-        }
-      >
-        It may have been deleted, or the link is wrong.
-      </EmptyState>
-    )
-  }
-  const events = sampleEvents.filter((event) => event.application_id === app.id)
-  // TODO(me): the saved posting, the resume that was sent and its keyword match come from the
-  //   API once those models exist. Only sample application 1 has a posting and a match.
-  const posting = samplePostings[app.id]
-  const resume = sampleResumes.find((r) => r.id === sampleResumeByApplication[app.id])
-  const match = sampleKeywordMatch[app.id]
-  // TODO(me): links come from the email sync (see docs/replica/resumes-and-fit.md, "Links").
-  const links = sampleEmailLinks[app.id] ?? []
+  if (notFound) return <ApplicationNotFound />
+  return (
+    <PageState
+      isLoading={application.isPending}
+      error={application.error}
+      onRetry={() => void application.refetch()}
+      skeleton={<ApplicationDetailSkeleton />}
+      empty={null}
+      what="this application"
+    >
+      {application.data && <Detail app={application.data} />}
+    </PageState>
+  )
+}
+
+function Detail({ app }: { app: Application }) {
+  const [editing, setEditing] = useState(false)
+  // The history loads separately; the page shows as soon as the application is here.
+  const events = useApplicationEvents(app.id)
+  const { posting, resume, match, links, resumes } = useApplicationExtras(app.id)
 
   return (
     <>
@@ -162,7 +157,7 @@ export default function ApplicationDetail() {
                     icon="file"
                     placeholder="Not recorded"
                     defaultValue={resume ? String(resume.id) : undefined}
-                    options={sampleResumes.map((r) => ({ value: String(r.id), label: r.name }))}
+                    options={resumes.map((r) => ({ value: String(r.id), label: r.name }))}
                   />
                   <label className="block sm:col-span-2">
                     <span className="label">Job posting link</span>
@@ -313,9 +308,7 @@ export default function ApplicationDetail() {
               <KeywordMatch
                 matched={match.matched}
                 missing={match.missing}
-                resumeName={
-                  sampleResumes.find((r) => r.id === match.resume_id)?.name ?? 'your resume'
-                }
+                resumeName={resumes.find((r) => r.id === match.resume_id)?.name ?? 'your resume'}
               />
             ) : (
               <EmptyState compact title="Nothing to compare yet">
@@ -327,10 +320,19 @@ export default function ApplicationDetail() {
       </div>
 
       <div className="mt-6">
-        <HistoryBand
-          events={events}
-          upNext={app.next_action === 'NONE' ? undefined : NEXT_ACTION_LABELS[app.next_action]}
-        />
+        {events.error ? (
+          <ErrorPanel
+            compact
+            error={events.error}
+            onRetry={() => void events.refetch()}
+            what="the history"
+          />
+        ) : (
+          <HistoryBand
+            events={events.data ?? []}
+            upNext={app.next_action === 'NONE' ? undefined : NEXT_ACTION_LABELS[app.next_action]}
+          />
+        )}
       </div>
     </>
   )

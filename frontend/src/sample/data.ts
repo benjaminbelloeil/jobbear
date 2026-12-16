@@ -270,6 +270,7 @@ export const sampleEmails: Email[] = [
     received_at: '2026-10-03T10:00:00Z',
     classification: 'INTERVIEW_INVITE',
     confidence: 0.58,
+    reviewed_at: null,
     processed_at: '2026-10-03T10:02:00Z',
   },
   {
@@ -283,6 +284,7 @@ export const sampleEmails: Email[] = [
     received_at: '2026-10-02T08:12:00Z',
     classification: 'OA_INVITE',
     confidence: 0.64,
+    reviewed_at: null,
     processed_at: '2026-10-02T08:15:00Z',
   },
   {
@@ -296,6 +298,7 @@ export const sampleEmails: Email[] = [
     received_at: '2026-10-01T17:40:00Z',
     classification: 'REJECTION',
     confidence: 0.72,
+    reviewed_at: null,
     processed_at: '2026-10-01T17:45:00Z',
   },
 ]
