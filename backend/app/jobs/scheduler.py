@@ -1,8 +1,9 @@
 """APScheduler setup for the in-process background jobs.
 
 Jobs:
-    - gmail_sync: every settings.gmail_sync_interval_minutes. Fetch new emails, store them,
-      classify, match, and apply confident status changes (source=EMAIL).
+    - email_sync: every settings.gmail_sync_interval_minutes. Match and classify the stored,
+      unprocessed emails and apply confident status changes (source=EMAIL); see
+      services.email_sync. Emails arrive by forwarding, so nothing is fetched.
     - ghosting: once a day. Calls services.ghosting.mark_ghosted.
 
 Each job opens its own session with SessionLocal() (not get_db: there is no request)
@@ -17,14 +18,30 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.config import settings
 from app.db import SessionLocal
+from app.integrations.classifier import Classifier, make_classifier
 from app.schemas.email import EmailSyncResult
+from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
 
 
-def run_gmail_sync() -> EmailSyncResult:
-    """One full Gmail sync pass. Also called by POST /emails/sync."""
-    # TODO(me): wire gmail_client + classifier + status_rules together.
-    raise NotImplementedError
+def run_email_sync(
+    classify: Classifier | None = None, now: datetime | None = None
+) -> EmailSyncResult:
+    """One email sync pass. Also called by POST /emails/sync (5.3).
+
+    `classify` and `now` exist for tests (a fake classifier, a fixed clock); the scheduler
+    passes neither. The real classifier is built here, per run, so a missing API key fails
+    this run loudly (ClassifierConfigError) instead of at app startup.
+    """
+    if classify is None:
+        classify = make_classifier(settings)
+    with SessionLocal() as db:
+        return sync_emails(
+            db,
+            classify,
+            threshold=settings.classifier_confidence_threshold,
+            now=now or datetime.now(UTC),
+        )
 
 
 def run_ghosting() -> int:
@@ -36,6 +53,6 @@ def run_ghosting() -> int:
 
 
 def create_scheduler() -> BackgroundScheduler:
-    """Create a BackgroundScheduler with the gmail_sync and ghosting jobs registered."""
+    """Create a BackgroundScheduler with the email_sync and ghosting jobs registered."""
     # TODO(me): add both jobs (interval + cron triggers) with stable ids.
     raise NotImplementedError

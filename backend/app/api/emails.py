@@ -57,8 +57,8 @@ def receive_inbound_email(
 
 @router.post("/sync", response_model=EmailSyncResult)
 def sync_emails(db: DbSession) -> EmailSyncResult:
-    """Run a Gmail sync now (same code path as the scheduled job)."""
-    # TODO(me): call the same function the scheduler uses (jobs.scheduler.run_gmail_sync).
+    """Run an email sync now (same code path as the scheduled job)."""
+    # TODO(me): call the same function the scheduler uses (jobs.scheduler.run_email_sync).
     #           Think about what happens if this runs while the scheduled sync is running.
     raise NotImplementedError
 
