@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import ApplicationRow from '../components/ApplicationRow'
 import Icon from '../components/Icon'
@@ -7,26 +7,105 @@ import Select from '../components/form/Select'
 import PageHeader from '../components/PageHeader'
 import Pagination from '../components/Pagination'
 import PipelineBoard from '../components/PipelineBoard'
+import { ApplicationsEmpty, ApplicationsNoMatch } from '../components/states/empties'
+import PageState from '../components/states/PageState'
+import { ApplicationsSkeleton } from '../components/states/skeletons'
 import StatusFilterChips from '../components/StatusFilterChips'
-import { SAMPLE_TOTAL, sampleApplications, sampleBoard } from '../sample/data'
+import { useApplications, useCompanies } from '../hooks/useApplications'
+import { APPLICATION_STATUSES, type ApplicationStatus } from '../types'
 
 const COLUMNS = ['Company', 'Position', 'Status', 'Next step', 'Applied', 'Last activity']
+const PAGE_SIZE = 25
+/** The board's columns. Accepted and withdrawn are rare, so they stay in the table view. */
+const BOARD_STATUSES: ApplicationStatus[] = [
+  'APPLIED',
+  'OA',
+  'INTERVIEWING',
+  'OFFER',
+  'REJECTED',
+  'GHOSTED',
+]
+/** The board shows one page of the API's maximum size, most recently active first. */
+const BOARD_LIMIT = 100
 
 type View = 'table' | 'board'
 
-export default function Applications() {
-  // View choice is purely visual, so it lives here.
-  const [view, setView] = useState<View>('table')
+/**
+ * Filters live in the URL (?status=OA&status=APPLIED&company=3&page=2), so a filtered list
+ * survives a refresh, can be bookmarked, and Back undoes a filter change. Anything invalid in
+ * the URL is ignored rather than sent to the API.
+ */
+function readFilters(params: URLSearchParams) {
+  const status = params
+    .getAll('status')
+    .filter((value): value is ApplicationStatus =>
+      (APPLICATION_STATUSES as readonly string[]).includes(value),
+    )
+  const company = Number(params.get('company'))
+  const page = Number(params.get('page'))
+  return {
+    status,
+    companyId: Number.isInteger(company) && company > 0 ? company : undefined,
+    page: Number.isInteger(page) && page > 1 ? page : 1,
+  }
+}
 
-  // TODO(me): replace sample data with useQuery for GET /applications. Filters (status,
-  //           company_id, date range), sort and page belong in URL search params; pass
-  //           them to the query and to <StatusFilterChips selected onToggle /> and
-  //           <Pagination page onPageChange />. Group the board's columns yourself.
+export default function Applications() {
+  // View choice is purely visual, so it lives here, not in the URL.
+  const [view, setView] = useState<View>('table')
+  const [params, setParams] = useSearchParams()
+  const { status, companyId, page } = readFilters(params)
+  const filtered = status.length > 0 || companyId !== undefined
+
+  const list = useApplications({
+    status,
+    company_id: companyId,
+    page,
+    page_size: PAGE_SIZE,
+  })
+  const companies = useCompanies()
+
+  /** Change some filters; any filter change goes back to page 1. */
+  const update = (next: {
+    status?: ApplicationStatus[]
+    companyId?: number | null
+    page?: number
+  }) => {
+    const out = new URLSearchParams()
+    for (const value of next.status ?? status) out.append('status', value)
+    const company = next.companyId === undefined ? companyId : next.companyId
+    if (company) out.set('company', String(company))
+    if (next.page && next.page > 1) out.set('page', String(next.page))
+    setParams(out)
+  }
+  const toggleStatus = (value: ApplicationStatus) =>
+    update({
+      status: status.includes(value) ? status.filter((s) => s !== value) : [...status, value],
+    })
+  const clearFilters = () => setParams(new URLSearchParams())
+
+  const total = list.data?.total ?? 0
+  // Only "no applications at all" is the empty page; "nothing matches" keeps the filters on
+  // screen so you can undo them.
+  const noApplicationsYet = list.isSuccess && total === 0 && !filtered
+
   return (
-    <>
+    <PageState
+      isLoading={list.isPending}
+      error={list.error}
+      onRetry={() => void list.refetch()}
+      isEmpty={noApplicationsYet}
+      skeleton={<ApplicationsSkeleton />}
+      empty={<ApplicationsEmpty />}
+      what="your applications"
+    >
       <PageHeader
         title="Applications"
-        description={`${SAMPLE_TOTAL} applications, newest first.`}
+        description={
+          filtered
+            ? `${total} ${total === 1 ? 'application matches' : 'applications match'} these filters.`
+            : `${total} ${total === 1 ? 'application' : 'applications'}, newest first.`
+        }
         actions={
           <>
             <div
@@ -58,49 +137,107 @@ export default function Applications() {
       />
 
       {view === 'board' ? (
-        <PipelineBoard columns={sampleBoard} />
+        <Board />
       ) : (
         <>
           <div className="mb-5 flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-            <StatusFilterChips selected={[]} onToggle={() => {}} />
-            {/* TODO(me): fill options from GET /companies and filter the list by it. */}
+            <StatusFilterChips selected={status} onToggle={toggleStatus} />
             <Select
               label="Company"
               hideLabel
               icon="building"
-              defaultValue=""
-              options={[{ value: '', label: 'All companies' }]}
+              value={companyId ? String(companyId) : ''}
+              onChange={(value) => update({ companyId: value ? Number(value) : null })}
+              options={[
+                { value: '', label: 'All companies' },
+                ...(companies.data ?? []).map((company) => ({
+                  value: String(company.id),
+                  label: company.name,
+                })),
+              ]}
               className="sm:max-w-xs 2xl:w-72"
             />
           </div>
 
-          <div className="overflow-hidden panel">
-            <div className="overflow-x-auto">
-              <table aria-label="Applications" className="min-w-full text-sm">
-                <thead className="border-b border-birch-200 bg-birch">
-                  <tr>
-                    {COLUMNS.map((column) => (
-                      <th
-                        key={column}
-                        scope="col"
-                        className="px-4 py-3 text-left font-medium whitespace-nowrap text-bark-500"
-                      >
-                        {column}
-                      </th>
+          {total === 0 ? (
+            <ApplicationsNoMatch onClear={clearFilters} />
+          ) : (
+            <div className="overflow-hidden panel">
+              <div className="overflow-x-auto">
+                <table
+                  aria-label="Applications"
+                  aria-busy={list.isPlaceholderData || undefined}
+                  className={`min-w-full text-sm transition-opacity duration-150 ${
+                    list.isPlaceholderData ? 'opacity-60' : ''
+                  }`}
+                >
+                  <thead className="border-b border-birch-200 bg-birch">
+                    <tr>
+                      {COLUMNS.map((column) => (
+                        <th
+                          key={column}
+                          scope="col"
+                          className="px-4 py-3 text-left font-medium whitespace-nowrap text-bark-500"
+                        >
+                          {column}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-birch-200">
+                    {list.data?.items.map((app) => (
+                      <ApplicationRow key={app.id} application={app} />
                     ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-birch-200">
-                  {sampleApplications.map((app) => (
-                    <ApplicationRow key={app.id} application={app} />
-                  ))}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
+              <Pagination
+                page={page}
+                pageSize={PAGE_SIZE}
+                total={total}
+                onPageChange={(next) => update({ page: next })}
+              />
             </div>
-            <Pagination page={1} pageSize={12} total={SAMPLE_TOTAL} onPageChange={() => {}} />
-          </div>
+          )}
         </>
       )}
+    </PageState>
+  )
+}
+
+/** The board: every application (up to the API's page limit), grouped by status. */
+function Board() {
+  const board = useApplications({ sort: '-last_activity_at', page_size: BOARD_LIMIT })
+  if (board.isPending) {
+    return (
+      <p role="status" className="text-sm text-bark-500">
+        Loading the board…
+      </p>
+    )
+  }
+  if (board.error) {
+    return (
+      <p role="alert" className="text-sm text-berry">
+        The board didn’t load.{' '}
+        <button type="button" className="underline" onClick={() => void board.refetch()}>
+          Try again
+        </button>
+      </p>
+    )
+  }
+  const items = board.data?.items ?? []
+  const columns = BOARD_STATUSES.map((status) => ({
+    status,
+    applications: items.filter((app) => app.status === status),
+  }))
+  return (
+    <>
+      {(board.data?.total ?? 0) > BOARD_LIMIT && (
+        <p className="mb-3 text-sm text-bark-500">
+          Showing the {BOARD_LIMIT} most recently active applications.
+        </p>
+      )}
+      <PipelineBoard columns={columns} />
     </>
   )
 }

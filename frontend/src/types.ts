@@ -70,16 +70,35 @@ export interface StatusEvent {
 
 export interface StatsSummary {
   total: number
-  by_status: Partial<Record<ApplicationStatus, number>>
+  /** Always all 8 statuses; a status nobody is in is 0. */
+  by_status: Record<ApplicationStatus, number>
   response_rate: number
   oa_rate: number
   interview_rate: number
   avg_days_to_first_response: number | null
 }
 
-export interface WeeklyStats {
-  weeks: { week_start: string; applications: number; goal: number }[]
+export interface WeeklyStat {
+  /** Monday of the ISO week, "YYYY-MM-DD". */
+  week_start: string
+  applications: number
   goal: number
+}
+
+export interface WeeklyStats {
+  /** Oldest first, including weeks with zero applications. */
+  weeks: WeeklyStat[]
+  goal: number
+}
+
+/** GET /stats/sources: one row per source, all 5 sources always present. */
+export interface SourceStat {
+  source: ApplicationSource
+  applications: number
+  /** 0–1. */
+  response_rate: number
+  /** 0–1. */
+  interview_rate: number
 }
 
 export interface TokenResponse {
@@ -97,6 +116,7 @@ export interface Email {
   received_at: string
   classification: EmailClassification | null
   confidence: number | null
+  reviewed_at: string | null
   processed_at: string | null
 }
 
@@ -110,3 +130,43 @@ export interface EmailSyncResult {
 }
 
 export type ApplicationSort = '-applied_at' | 'applied_at' | '-last_activity_at' | 'company'
+
+/** Query parameters of GET /applications. Every field is optional; unset means "all". */
+export interface ApplicationFilters {
+  status?: ApplicationStatus[]
+  company_id?: number
+  /** Inclusive, "YYYY-MM-DD". */
+  applied_from?: string
+  applied_to?: string
+  sort?: ApplicationSort
+  page?: number
+  /** 1–100, default 25. */
+  page_size?: number
+}
+
+/** Body of POST /applications (ApplicationCreate). */
+export interface ApplicationCreate {
+  company_id: number
+  /** 1–300 characters. */
+  position: string
+  /** Up to 1000 characters. */
+  job_url?: string | null
+  source?: ApplicationSource
+  /** Up to 200 characters. */
+  location?: string | null
+  remote?: boolean
+  applied_at: string
+  notes?: string | null
+}
+
+/** Body of POST /applications/{id}/status. */
+export interface StatusChangeRequest {
+  to_status: ApplicationStatus
+  note?: string | null
+}
+
+/** Body of POST /emails/{id}/apply. */
+export interface ReviewApplyRequest {
+  application_id?: number | null
+  to_status?: ApplicationStatus | null
+}
