@@ -106,3 +106,86 @@ def test_received_at_without_time_zone_is_rejected(
 def test_snippet_collapses_whitespace_and_handles_empty_body() -> None:
     assert make_snippet("  Hello\n\n  there\tfriend ") == "Hello there friend"
     assert make_snippet("   \n ") is None
+
+
+def test_html_body_links_and_reply_to_are_stored(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload |= {
+        "text": "",
+        "html": '<p>Thanks for applying!</p><a href="https://jobs.lever.co/nimbus/abc">Job</a>',
+        "reply_to": "Sam <sam@nimbus.example>",
+    }
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.body_text is not None
+    assert email.body_text.startswith("Thanks for applying!")
+    assert email.snippet is not None
+    assert email.snippet.startswith("Thanks for applying!")
+    assert email.links == ["https://jobs.lever.co/nimbus/abc"]
+    assert email.reply_to == "Sam <sam@nimbus.example>"
+
+
+def test_full_body_is_kept_beyond_the_snippet(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.body_text is not None
+    assert len(email.body_text) > SNIPPET_LENGTH
+    assert email.body_text.endswith("withdraw it from your candidate portal.")
+
+
+def test_forwarded_email_is_stored_as_the_original(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload |= {
+        "sender": "Alex <alex@outlook.example>",
+        "subject": "FW: Thank you for applying to Nimbus",
+        "text": (
+            "________________________________\r\n"
+            "From: Nimbus Hiring Team <no-reply@nimbus.example>\r\n"
+            "Sent: Sunday, October 4, 2026 9:04 PM\r\n"
+            "Subject: Thank you for applying to Nimbus\r\n\r\n"
+            "Hi Alex, thanks for applying."
+        ),
+    }
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.sender == "Nimbus Hiring Team <no-reply@nimbus.example>"
+    assert email.subject == "Thank you for applying to Nimbus"
+    assert email.body_text == "Hi Alex, thanks for applying."
+
+
+@pytest.mark.parametrize(
+    "sender",
+    ["LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>", "JOBALERTS-NOREPLY@LINKEDIN.COM"],
+)
+def test_job_alerts_are_not_stored(
+    client: TestClient, db_session: Session, payload: dict[str, Any], sender: str
+) -> None:
+    payload["sender"] = sender
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    assert response.status_code == 200
+    assert response.json() == {"stored": False, "id": None}
+    assert count_emails(db_session) == 0
+
+
+def test_linkedin_application_confirmations_are_kept(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload["sender"] = "LinkedIn <jobs-noreply@linkedin.com>"
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    assert response.status_code == 201

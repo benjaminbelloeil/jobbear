@@ -13,7 +13,9 @@ class EmailRead(BaseModel):
     message_id: str
     sender: str
     subject: str
+    reply_to: str | None
     snippet: str | None
+    links: list[str]
     received_at: datetime
     classification: EmailClassification | None
     confidence: float | None
@@ -24,6 +26,8 @@ class EmailRead(BaseModel):
 class EmailSyncResult(BaseModel):
     """Counts from one sync pass (services.email_sync.sync_emails).
 
+    fetched: new emails stored from Gmail before processing (0 when Gmail is off).
+    fetch_error: why the Gmail fetch failed, if it did; the stored emails are still processed.
     processed: emails that went through the pipeline and got `processed_at`.
     matched: of those, linked to an application.
     auto_updated: of those, the status was changed without asking.
@@ -32,12 +36,14 @@ class EmailSyncResult(BaseModel):
     stopped_early: the pass gave up after several failures in a row (provider down?).
     """
 
+    fetched: int = 0
     processed: int = 0
     matched: int = 0
     auto_updated: int = 0
     needs_review: int = 0
     errors: int = 0
     stopped_early: bool = False
+    fetch_error: str | None = None
 
 
 class InboundEmail(BaseModel):
@@ -52,6 +58,10 @@ class InboundEmail(BaseModel):
     subject: str = Field(default="", max_length=1000)
     received_at: AwareDatetime
     text: str = ""
+    # Optional: receivers that have the HTML part send it too. Links come from both, and
+    # an HTML-only email gets its text from here.
+    html: str = ""
+    reply_to: str | None = Field(default=None, max_length=500)
 
     @field_validator("message_id", "sender", "subject")
     @classmethod

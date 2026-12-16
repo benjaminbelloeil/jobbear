@@ -33,9 +33,20 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-haiku-5-5"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
+    # Space classifier calls to stay under a free tier's per-minute cap (Gemini free: 15).
+    # 0 = no pacing (paid tiers).
+    ai_requests_per_minute: int = Field(default=0, ge=0)
     classifier_confidence_threshold: float = Field(default=0.8, ge=0, le=1)
     google_client_secrets_path: Path = Path("./secrets/client_secret.json")
     google_token_path: Path = Path("./secrets/gmail_token.json")
+    # Read-only Gmail fetch before each email sync. Off until you have logged in once.
+    gmail_enabled: bool = False
+    # Gmail search that picks job emails; empty = gmail_sync.default_gmail_query().
+    gmail_query: str = ""
+    # First run only: how far back to look. Later runs continue from the newest stored email.
+    gmail_initial_lookback_days: int = Field(default=180, gt=0)
+    # Most messages fetched (and later classified) in one run; the rest wait for the next.
+    gmail_max_messages_per_sync: int = Field(default=200, gt=0)
     # Shared secret the email receiver sends in `X-Inbound-Secret`. Empty rejects every call.
     inbound_email_secret: str = ""
 
@@ -47,6 +58,22 @@ class Settings(BaseSettings):
 
     # HTTP
     cors_origins: list[str] = ["http://localhost:5173"]
+
+    @field_validator("google_client_secrets_path", "google_token_path")
+    @classmethod
+    def _resolve_secret_path(cls, path: Path) -> Path:
+        """Anchor a relative path like ./secrets/x.json to the folder that holds secrets/.
+
+        Relative to the working directory it would change with where uvicorn was started
+        (repo root vs backend/). Locally secrets/ sits at the repo root; in Docker the
+        compose file mounts it at /app/secrets, next to the backend code.
+        """
+        if path.is_absolute():
+            return path
+        for base in (_BACKEND_DIR.parent, _BACKEND_DIR):
+            if (base / path).parent.is_dir():
+                return (base / path).resolve()
+        return (_BACKEND_DIR.parent / path).resolve()
 
     @field_validator("database_url", "test_database_url")
     @classmethod

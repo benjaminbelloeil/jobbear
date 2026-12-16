@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.integrations.classifier import Classifier, ClassifierConfigError
+from app.integrations.gmail_client import GmailNotConnectedError
 from app.jobs import scheduler
 from app.main import app
 from app.models import Application, ApplicationStatus
@@ -77,6 +78,8 @@ def test_sync_now_returns_the_sync_result(
 
     assert response.status_code == 200
     assert response.json() == {
+        "fetched": 0,
+        "fetch_error": None,
         "processed": 1,
         "matched": 1,
         "auto_updated": 1,
@@ -316,3 +319,51 @@ def test_app_starts_and_stops_scheduler_when_enabled(monkeypatch: pytest.MonkeyP
         assert calls == ["start"]
 
     assert calls == ["start", "shutdown"]
+
+
+# --- Gmail fetch inside the sync -------------------------------------------------------
+
+
+def test_gmail_off_fetches_nothing(sync_db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "gmail_enabled", False)
+    monkeypatch.setattr(
+        scheduler, "load_credentials", lambda *a, **k: pytest.fail("must not touch Gmail")
+    )
+
+    result = scheduler.run_email_sync(classify=fake_classifier({})[0])
+
+    assert (result.fetched, result.fetch_error) == (0, None)
+
+
+def test_expired_gmail_login_is_reported_and_stored_emails_still_sync(
+    sync_db: Session, monkeypatch: pytest.MonkeyPatch, application: Application
+) -> None:
+    monkeypatch.setattr(settings, "gmail_enabled", True)
+
+    def not_connected(*_a: object, **_k: object) -> None:
+        raise GmailNotConnectedError("Gmail is not connected")
+
+    monkeypatch.setattr(scheduler, "load_credentials", not_connected)
+    make_email(sync_db, "Interview invitation")
+    classify, _calls = fake_classifier(INTERVIEW)
+
+    result = scheduler.run_email_sync(classify=classify)
+
+    assert result.fetch_error == "Gmail is not connected"
+    assert result.processed == 1
+
+
+def test_gmail_fetch_crash_is_contained(sync_db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "gmail_enabled", True)
+    monkeypatch.setattr(scheduler, "load_credentials", lambda *a, **k: object())
+    monkeypatch.setattr(scheduler, "build_gmail_service", lambda _c: object())
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise TimeoutError("google is slow")
+
+    monkeypatch.setattr(scheduler, "fetch_gmail", boom)
+
+    result = scheduler.run_email_sync(classify=fake_classifier({})[0])
+
+    assert result.fetch_error == "Gmail fetch failed (TimeoutError); see the server log."
+    assert "google is slow" not in result.fetch_error

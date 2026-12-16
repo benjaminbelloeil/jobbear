@@ -1,7 +1,8 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text
+from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -24,7 +25,17 @@ class Email(Base):
     message_id: Mapped[str] = mapped_column(String(255), unique=True)
     sender: Mapped[str] = mapped_column(String(500))
     subject: Mapped[str] = mapped_column(String(1000))
+    # Where replies go. ATS emails often send from no-reply@greenhouse.io but reply to the
+    # recruiter's own address, whose domain is the company's: a better match than the sender.
+    reply_to: Mapped[str | None] = mapped_column(String(500))
+    # First SNIPPET_LENGTH characters of the body: what the classifier reads.
     snippet: Mapped[str | None] = mapped_column(Text)
+    # The whole body as plain text (HTML-only emails are converted), for extracting details
+    # (company, role, interview time) beyond what the snippet holds. Personal data: never log.
+    body_text: Mapped[str | None] = mapped_column(Text)
+    # Every http(s) link in the email, in order, without duplicates or obvious noise
+    # (unsubscribe, images). Job-posting and candidate-portal links lead to the posting.
+    links: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default=text("'{}'"))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     classification: Mapped[EmailClassification | None] = mapped_column(
         Enum(EmailClassification, name="email_classification")

@@ -2,6 +2,17 @@
 
 Each email is stored exactly once, keyed on its own Message-ID header. Classification and
 matching to an application happen later (4.2 and 4.4); this step only saves the row.
+
+The Gmail sync (services/gmail_sync.py) stores through the same function, so an email that
+arrives both ways (forwarded and fetched) is still stored once.
+
+What is kept: the full plain-text body, the links in it (email_parsing), Reply-To, and a
+SNIPPET_LENGTH snippet for the classifier.
+
+Forwards are unwrapped first (email_parsing.unwrap_forward): the stored sender, subject,
+Reply-To and body are the original email's, because the forwarder's own address says
+nothing about which company wrote. Then emails from IGNORED_SENDERS (job alerts,
+newsletters) are dropped without being stored.
 """
 
 import logging
@@ -11,6 +22,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.integrations.email_parsing import body_text, extract_links, unwrap_forward
+from app.integrations.matching import is_ignored_sender
 from app.models.email import Email
 from app.schemas.email import InboundEmail
 
@@ -31,7 +44,8 @@ def _exists(db: Session, message_id: str) -> bool:
 
 
 def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
-    """Insert the email and return it, or return None if this Message-ID is already stored.
+    """Insert the email and return it, or return None if this Message-ID is already stored
+    or the (unwrapped) sender is an ignored job-alert sender.
 
     The existence check is only a fast path. Two identical requests can both pass it, so the
     unique constraint on `emails.message_id` is what really guarantees one row: the second
@@ -41,12 +55,26 @@ def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
         logger.info("Inbound email already stored: %s", payload.message_id)
         return None
 
+    body = body_text(payload.text, payload.html)
+    sender, subject, reply_to = payload.sender, payload.subject, payload.reply_to
+    forwarded = unwrap_forward(body)
+    if forwarded is not None:
+        sender, reply_to, body = forwarded.sender, forwarded.reply_to, forwarded.body
+        subject = forwarded.subject or subject
+
+    if is_ignored_sender(sender):
+        logger.info("Inbound email %s skipped: job alert or newsletter", payload.message_id)
+        return None
+
     email = Email(
         message_id=payload.message_id,
-        sender=payload.sender,
-        subject=payload.subject,
+        sender=sender[:500],
+        subject=subject[:1000],
+        reply_to=reply_to[:500] if reply_to else None,
         received_at=payload.received_at,
-        snippet=make_snippet(payload.text),
+        snippet=make_snippet(body),
+        body_text=body or None,
+        links=extract_links(payload.text, payload.html),
     )
     db.add(email)
     try:

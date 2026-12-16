@@ -11,6 +11,7 @@ from app.models.enums import (
     NextAction,
 )
 from app.models.status_event import StatusEvent
+from app.models.sync_checkpoint import SyncCheckpoint
 
 __all__ = [
     "Application",
@@ -22,4 +23,5 @@ __all__ = [
     "EventSource",
     "NextAction",
     "StatusEvent",
+    "SyncCheckpoint",
 ]

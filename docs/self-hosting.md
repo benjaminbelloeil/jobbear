@@ -83,16 +83,26 @@ create. No one else, including the maintainers, can read your inbox.
 5. Save it as `secrets/client_secret.json` (create `secrets/`; git ignores it).
 6. Sign in once on your own computer. This opens a browser and saves `secrets/gmail_token.json`:
 
-   <!-- TODO(me): add the one-time sign-in command once load_credentials() is implemented. -->
    ```bash
-   # (planned) cd backend && uv run python -m app.scripts.gmail_login
+   cd backend && uv run python -m app.scripts.gmail_login
    ```
 
-7. Restart the backend: `docker compose restart backend`.
+   Google warns that it **hasn't verified this app**. That's expected, since it's your own
+   app: click **Continue**, then allow read access.
+7. In `.env`, set `GMAIL_ENABLED=true`, then restart the backend: `docker compose restart backend`.
+
+Each email sync (the schedule or **Sync now**) then fetches new job emails first: emails from
+an ATS or job board (Greenhouse, Lever, Ashby, Workday, LinkedIn, ...) or with job-application
+wording, skipping Promotions. The first run looks back `GMAIL_INITIAL_LOOKBACK_DAYS` (180);
+later runs continue from the newest stored email. `GMAIL_QUERY` replaces the search
+(Gmail search syntax). To disconnect, delete `secrets/gmail_token.json` and remove JobBear at
+<https://myaccount.google.com/permissions>.
 
 > **Google's 7-day limit.** While your OAuth app is in **Testing** mode, Google expires its
-> refresh tokens after about 7 days, so repeat step 6 weekly. Publishing the app removes the
-> limit but needs Google's verification for Gmail scopes.
+> refresh tokens after about 7 days, so repeat step 6 weekly (Sync now reports "Gmail is not connected"
+> when it's time). Publishing the app removes the limit but needs Google's verification
+> for Gmail scopes, including a paid yearly security assessment, which a personal install
+> never needs.
 > [Google's OAuth docs](https://developers.google.com/identity/protocols/oauth2#expiration)
 > have the current rule.
 
