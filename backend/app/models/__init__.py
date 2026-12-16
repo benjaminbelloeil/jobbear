@@ -10,6 +10,7 @@ from app.models.enums import (
     EventSource,
     NextAction,
 )
+from app.models.preferences import Preferences
 from app.models.status_event import StatusEvent
 from app.models.sync_checkpoint import SyncCheckpoint
 from app.models.sync_run import SyncRun
@@ -23,6 +24,7 @@ __all__ = [
     "EmailClassification",
     "EventSource",
     "NextAction",
+    "Preferences",
     "StatusEvent",
     "SyncCheckpoint",
     "SyncRun",

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 
+import OnboardingGate from './auth/OnboardingGate'
 import RequireAuth from './auth/RequireAuth'
 import ErrorBoundary from './components/ErrorBoundary'
 import Layout from './components/Layout'
@@ -19,6 +20,7 @@ import {
   Profile,
   Resumes,
   Settings,
+  Welcome,
 } from './pages/lazyPages'
 import NotFound from './pages/NotFound'
 
@@ -50,8 +52,17 @@ function AppRoutes() {
           <Route index element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route element={<RequireAuth />}>
+            {/* Full-screen setup, outside the app shell. */}
+            <Route path="/welcome" element={<Welcome />} />
             <Route element={<Layout />}>
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <OnboardingGate>
+                    <Dashboard />
+                  </OnboardingGate>
+                }
+              />
               <Route path="/applications" element={<Applications />} />
               <Route path="/applications/new" element={<NewApplication />} />
               <Route path="/applications/:id" element={<ApplicationDetail />} />
