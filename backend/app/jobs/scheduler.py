@@ -3,7 +3,8 @@
 Jobs:
     - email_sync: every settings.gmail_sync_interval_minutes. Match and classify the stored,
       unprocessed emails and apply confident status changes (source=EMAIL); see
-      services.email_sync. Emails arrive by forwarding, so nothing is fetched.
+      services.email_sync. When settings.gmail_enabled, new emails are first fetched from
+      Gmail (read-only, services.gmail_sync); forwarded emails are already stored.
     - ghosting: once a day. Calls services.ghosting.mark_ghosted.
 
 Each job opens its own session with SessionLocal() (not get_db: there is no request)
@@ -21,13 +22,20 @@ from datetime import UTC, datetime
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
 from app.integrations.classifier import Classifier, make_classifier
+from app.integrations.gmail_client import (
+    GmailNotConnectedError,
+    build_gmail_service,
+    load_credentials,
+)
 from app.schemas.email import EmailSyncResult
 from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
+from app.services.gmail_sync import default_gmail_query, fetch_gmail
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +60,37 @@ _sync_lock = threading.Lock()
 
 class SyncAlreadyRunningError(Exception):
     """Raised by run_email_sync when another sync holds the lock. Nothing was done."""
+
+
+def fetch_gmail_now(db: Session, now: datetime) -> tuple[int, str | None]:
+    """Fetch new Gmail messages if Gmail is on. Returns (stored, error message or None).
+
+    A failed fetch (expired login, Google down) must not stop the stored emails from being
+    processed, so it is caught here and reported in the result instead of raised. The
+    message is ours or the exception's class name, never email content.
+    """
+    if not settings.gmail_enabled:
+        return 0, None
+    try:
+        credentials = load_credentials(
+            settings.google_client_secrets_path, settings.google_token_path
+        )
+        result = fetch_gmail(
+            db,
+            build_gmail_service(credentials),
+            now=now,
+            query=settings.gmail_query or default_gmail_query(),
+            initial_lookback_days=settings.gmail_initial_lookback_days,
+            max_messages=settings.gmail_max_messages_per_sync,
+        )
+    except GmailNotConnectedError as e:
+        logger.warning("Gmail fetch skipped: %s", e)
+        return 0, str(e)
+    except Exception as e:
+        db.rollback()
+        logger.exception("Gmail fetch failed; stored emails are still processed")
+        return 0, f"Gmail fetch failed ({type(e).__name__}); see the server log."
+    return result.fetched, None
 
 
 def run_email_sync(
@@ -81,13 +120,15 @@ def run_email_sync(
     try:
         if classify is None:
             classify = make_classifier(settings)
+        now = now or datetime.now(UTC)
         with SessionLocal() as db:
-            return sync_emails(
-                db,
-                classify,
-                threshold=settings.classifier_confidence_threshold,
-                now=now or datetime.now(UTC),
+            fetched, fetch_error = fetch_gmail_now(db, now)
+            result = sync_emails(
+                db, classify, threshold=settings.classifier_confidence_threshold, now=now
             )
+        result.fetched = fetched
+        result.fetch_error = fetch_error
+        return result
     finally:
         # `finally` runs on success and on any exception, so a failed sync never leaves
         # the lock held (which would make every later sync answer 409 until a restart).

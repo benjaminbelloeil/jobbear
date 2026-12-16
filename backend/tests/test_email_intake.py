@@ -106,3 +106,36 @@ def test_received_at_without_time_zone_is_rejected(
 def test_snippet_collapses_whitespace_and_handles_empty_body() -> None:
     assert make_snippet("  Hello\n\n  there\tfriend ") == "Hello there friend"
     assert make_snippet("   \n ") is None
+
+
+def test_html_body_links_and_reply_to_are_stored(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload |= {
+        "text": "",
+        "html": '<p>Thanks for applying!</p><a href="https://jobs.lever.co/nimbus/abc">Job</a>',
+        "reply_to": "Sam <sam@nimbus.example>",
+    }
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.body_text is not None
+    assert email.body_text.startswith("Thanks for applying!")
+    assert email.snippet is not None
+    assert email.snippet.startswith("Thanks for applying!")
+    assert email.links == ["https://jobs.lever.co/nimbus/abc"]
+    assert email.reply_to == "Sam <sam@nimbus.example>"
+
+
+def test_full_body_is_kept_beyond_the_snippet(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.body_text is not None
+    assert len(email.body_text) > SNIPPET_LENGTH
+    assert email.body_text.endswith("withdraw it from your candidate portal.")

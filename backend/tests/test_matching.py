@@ -221,3 +221,26 @@ def test_match_email_uses_sender_and_subject(db_session: Session, stripe: Compan
         received_at=datetime(2026, 12, 1, tzinfo=UTC),
     )
     assert match_email(db_session, email) == app
+
+
+def test_ats_sender_matches_through_reply_to_domain(db_session: Session, stripe: Company) -> None:
+    app = _application(db_session, stripe)
+    assert (
+        match_application(
+            db_session,
+            "no-reply@greenhouse.io",
+            "An update on your application",  # no company name to go on
+            reply_to="Sam <sam@stripe.com>",
+        )
+        == app
+    )
+
+
+def test_ats_reply_to_is_ignored_like_an_ats_sender(db_session: Session, stripe: Company) -> None:
+    _application(db_session, stripe)
+    assert (
+        match_application(
+            db_session, "no-reply@greenhouse.io", "Update", reply_to="talent@greenhouse.io"
+        )
+        is None
+    )

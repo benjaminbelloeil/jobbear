@@ -1,48 +1,195 @@
-"""Read-only Gmail access (v2; v1 receives emails by forwarding).
+"""Read-only Gmail access through the Gmail API.
 
-Scope: https://www.googleapis.com/auth/gmail.readonly (never request more).
+Scope: https://www.googleapis.com/auth/gmail.readonly, and never more. JobBear only reads:
+it never sends, labels, archives or deletes.
 
-Fetching:
-    Fetch messages received since the last successful sync (use the newest
-    emails.received_at as the cursor, or a stored checkpoint). Skip messages whose
-    message_id is already in the emails table.
+Who can use this without Google's paid review: the OAuth app stays in "Testing" mode in
+Google Cloud, with your own address added as a test user. That is free and needs no
+verification, but Google expires the login after 7 days in that mode, so the token then
+stops refreshing and you sign in again (`python -m app.scripts.gmail_login`).
+Publishing the app for other people is what needs the yearly CASA assessment, because
+gmail.readonly is a "restricted" scope. Self-hosters each make their own Testing-mode app.
 
-Matching lives in app/integrations/matching.py (provider-neutral, shared with the
-forwarding intake): pass each message's sender and subject to match_application.
+The first login opens a browser (InstalledAppFlow); the token is cached at
+settings.google_token_path and refreshed from then on without a browser.
 
 Docs: https://developers.google.com/gmail/api/quickstart/python
+      https://developers.google.com/gmail/api/reference/rest/v1/users.messages
 """
 
+import base64
+import logging
+import os
+from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from google.auth.exceptions import RefreshError
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+
+logger = logging.getLogger(__name__)
+
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+
+# messages.list returns at most 500 ids per page; 100 keeps each call small.
+LIST_PAGE_SIZE = 100
+
+
+class GmailNotConnectedError(Exception):
+    """No usable login: never signed in, or the token expired (Testing mode: 7 days)."""
 
 
 @dataclass(frozen=True)
 class GmailMessage:
+    gmail_id: str
     message_id: str
     sender: str
     subject: str
-    snippet: str
+    reply_to: str | None
+    text: str
+    html: str
     received_at: datetime
 
 
-def load_credentials(client_secrets_path: Path, token_path: Path) -> Any:
-    """Load cached OAuth credentials, refreshing or running the local OAuth flow if needed."""
-    # TODO(me): google_auth_oauthlib.flow.InstalledAppFlow + google.oauth2.credentials.
-    raise NotImplementedError
+def _save_token(credentials: Credentials, token_path: Path) -> None:
+    """Write the token readable by the owner only: it grants access to the mailbox."""
+    token_path.parent.mkdir(parents=True, exist_ok=True)
+    token_path.write_text(credentials.to_json())  # type: ignore[no-untyped-call]
+    os.chmod(token_path, 0o600)
 
 
-def build_gmail_service(credentials: Any) -> Any:
-    """Build the Gmail API client (googleapiclient.discovery.build)."""
-    # TODO(me): implement.
-    raise NotImplementedError
+def load_credentials(
+    client_secrets_path: Path, token_path: Path, *, interactive: bool = False
+) -> Credentials:
+    """Return valid credentials, refreshing them if needed.
+
+    Without `interactive`, never opens a browser: the background sync has no one to click.
+    It raises GmailNotConnectedError instead, with the command to run. The login script
+    passes interactive=True to run the browser flow.
+    """
+    credentials: Credentials | None = None
+    if token_path.is_file():
+        credentials = Credentials.from_authorized_user_file(  # type: ignore[no-untyped-call]
+            str(token_path), GMAIL_SCOPES
+        )
+
+    if credentials is not None and credentials.valid:
+        return credentials
+
+    if credentials is not None and credentials.expired and credentials.refresh_token:
+        try:
+            credentials.refresh(Request())  # type: ignore[no-untyped-call]
+            _save_token(credentials, token_path)
+            return credentials
+        except RefreshError:
+            # Testing-mode tokens die after 7 days; a revoked grant lands here too.
+            logger.warning("Gmail token could not be refreshed; a new login is needed")
+
+    if not interactive:
+        raise GmailNotConnectedError(
+            "Gmail is not connected or the login expired. "
+            "Run: cd backend && uv run python -m app.scripts.gmail_login"
+        )
+    if not client_secrets_path.is_file():
+        raise GmailNotConnectedError(
+            f"No OAuth client file at {client_secrets_path}. "
+            "Download it from Google Cloud (see docs/self-hosting.md, section 3)."
+        )
+    flow = InstalledAppFlow.from_client_secrets_file(str(client_secrets_path), GMAIL_SCOPES)
+    new_credentials: Credentials = flow.run_local_server(port=0)
+    _save_token(new_credentials, token_path)
+    return new_credentials
 
 
-def fetch_messages_since(service: Any, since: datetime | None) -> list[GmailMessage]:
-    """Fetch messages received after `since` (all recent ones if None), handling pagination."""
-    # TODO(me): users().messages().list(q="after:...") then .get() each (metadata format).
-    raise NotImplementedError
+def build_gmail_service(credentials: Credentials) -> Any:
+    """The Gmail API client. cache_discovery=False: the file cache only logs warnings."""
+    return build("gmail", "v1", credentials=credentials, cache_discovery=False)
+
+
+def _decode(data: str) -> str:
+    """Gmail bodies are base64url without padding."""
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", "replace")
+
+
+def _walk_parts(part: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    yield part
+    for child in part.get("parts") or []:
+        yield from _walk_parts(child)
+
+
+def _bodies(payload: dict[str, Any]) -> tuple[str, str]:
+    """(text/plain, text/html) of a message payload, the first of each, skipping attachments."""
+    text = html = ""
+    for part in _walk_parts(payload):
+        if part.get("filename"):
+            continue  # an attachment, even if it is a .txt or .html file
+        data = (part.get("body") or {}).get("data")
+        if not data:
+            continue
+        mime = part.get("mimeType", "")
+        if mime == "text/plain" and not text:
+            text = _decode(data)
+        elif mime == "text/html" and not html:
+            html = _decode(data)
+    return text, html
+
+
+def parse_message(raw: dict[str, Any]) -> GmailMessage:
+    """A messages.get(format="full") response -> GmailMessage.
+
+    received_at comes from Gmail's internalDate (when Gmail received it, in ms), which is
+    always present and in UTC, unlike the free-text Date header. A message with no
+    Message-ID header gets a stable stand-in built from Gmail's own id.
+    """
+    payload = raw.get("payload") or {}
+    headers = {h["name"].lower(): h["value"] for h in payload.get("headers") or []}
+    text, html = _bodies(payload)
+    return GmailMessage(
+        gmail_id=raw["id"],
+        message_id=headers.get("message-id") or f"<gmail-{raw['id']}@jobbear.local>",
+        sender=headers.get("from", ""),
+        subject=headers.get("subject", ""),
+        reply_to=headers.get("reply-to"),
+        text=text,
+        html=html,
+        received_at=datetime.fromtimestamp(int(raw["internalDate"]) / 1000, tz=UTC),
+    )
+
+
+def build_query(since: datetime, filter_query: str) -> str:
+    """Gmail search: received after `since` (Unix seconds, exact) and matching the filter."""
+    after = f"after:{int(since.timestamp())}"
+    return f"{after} ({filter_query})" if filter_query.strip() else after
+
+
+def list_message_ids(service: Any, query: str, limit: int) -> list[str]:
+    """Ids of messages matching `query`, newest first (Gmail's order), at most `limit`."""
+    ids: list[str] = []
+    page_token: str | None = None
+    while len(ids) < limit:
+        response = (
+            service.users()
+            .messages()
+            .list(
+                userId="me",
+                q=query,
+                maxResults=min(LIST_PAGE_SIZE, limit - len(ids)),
+                pageToken=page_token,
+            )
+            .execute()
+        )
+        ids += [message["id"] for message in response.get("messages") or []]
+        page_token = response.get("nextPageToken")
+        if not page_token:
+            break
+    return ids[:limit]
+
+
+def get_message(service: Any, gmail_id: str) -> GmailMessage:
+    raw = service.users().messages().get(userId="me", id=gmail_id, format="full").execute()
+    return parse_message(raw)

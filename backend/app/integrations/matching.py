@@ -11,6 +11,8 @@ Rules, in order:
     1. Sender domain. The sender's domain, or one of its parent domains
        (`mail.stripe.com` -> `stripe.com`), equals `companies.domain`. Skipped for ATS and
        job-board senders (`greenhouse.io`, `lever.co`, ...), whose domain is not the company's.
+       When the sender is an ATS, the Reply-To domain is tried the same way: ATS emails are
+       sent from no-reply@greenhouse.io but often reply to the recruiter at the company.
     2. Company name. The company's name appears as a whole word in the subject or in the
        sender's display name ("Stripe via Greenhouse <no-reply@greenhouse.io>"). The body is
        not searched: it is full of other names (signatures, "companies like X", newsletters).
@@ -178,13 +180,17 @@ def _application_for_company(db: Session, company: Company, subject: str) -> App
     return named[0] if len(named) == 1 else None
 
 
-def match_application(db: Session, sender: str, subject: str) -> Application | None:
+def match_application(
+    db: Session, sender: str, subject: str, reply_to: str | None = None
+) -> Application | None:
     """Find the application an email is about (see the module docstring), or None."""
-    domain = sender_domain(sender)
-
     company = None
-    if domain is not None and not is_ats(domain):
-        company = _company_by_domain(db, domain)
+    for header in (sender, reply_to):
+        domain = sender_domain(header) if header else None
+        if domain is not None and not is_ats(domain):
+            company = _company_by_domain(db, domain)
+            if company is not None:
+                break
 
     if company is None:
         display_name, _ = parseaddr(sender)
@@ -197,4 +203,4 @@ def match_application(db: Session, sender: str, subject: str) -> Application | N
 
 def match_email(db: Session, email: Email) -> Application | None:
     """Match a stored Email row (for the intake -> match -> classify chain in 5.2)."""
-    return match_application(db, email.sender, email.subject)
+    return match_application(db, email.sender, email.subject, email.reply_to)

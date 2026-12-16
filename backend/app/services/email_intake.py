@@ -2,6 +2,12 @@
 
 Each email is stored exactly once, keyed on its own Message-ID header. Classification and
 matching to an application happen later (4.2 and 4.4); this step only saves the row.
+
+The Gmail sync (services/gmail_sync.py) stores through the same function, so an email that
+arrives both ways (forwarded and fetched) is still stored once.
+
+What is kept: the full plain-text body, the links in it (email_parsing), Reply-To, and a
+SNIPPET_LENGTH snippet for the classifier.
 """
 
 import logging
@@ -11,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.integrations.email_parsing import body_text, extract_links
 from app.models.email import Email
 from app.schemas.email import InboundEmail
 
@@ -41,12 +48,16 @@ def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
         logger.info("Inbound email already stored: %s", payload.message_id)
         return None
 
+    body = body_text(payload.text, payload.html)
     email = Email(
         message_id=payload.message_id,
         sender=payload.sender,
         subject=payload.subject,
+        reply_to=payload.reply_to or None,
         received_at=payload.received_at,
-        snippet=make_snippet(payload.text),
+        snippet=make_snippet(body),
+        body_text=body or None,
+        links=extract_links(payload.text, payload.html),
     )
     db.add(email)
     try:
