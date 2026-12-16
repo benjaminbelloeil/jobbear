@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import EditDetailsForm from '../components/application/EditDetailsForm'
@@ -51,6 +51,12 @@ export default function ApplicationDetail() {
 
 function Detail({ app }: { app: Application }) {
   const [editing, setEditing] = useState(false)
+  // Save or Cancel brings the "Edit details" button back; focus returns to it.
+  const editButton = useRef<HTMLButtonElement>(null)
+  const closeEditor = () => {
+    setEditing(false)
+    requestAnimationFrame(() => editButton.current?.focus())
+  }
   // The history loads separately; the page shows as soon as the application is here.
   const events = useApplicationEvents(app.id)
   const { posting, resume, match, links, resumes } = useApplicationExtras(app.id)
@@ -72,7 +78,12 @@ function Detail({ app }: { app: Application }) {
             <div className="flex items-center gap-3">
               <StatusBadge status={app.status} className="px-3 py-1 text-sm" />
               {!editing && (
-                <button type="button" onClick={() => setEditing(true)} className="btn-soft">
+                <button
+                  ref={editButton}
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="btn-soft"
+                >
                   <Icon name="pencil" size={15} />
                   Edit details
                 </button>
@@ -85,7 +96,7 @@ function Detail({ app }: { app: Application }) {
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="flex flex-col gap-6 xl:col-span-8">
           {editing ? (
-            <EditDetailsForm app={app} onDone={() => setEditing(false)} />
+            <EditDetailsForm app={app} onDone={closeEditor} />
           ) : (
             <Panel
               title="Details"

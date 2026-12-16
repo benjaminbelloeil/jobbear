@@ -24,7 +24,11 @@ export default function StatusChangePanel({ app }: { app: Application }) {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (changeStatus.isPending) return
-    if (!toStatus) return setMissing(true)
+    if (!toStatus) {
+      setMissing(true)
+      document.getElementById('to_status')?.focus()
+      return
+    }
     changeStatus.mutate(
       { to_status: toStatus, note: note.trim() || null },
       {
@@ -82,12 +86,12 @@ export default function StatusChangePanel({ app }: { app: Application }) {
         >
           {changeStatus.isPending ? 'Saving…' : 'Save status'}
         </button>
-        {/* One live region for both outcomes, so each is announced. */}
-        <p
-          role={error ? 'alert' : 'status'}
-          className={`text-sm empty:hidden ${error ? 'font-medium text-berry' : 'text-bark-700'}`}
-        >
-          {error ?? (moved ? `Moved to ${STATUS_META[moved].label}.` : '')}
+        {/* Two fixed live regions (switching one element's role is announced unreliably). */}
+        <p role="status" className="text-sm text-bark-700 empty:hidden">
+          {!error && moved ? `Moved to ${STATUS_META[moved].label}.` : ''}
+        </p>
+        <p role="alert" className="text-sm font-medium text-berry empty:hidden">
+          {error ?? ''}
         </p>
       </form>
     </Panel>

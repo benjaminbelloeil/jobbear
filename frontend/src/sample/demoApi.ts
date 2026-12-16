@@ -218,7 +218,11 @@ export const demoApi = {
       changes.company_id === undefined
         ? app.company
         : (db.companies.find((row) => row.id === changes.company_id) ?? app.company)
-    const updated: Application = { ...app, ...changes, company, updated_at: nowIso() }
+    // Like PATCH: only the keys that were sent change (an undefined value isn't "sent").
+    const sent = Object.fromEntries(
+      Object.entries(changes).filter(([, value]) => value !== undefined),
+    ) as Partial<ApplicationCreate>
+    const updated: Application = { ...app, ...sent, company, updated_at: nowIso() }
     db.applications = db.applications.map((row) => (row.id === id ? updated : row))
     return updated
   },

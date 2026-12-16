@@ -81,8 +81,12 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
         {errors[field]}
       </span>
     ) : null
+  // A 422 about a field this form doesn't show would otherwise fail silently.
+  const shownByField = Object.keys(fieldErrors(update.error)).some((key) =>
+    FIELD_ORDER.includes(key as keyof ApplicationFormValues),
+  )
   const otherError =
-    update.error && Object.keys(fieldErrors(update.error)).length === 0
+    update.error && !shownByField
       ? errorMessage(update.error, 'Your changes weren’t saved. Try again.')
       : ''
 

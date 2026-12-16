@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useRef } from 'react'
 
 import EmailReviewCard from '../components/EmailReviewCard'
 import Icon from '../components/Icon'
@@ -34,6 +34,10 @@ export default function Inbox() {
   const sync = useSyncEmails()
   // For the "which application" picker on each card.
   const applications = useApplications({ sort: '-last_activity_at', page_size: 100 })
+  // When a card is handled it disappears; focus moves to the count above the list instead of
+  // falling back to the top of the page.
+  const countRef = useRef<HTMLParagraphElement>(null)
+  const focusCount = () => countRef.current?.focus()
 
   // 409 is not a failure: a sync (the scheduler's, or an earlier click) is already running.
   const syncRunning = hasStatus(sync.error, 409)
@@ -94,7 +98,7 @@ export default function Inbox() {
         empty={<InboxEmpty />}
         what="your inbox"
       >
-        <p className="mb-4 text-sm text-bark-500">
+        <p ref={countRef} tabIndex={-1} className="mb-4 text-sm text-bark-500 outline-none">
           {emails.length === 1 ? '1 email needs' : `${emails.length} emails need`} a decision.
         </p>
 
@@ -105,7 +109,12 @@ export default function Inbox() {
                 <EmailReviewCard
                   email={email}
                   actions={
-                    <ReviewActions email={email} applications={applications.data?.items ?? []} />
+                    <ReviewActions
+                      email={email}
+                      applications={applications.data?.items ?? []}
+                      applicationsFailed={applications.isError}
+                      onDone={focusCount}
+                    />
                   }
                 />
               </div>

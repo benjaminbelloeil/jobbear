@@ -132,3 +132,31 @@ describe('Inbox actions', () => {
     )
   })
 })
+
+it('a dismiss failure shows even after an apply failure', async () => {
+  tokenStorage.set('t')
+  mockFetch({
+    'GET /emails/review': { body: [makeEmail({ id: 4, subject: 'Hello', application_id: 5 })] },
+    'GET /applications': {
+      body: { items: [makeApplication({ id: 5 })], total: 1, page: 1, page_size: 100 },
+    },
+    'POST /emails/4/apply': {
+      status: 422,
+      body: { detail: 'Cannot move from APPLIED to APPLIED' },
+    },
+    'POST /emails/4/dismiss': { status: 500, body: { detail: 'Dismiss broke' } },
+  })
+  renderWithProviders(<Inbox />)
+  fireEvent.click(await screen.findByRole('button', { name: /Apply to application/ }))
+  await waitFor(() =>
+    expect(screen.getAllByRole('alert').some((el) => el.textContent?.includes('Cannot move'))).toBe(
+      true,
+    ),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+  await waitFor(() =>
+    expect(
+      screen.getAllByRole('alert').some((el) => el.textContent?.includes('Dismiss broke')),
+    ).toBe(true),
+  )
+})

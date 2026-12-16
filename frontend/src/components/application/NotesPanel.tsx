@@ -15,10 +15,15 @@ export default function NotesPanel({ app }: { app: Application }) {
 
   const save = () => {
     if (!changed || update.isPending) return
+    const sent = draft
     update.mutate(
       { notes: draft.trim() || null },
-      // Show what was stored (trimmed), so the box doesn't look unsaved afterwards.
-      { onSuccess: (updated) => setDraft(updated.notes ?? '') },
+      // Show what was stored (trimmed), so the box doesn't look unsaved afterwards. Only if
+      // nothing was typed while saving: that newer text must not be overwritten.
+      {
+        onSuccess: (updated) =>
+          setDraft((current) => (current === sent ? (updated.notes ?? '') : current)),
+      },
     )
   }
 
@@ -48,20 +53,24 @@ export default function NotesPanel({ app }: { app: Application }) {
             >
               {update.isPending ? 'Saving…' : 'Save notes'}
             </button>
-            <button type="button" onClick={() => setDraft(saved)} className="btn-ghost">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(saved)
+                update.reset()
+              }}
+              className="btn-ghost"
+            >
               Discard
             </button>
           </>
         )}
-        <p
-          role={update.isError ? 'alert' : 'status'}
-          className={`text-sm empty:hidden ${update.isError ? 'font-medium text-berry' : 'text-bark-500'}`}
-        >
-          {update.isError
-            ? errorMessage(update.error, 'Your notes weren’t saved. Try again.')
-            : update.isSuccess && !changed
-              ? 'Saved.'
-              : ''}
+        {/* Two fixed live regions (switching one element's role is announced unreliably). */}
+        <p role="status" className="text-sm text-bark-500 empty:hidden">
+          {update.isSuccess && !changed ? 'Saved.' : ''}
+        </p>
+        <p role="alert" className="text-sm font-medium text-berry empty:hidden">
+          {update.isError ? errorMessage(update.error, 'Your notes weren’t saved. Try again.') : ''}
         </p>
       </div>
     </Panel>

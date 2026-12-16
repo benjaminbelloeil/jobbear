@@ -24,10 +24,16 @@ const LINK_ONLY = ''
 export default function ReviewActions({
   email,
   applications,
+  applicationsFailed = false,
+  onDone,
 }: {
   email: Email
   /** Applications to pick from (most recently active first). */
   applications: Application[]
+  /** The applications list didn't load: say so under the picker. */
+  applicationsFailed?: boolean
+  /** Called after the email leaves the queue, so the page can move focus somewhere useful. */
+  onDone?: () => void
 }) {
   const apply = useApplyEmail()
   const dismiss = useDismissEmail()
@@ -46,19 +52,33 @@ export default function ReviewActions({
     (suggested && target && isTransitionAllowed(target.status, suggested) ? suggested : LINK_ONLY)
   const [missing, setMissing] = useState(false)
 
+  const pickerId = `review-app-${email.id}`
   const onApply = () => {
     if (busy) return
-    if (!applicationId) return setMissing(true)
-    apply.mutate({
-      emailId: email.id,
-      body: {
-        application_id: Number(applicationId),
-        to_status: status === LINK_ONLY ? null : (status as ApplicationStatus),
+    // Each action starts clean, so an old error from the other button never hides this one.
+    apply.reset()
+    dismiss.reset()
+    if (!applicationId) {
+      setMissing(true)
+      document.getElementById(pickerId)?.focus()
+      return
+    }
+    apply.mutate(
+      {
+        emailId: email.id,
+        body: {
+          application_id: Number(applicationId),
+          to_status: status === LINK_ONLY ? null : (status as ApplicationStatus),
+        },
       },
-    })
+      { onSuccess: onDone },
+    )
   }
   const onDismiss = () => {
-    if (!busy) dismiss.mutate(email.id)
+    if (busy) return
+    apply.reset()
+    dismiss.reset()
+    dismiss.mutate(email.id, { onSuccess: onDone })
   }
 
   const failure = apply.error ?? dismiss.error
@@ -80,6 +100,7 @@ export default function ReviewActions({
     <div className="w-full space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <Select
+          id={pickerId}
           label="Application"
           icon="briefcase"
           placeholder="Which application?"
@@ -91,11 +112,25 @@ export default function ReviewActions({
             setMissing(false)
             apply.reset()
           }}
-          options={applications.map((app) => ({
-            value: String(app.id),
-            label: `${app.company?.name ?? 'Unknown company'}: ${app.position}`,
-            hint: STATUS_META[app.status].label,
-          }))}
+          options={[
+            ...applications.map((app) => ({
+              value: String(app.id),
+              label: `${app.company?.name ?? 'Unknown company'}: ${app.position}`,
+              hint: STATUS_META[app.status].label,
+            })),
+            // The matched application may be older than the 100 loaded: keep it pickable.
+            ...(email.application_id && !applications.some((a) => a.id === email.application_id)
+              ? [
+                  {
+                    value: String(email.application_id),
+                    label: `Application #${email.application_id}`,
+                  },
+                ]
+              : []),
+          ]}
+          hint={
+            applicationsFailed ? 'Your applications didn’t load; refresh to pick one.' : undefined
+          }
           error={missing ? 'Pick the application this email is about.' : undefined}
         />
         <Select

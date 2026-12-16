@@ -84,6 +84,42 @@ describe('New application', () => {
     expect(screen.getByLabelText(/Location/)).toHaveAccessibleDescription('Location is not valid')
   })
 
+  it('still says something when a 422 names a field the form does not show', async () => {
+    mockFetch({
+      'GET /companies': companies,
+      'POST /applications': {
+        status: 422,
+        body: { detail: [{ loc: ['body', 'next_action'], msg: 'Input should be valid' }] },
+      },
+    })
+    renderForm()
+    await chooseCompany()
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'Data Engineer' } })
+    save()
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('alert').some((el) => el.textContent === 'Some fields need fixing.'),
+      ).toBe(true),
+    )
+  })
+
+  it('says when a new company already exists (409)', async () => {
+    mockFetch({
+      'GET /companies': companies,
+      'POST /companies': {
+        status: 409,
+        body: { detail: "Company with name 'Acme Corp' already exists." },
+      },
+    })
+    renderForm()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a company' }))
+    fireEvent.change(screen.getByLabelText('New company'), { target: { value: 'acme corp' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(
+      await screen.findByText('That company is already in the list. Pick it above.'),
+    ).toBeInTheDocument()
+  })
+
   it('sends one request when Save is clicked twice', async () => {
     let posts = 0
     let answer: (r: Response) => void = () => {}

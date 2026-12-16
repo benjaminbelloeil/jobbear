@@ -132,8 +132,12 @@ export default function NewApplication() {
   }
 
   // Field errors are shown by their fields; anything else (404 company, 500, offline) here.
+  // A 422 about a field this form doesn't show would otherwise fail silently.
+  const shownByField = Object.keys(fieldErrors(createApplication.error)).some((key) =>
+    FIELD_ORDER.includes(key as keyof ApplicationFormValues),
+  )
   const submitError =
-    createApplication.error && Object.keys(fieldErrors(createApplication.error)).length === 0
+    createApplication.error && !shownByField
       ? errorMessage(createApplication.error, 'The application wasn’t saved. Try again.')
       : null
   const companyError = createCompany.error
@@ -168,7 +172,9 @@ export default function NewApplication() {
       >
         <div className="space-y-6">
           <Panel title="The role" icon="briefcase" description="What you applied to.">
-            <div className="grid gap-5 sm:grid-cols-2">
+            {/* A container, so the company row lays out by the panel's width, not the window's:
+                at 1024px the panel is narrow even though the screen is wide. */}
+            <div className="@container grid gap-5 sm:grid-cols-2">
               <div className="block sm:col-span-2">
                 <label htmlFor="job_url" className="label">
                   Job posting link {optional}
@@ -190,7 +196,7 @@ export default function NewApplication() {
                 </span>
                 <FieldError id="job_url-error" message={errors.job_url} />
               </div>
-              <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-end">
+              <div className="flex flex-col gap-2 sm:col-span-2 @md:flex-row @md:items-start">
                 <Select
                   id="company_id"
                   name="company_id"
@@ -211,7 +217,9 @@ export default function NewApplication() {
                   <button
                     type="button"
                     onClick={() => setAddingCompany(true)}
-                    className="btn-soft min-h-11 shrink-0"
+                    // Lines up with the select's box (below its label), even when an error
+                    // under the select makes the row taller.
+                    className="btn-soft min-h-11 shrink-0 self-start @md:mt-[1.625rem]"
                   >
                     <Icon name="plus" size={16} />
                     Add a company
