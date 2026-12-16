@@ -9,6 +9,15 @@ An email lands in the queue when the pipeline could not act on it alone:
       to it: the sync tried and the transition was refused, so the user should decide.
 Once the user applies or dismisses it, `reviewed_at` is set and it leaves the queue for good.
 
+Even then, an email does not need the user when it is settled (see is_settled):
+    - the AI is sure it is not about an application (OTHER) and nothing matched it;
+    - its label implies the status the application already has (a REJECTION for a
+      rejected application): there is nothing to decide;
+    - it is history: the application is closed and the email arrived before its last
+      status change (an old confirmation for an application rejected since).
+Without these, a first sync over months of email fills the inbox with hundreds of
+"decisions" that are not decisions.
+
 Idempotency: a reviewed email is closed. Applying or dismissing it again raises
 AlreadyReviewedError (409) and changes nothing. We chose 409 over "return the current state"
 because a second request may differ from the first (double-click on a different status), and
@@ -23,7 +32,7 @@ instead of both passing the check and writing two status events.
 from datetime import UTC, datetime
 
 from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
 from app.integrations.classifier import status_for_classification
@@ -40,6 +49,40 @@ from app.services.status_rules import change_status
 # Labels that imply a status change (OA_INVITE, INTERVIEW_INVITE, REJECTION, OFFER), taken
 # from the classifier's own mapping so the two can't drift apart.
 STATUS_LABELS = [c for c in EmailClassification if status_for_classification(c) is not None]
+
+# Statuses that end an application. An email older than the move into one of these is history.
+CLOSED_STATUSES = frozenset(
+    {ApplicationStatus.REJECTED, ApplicationStatus.WITHDRAWN, ApplicationStatus.ACCEPTED}
+)
+
+
+def is_settled(email: Email, threshold: float) -> bool:
+    """True if this email needs no decision even though the queue's SQL picked it.
+
+    Reads email.application and its status_events, so load them up front for many emails.
+    """
+    sure = email.confidence is not None and email.confidence >= threshold
+    application = email.application
+    if application is None:
+        return sure and email.classification == EmailClassification.OTHER
+
+    implied = status_for_classification(email.classification) if email.classification else None
+    if implied is not None and implied == application.status:
+        return True
+
+    return is_history(email, application)
+
+
+def is_history(email: Email, application: Application) -> bool:
+    """The application is closed and the email arrived before its last status change.
+
+    Such an email is a record of the past: it is linked, never asked about, and never
+    changes the status (the sync checks this too: REJECTED -> OA is an allowed late reply,
+    so without the check an old OA email would reopen a rejected application today).
+    """
+    if application.status not in CLOSED_STATUSES or not application.status_events:
+        return False
+    return email.received_at < max(event.occurred_at for event in application.status_events)
 
 
 class EmailNotFoundError(Exception):
@@ -65,7 +108,8 @@ class NoApplicationError(Exception):
 
 
 def list_review_queue(db: Session, threshold: float | None = None) -> list[Email]:
-    """Unreviewed emails that are unmatched or below the confidence threshold, newest first."""
+    """Unreviewed emails that are unmatched or below the confidence threshold, newest first,
+    minus the settled ones (is_settled)."""
     if threshold is None:
         threshold = settings.classifier_confidence_threshold
     stmt = (
@@ -87,8 +131,11 @@ def list_review_queue(db: Session, threshold: float | None = None) -> list[Email
         )
         # id breaks ties so two emails with the same received_at keep a stable order.
         .order_by(Email.received_at.desc(), Email.id.desc())
+        # is_settled reads each email's application and its events: two queries in all,
+        # instead of two per email.
+        .options(selectinload(Email.application).selectinload(Application.status_events))
     )
-    return list(db.scalars(stmt))
+    return [email for email in db.scalars(stmt) if not is_settled(email, threshold)]
 
 
 def _get_open_email(db: Session, email_id: int) -> Email:
@@ -127,7 +174,10 @@ def apply_review(
     if to_status is not None:
         # Raises InvalidTransitionError before touching anything, so a bad status leaves
         # the email in the queue unchanged.
-        event = change_status(db, application, to_status, source=EventSource.EMAIL)
+        # The email's time, not the click's: the company replied when the email arrived.
+        event = change_status(
+            db, application, to_status, source=EventSource.EMAIL, occurred_at=email.received_at
+        )
         event.email_id = email.id
 
     email.application = application

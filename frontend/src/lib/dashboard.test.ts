@@ -47,7 +47,7 @@ it('daysSince reads a plain date as a local calendar day', () => {
 })
 
 describe('needsYouFrom', () => {
-  it('lists your next steps, most pressing first, and skips waiting ones', () => {
+  it('lists your next steps, most recent first, and skips waiting ones', () => {
     const items = needsYouFrom(
       [
         makeApplication({ id: 1, next_action: 'WAITING' }),
@@ -61,10 +61,25 @@ describe('needsYouFrom', () => {
       ],
       NOW,
     )
-    expect(items.map((item) => [item.applicationId, item.action])).toEqual([
-      [3, 'Decide'],
-      [2, 'Prepare for OA'],
+    expect(items.map((item) => [item.applicationId, item.action, item.daysWaiting])).toEqual([
+      [2, 'Prepare for OA', 1],
+      [3, 'Decide', 2],
     ])
+  })
+
+  it('breaks a same-day tie by the kind of step', () => {
+    const items = needsYouFrom(
+      [
+        makeApplication({
+          id: 1,
+          next_action: 'PREPARE_OA',
+          last_activity_at: '2026-12-14T09:00:00Z',
+        }),
+        makeApplication({ id: 2, next_action: 'DECIDE', last_activity_at: '2026-12-14T09:00:00Z' }),
+      ],
+      NOW,
+    )
+    expect(items.map((item) => item.applicationId)).toEqual([2, 1])
   })
 
   it('prints a plain date as that calendar day', () => {

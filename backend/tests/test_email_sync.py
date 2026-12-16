@@ -127,6 +127,9 @@ def test_confident_matched_email_updates_status_and_links_the_event(
     assert email.classification == EmailClassification.INTERVIEW_INVITE
     assert email.confidence == 0.95
     assert email.processed_at == NOW
+    # Dated when the email arrived, not when the sync ran: reply-time stats rely on it.
+    assert event.occurred_at == email.received_at
+    assert application.last_activity_at == email.received_at
 
 
 def test_exactly_at_threshold_counts_as_confident(
@@ -195,7 +198,8 @@ def test_confirmation_and_other_never_change_status(
 def test_invalid_transition_is_left_for_review_not_an_error(
     db_session: Session, company: Company
 ) -> None:
-    # OFFER -> OFFER is not in ALLOWED_TRANSITIONS: a second offer email can't re-apply it.
+    # OFFER -> OA is not in ALLOWED_TRANSITIONS: an assessment invite for an application
+    # that already has an offer contradicts the status, so a human decides.
     application = Application(
         company=company,
         position="Backend Engineer",
@@ -204,8 +208,8 @@ def test_invalid_transition_is_left_for_review_not_an_error(
         applied_at=NOW.date(),
     )
     db_session.add(application)
-    email = make_email(db_session, "Your offer letter")
-    classify, _ = fake_classifier({"Your offer letter": (EmailClassification.OFFER, 0.99)})
+    email = make_email(db_session, "Your coding assessment")
+    classify, _ = fake_classifier({"Your coding assessment": (EmailClassification.OA_INVITE, 0.99)})
 
     result = run(db_session, classify)
 
@@ -386,3 +390,32 @@ def test_run_email_sync_uses_the_given_classifier_and_clock(
 
     assert result.auto_updated == 1
     assert email.processed_at == NOW
+
+
+def test_old_email_never_reopens_a_closed_application(
+    db_session: Session, company: Company
+) -> None:
+    # REJECTED -> OA is allowed (a late reply), but this OA email predates the rejection.
+    application = Application(
+        company=company,
+        position="Backend Engineer",
+        status=ApplicationStatus.REJECTED,
+        next_action=NextAction.NONE,
+        applied_at=(NOW - timedelta(days=90)).date(),
+    )
+    application.status_events.append(
+        StatusEvent(
+            from_status=ApplicationStatus.APPLIED,
+            to_status=ApplicationStatus.REJECTED,
+            source=EventSource.MANUAL,
+            occurred_at=NOW - timedelta(days=10),
+        )
+    )
+    db_session.add(application)
+    make_email(db_session, "Your coding assessment", received_at=NOW - timedelta(days=60))
+    classify, _ = fake_classifier({"Your coding assessment": (EmailClassification.OA_INVITE, 0.99)})
+
+    result = run(db_session, classify)
+
+    assert (result.matched, result.auto_updated, result.needs_review) == (1, 0, 0)
+    assert application.status == ApplicationStatus.REJECTED

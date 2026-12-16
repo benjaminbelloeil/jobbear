@@ -88,7 +88,7 @@ def test_unwraps_a_gmail_forward_with_a_note_above() -> None:
         "Reply-To: sam@quartz.example\n\n"
         "Let's talk."
     )
-    forwarded = unwrap_forward(body)
+    forwarded = unwrap_forward(body, subject="Fwd: Interview invitation")
     assert forwarded is not None
     assert forwarded.sender == "Quartz Recruiting <jobs@quartz.example>"
     assert forwarded.subject == "Interview invitation"
@@ -153,3 +153,19 @@ def test_unwraps_outlook_forward_whose_from_is_a_bare_address() -> None:
     forwarded = unwrap_forward(body)
     assert forwarded is not None
     assert forwarded.sender == "no-reply@nimbus.example <no-reply@nimbus.example>"
+
+
+def test_a_reply_quoting_the_thread_is_not_a_forward() -> None:
+    reply = (
+        "Hi Alex, are you free Tuesday at 10?\n\nSam\n\n"
+        "________________________________\n"
+        "From: Alex <alex@outlook.example>\n"
+        "Subject: Re: Backend role\n\nThanks for getting back to me."
+    )
+    assert unwrap_forward(reply, subject="RE: Backend role") is None
+    # The same body is a forward when the subject says so.
+    assert unwrap_forward(reply, subject="FW: Backend role") is not None
+
+
+def test_auto_forward_without_a_subject_prefix_is_unwrapped() -> None:
+    assert unwrap_forward(body_text(OUTLOOK_FORWARD), subject="Thanks for applying") is not None

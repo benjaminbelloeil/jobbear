@@ -129,8 +129,13 @@ def change_status(
     to_status: ApplicationStatus,
     source: EventSource,
     note: str | None = None,
+    occurred_at: datetime | None = None,
 ) -> StatusEvent:
     """Validate and apply a status change, then record it.
+
+    `occurred_at` is when it really happened; it defaults to now. An email-driven change
+    passes the email's received time: a rejection that arrived in October and was synced
+    in December happened in October, and the reply-time stats depend on that.
 
     Steps:
         1. Raise InvalidTransitionError if not `is_transition_allowed`.
@@ -145,7 +150,11 @@ def change_status(
     from_status = application.status
     application.status = to_status
     application.next_action = default_next_action(to_status)
-    application.last_activity_at = datetime.now(UTC)
+    when = occurred_at or datetime.now(UTC)
+    # Never backwards: applying an old email must not make a busy application look stale
+    # to ghosting and "Needs you".
+    previous = application.last_activity_at
+    application.last_activity_at = max(previous, when) if previous else when
 
     status_event = StatusEvent(
         application=application,
@@ -153,7 +162,7 @@ def change_status(
         to_status=to_status,
         source=source,
         note=note,
-        occurred_at=datetime.now(UTC),
+        occurred_at=when,
     )
     db.add(status_event)
 

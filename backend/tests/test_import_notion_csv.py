@@ -503,3 +503,35 @@ def test_backfill_dry_run_writes_nothing(db_session: Session, tmp_path: Path) ->
     assert "would fill missing details on 1" in report.summary(dry_run=True)
     db_session.expire_all()
     assert _app(db_session, "Backend Engineer").job_url is None
+
+
+def test_jobright_is_a_job_board_and_fills_an_unknown_source(
+    db_session: Session, tmp_path: Path
+) -> None:
+    header = "Company,Position,Status,Application Date,Source\n"
+    import_csv(
+        db_session,
+        _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Mystery\n', header),
+    )
+    assert _app(db_session, "Engineer").source == ApplicationSource.OTHER
+
+    report = import_csv(
+        db_session,
+        _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Jobright\n', header),
+    )
+
+    assert report.filled == 1
+    assert _app(db_session, "Engineer").source == ApplicationSource.ATS
+
+
+def test_a_chosen_source_is_never_replaced(db_session: Session, tmp_path: Path) -> None:
+    header = "Company,Position,Status,Application Date,Source\n"
+    import_csv(
+        db_session,
+        _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Referral\n', header),
+    )
+    import_csv(
+        db_session,
+        _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Jobright\n', header),
+    )
+    assert _app(db_session, "Engineer").source == ApplicationSource.REFERRAL

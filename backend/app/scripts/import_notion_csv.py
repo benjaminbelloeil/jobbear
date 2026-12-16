@@ -19,7 +19,7 @@ Next Action mapping:
 
 Source mapping (column optional; missing or empty -> OTHER):
     ATS -> ATS, Referral -> REFERRAL, LinkedIn -> LINKEDIN, Company site / Website -> COMPANY_SITE,
-    Other -> OTHER
+    Jobright / Indeed / Glassdoor / Wellfound / Handshake / Job board -> ATS, Other -> OTHER
 
 Extra columns (what makes email matching and the posting lookup work later):
     - Website -> application.job_url. When the link is on the company's own site (not an ATS
@@ -108,6 +108,13 @@ SOURCE_MAP: dict[str, ApplicationSource] = {
     "company site": ApplicationSource.COMPANY_SITE,
     "website": ApplicationSource.COMPANY_SITE,
     "other": ApplicationSource.OTHER,
+    # Job boards and aggregators: shown as "Job board / ATS".
+    "jobright": ApplicationSource.ATS,
+    "indeed": ApplicationSource.ATS,
+    "glassdoor": ApplicationSource.ATS,
+    "wellfound": ApplicationSource.ATS,
+    "handshake": ApplicationSource.ATS,
+    "job board": ApplicationSource.ATS,
 }
 
 # Job sites seen in Notion links that are not the employer's own domain (ATS hosts are in
@@ -252,6 +259,8 @@ class RowDetails:
     """The optional columns of one row, already cleaned. None/False = nothing to set."""
 
     job_url: str | None = None
+    # OTHER means "unknown", so it is the one source a later import may replace.
+    source: ApplicationSource = ApplicationSource.OTHER
     company_website: str | None = None
     company_domain: str | None = None
     location: str | None = None
@@ -309,8 +318,10 @@ def details_from_row(row: dict[str, str | None]) -> RowDetails:
     region = _normalize(row.get("Region"))
     remote = region.casefold() == "remote"
     location = None if remote or region.casefold() in _EMPTY_REGIONS or not region else region
+    raw_source = _normalize(row.get("Source")).casefold()
     return RowDetails(
         job_url=job_url,
+        source=SOURCE_MAP.get(raw_source, ApplicationSource.OTHER),
         company_website=website,
         company_domain=domain,
         location=location[:200] if location else None,
@@ -331,6 +342,8 @@ def fill_application(application: Application, details: RowDetails) -> bool:
     """Set empty application fields from the row. True if anything changed.
 
     `remote` is a plain bool with no "unknown", so it is only ever switched on, never off.
+    `source` counts as empty while it is OTHER ("unknown"), so a newly understood value in
+    the export (e.g. "Jobright") replaces it; a source you chose stays.
     """
     changed = False
     if details.job_url and not application.job_url:
@@ -344,6 +357,9 @@ def fill_application(application: Application, details: RowDetails) -> bool:
         changed = True
     if details.notes and not application.notes:
         application.notes = details.notes
+        changed = True
+    if application.source == ApplicationSource.OTHER and details.source != ApplicationSource.OTHER:
+        application.source = details.source
         changed = True
     return changed
 

@@ -41,6 +41,7 @@ from app.integrations.classifier import (
 from app.integrations.matching import match_email
 from app.models import Application, Email, EventSource
 from app.schemas.email import EmailSyncResult
+from app.services.review_queue import is_history, is_settled
 from app.services.status_rules import InvalidTransitionError, change_status
 
 logger = logging.getLogger(__name__)
@@ -71,7 +72,10 @@ def _apply_status(
     if to_status is None:  # should_auto_update already excludes this; narrows the type
         return False
     try:
-        event = change_status(db, application, to_status, EventSource.EMAIL)
+        # Stamped with the email's time, not the sync's: see change_status.
+        event = change_status(
+            db, application, to_status, EventSource.EMAIL, occurred_at=email.received_at
+        )
     except InvalidTransitionError:
         logger.info(
             "Email %s: %s -> %s not allowed, left for review",
@@ -100,7 +104,11 @@ def process_email(
     email.confidence = result.confidence
 
     auto_updated = False
-    if application is not None and should_auto_update(result, threshold):
+    if (
+        application is not None
+        and should_auto_update(result, threshold)
+        and not is_history(email, application)
+    ):
         auto_updated = _apply_status(db, email, application, result)
 
     email.processed_at = now
@@ -114,6 +122,9 @@ def needs_review(email: Email, *, auto_updated: bool, threshold: float) -> bool:
     was sure about (there is nothing to change).
     """
     if auto_updated:
+        return False
+    # Same rule as the inbox itself, so the count and the inbox agree.
+    if is_settled(email, threshold):
         return False
     if email.application_id is None or email.confidence is None:
         return True
