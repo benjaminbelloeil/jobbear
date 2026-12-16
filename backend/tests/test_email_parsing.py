@@ -1,6 +1,15 @@
 """Tests for app.integrations.email_parsing (plain text and links from an email body)."""
 
-from app.integrations.email_parsing import MAX_LINKS, body_text, extract_links, html_to_text
+import pytest
+
+from app.integrations.email_parsing import (
+    MAX_LINKS,
+    body_text,
+    email_address,
+    extract_links,
+    html_to_text,
+    unwrap_forward,
+)
 
 HTML = """
 <html><head><title>ignored</title><style>p {color: red}</style></head>
@@ -45,3 +54,102 @@ def test_body_text_prefers_plain_text_and_falls_back_to_html() -> None:
     assert body_text("  plain body  ", HTML) == "plain body"
     assert body_text("", HTML).startswith("Hi Alex,")
     assert body_text("", "") == ""
+
+
+# --- unwrap_forward -------------------------------------------------------------------
+
+OUTLOOK_FORWARD = (
+    "________________________________\r\n"
+    "From: Nimbus Hiring Team <no-reply@nimbus.example>\r\n"
+    "Sent: Sunday, October 4, 2026 9:04:29 PM (UTC-06:00) Guadalajara, Mexico City\r\n"
+    "To: alex@outlook.example <alex@outlook.example>\r\n"
+    "Subject: Thank you for applying to Nimbus\r\n"
+    "\r\n"
+    "Hi Alex,\r\n\r\nThanks for applying.\r\n"
+)
+
+
+def test_unwraps_an_outlook_forward_with_windows_line_endings() -> None:
+    forwarded = unwrap_forward(body_text(OUTLOOK_FORWARD))
+    assert forwarded is not None
+    assert forwarded.sender == "Nimbus Hiring Team <no-reply@nimbus.example>"
+    assert forwarded.subject == "Thank you for applying to Nimbus"
+    assert forwarded.reply_to is None
+    assert forwarded.body == "Hi Alex,\n\nThanks for applying."
+
+
+def test_unwraps_a_gmail_forward_with_a_note_above() -> None:
+    body = (
+        "fyi\n\n---------- Forwarded message ---------\n"
+        "From: Quartz Recruiting <jobs@quartz.example>\n"
+        "Date: Mon, Oct 5, 2026 at 9:00 AM\n"
+        "Subject: Interview invitation\n"
+        "To: <alex@gmail.example>\n"
+        "Reply-To: sam@quartz.example\n\n"
+        "Let's talk."
+    )
+    forwarded = unwrap_forward(body)
+    assert forwarded is not None
+    assert forwarded.sender == "Quartz Recruiting <jobs@quartz.example>"
+    assert forwarded.subject == "Interview invitation"
+    assert forwarded.reply_to == "sam@quartz.example"
+    assert forwarded.body == "Let's talk."
+
+
+def test_unwraps_a_spanish_outlook_forward() -> None:
+    body = (
+        "________________________________\n"
+        "De: Nimbus <no-reply@nimbus.example>\n"
+        "Enviado: lunes, 5 de octubre de 2026 10:00\n"
+        "Para: alex@outlook.example\n"
+        "Asunto: Tu solicitud\n\nHola"
+    )
+    forwarded = unwrap_forward(body)
+    assert forwarded is not None
+    assert (forwarded.sender, forwarded.subject, forwarded.body) == (
+        "Nimbus <no-reply@nimbus.example>",
+        "Tu solicitud",
+        "Hola",
+    )
+
+
+def test_body_right_after_headers_is_kept() -> None:
+    body = "________________________________\nFrom: a@nimbus.example\nSubject: Hi\nThanks!"
+    forwarded = unwrap_forward(body)
+    assert forwarded is not None
+    assert forwarded.body == "Thanks!"
+
+
+def test_not_a_forward() -> None:
+    assert unwrap_forward("Hi Alex,\nFrom: the team") is None
+    # A marker with no usable From address.
+    assert unwrap_forward("________________________________\nFrom: The Team\n\nHi") is None
+    # A quoted thread far down a reply is not a forward.
+    late = "x" * 2000 + "\n________________________________\nFrom: a@b.example\n\nold"
+    assert unwrap_forward(late) is None
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Nimbus <Jobs@Nimbus.example>", "jobs@nimbus.example"),
+        ("jobs@nimbus.example", "jobs@nimbus.example"),
+        # Outlook's forward header: an unquoted address as the display name.
+        ("no-reply@nimbus.example <no-reply@nimbus.example>", "no-reply@nimbus.example"),
+        ("The Nimbus Team", ""),
+        ("", ""),
+    ],
+)
+def test_email_address(header: str, expected: str) -> None:
+    assert email_address(header) == expected
+
+
+def test_unwraps_outlook_forward_whose_from_is_a_bare_address() -> None:
+    body = (
+        "________________________________\n"
+        "From: no-reply@nimbus.example <no-reply@nimbus.example>\n"
+        "Subject: Thanks\n\nHi"
+    )
+    forwarded = unwrap_forward(body)
+    assert forwarded is not None
+    assert forwarded.sender == "no-reply@nimbus.example <no-reply@nimbus.example>"

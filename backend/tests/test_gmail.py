@@ -33,9 +33,10 @@ def raw_message(
     received_at: datetime = NOW - timedelta(hours=1),
     message_id: str | None = None,
     subject: str = "Your application to Nimbus Widgets",
+    sender: str = "Nimbus via Greenhouse <no-reply@greenhouse.io>",
 ) -> dict[str, Any]:
     headers = [
-        {"name": "From", "value": "Nimbus via Greenhouse <no-reply@greenhouse.io>"},
+        {"name": "From", "value": sender},
         {"name": "Subject", "value": subject},
         {"name": "Reply-To", "value": "Sam Recruiter <sam@nimbus.example>"},
     ]
@@ -76,7 +77,8 @@ class _Call:
     def __init__(self, result: Any) -> None:
         self._result = result
 
-    def execute(self) -> Any:
+    def execute(self, num_retries: int = 0) -> Any:
+        assert num_retries > 0, "Gmail calls must retry rate limits"
         return self._result
 
 
@@ -202,3 +204,46 @@ def test_second_run_continues_from_newest_email_and_skips_duplicates(
     assert (again.fetched, again.duplicates) == (0, 1)
     newest = NOW - timedelta(hours=1)
     assert service.queries[-1] == f"after:{int((newest - OVERLAP).timestamp())}"
+
+
+def test_cap_takes_the_oldest_and_the_next_run_continues_forward(db_session: Session) -> None:
+    # Gmail order: newest first. g0 is 1 hour old, g4 is 5 days old.
+    stored = [
+        raw_message(f"g{i}", received_at=NOW - timedelta(days=i, hours=1), message_id=f"<g{i}@x>")
+        for i in range(5)
+    ]
+    service = FakeGmail(stored)
+    kwargs: dict[str, Any] = {"now": NOW, "query": "", "initial_lookback_days": 30}
+
+    first = fetch_gmail(db_session, service, max_messages=2, **kwargs)
+
+    assert first.fetched == 2
+    assert service.fetched == ["g4", "g3"]  # the two oldest, oldest first
+
+    # The fake ignores `after:`, so the second run sees all five again: the two stored
+    # ones are duplicates and the cap takes the next two.
+    second = fetch_gmail(db_session, service, max_messages=4, **kwargs)
+    assert (second.fetched, second.duplicates) == (2, 2)
+    assert service.fetched[2:] == ["g4", "g3", "g2", "g1"]
+
+
+def test_a_batch_of_only_skipped_alerts_still_moves_the_cursor(db_session: Session) -> None:
+    alert_time = NOW - timedelta(hours=3)
+    service = FakeGmail(
+        [
+            raw_message(
+                "alert",
+                received_at=alert_time,
+                message_id="<alert@x>",
+                sender="LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>",
+            )
+        ]
+    )
+
+    result = fetch_gmail(
+        db_session, service, now=NOW, query="", initial_lookback_days=30, max_messages=50
+    )
+
+    assert (result.fetched, result.duplicates) == (0, 1)
+    assert db_session.scalars(select(Email)).all() == []
+    assert fetch_since(db_session, now=NOW, initial_lookback_days=30) == alert_time - OVERLAP

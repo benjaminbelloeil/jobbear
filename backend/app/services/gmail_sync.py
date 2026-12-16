@@ -1,16 +1,24 @@
 """Fetch new job emails from Gmail (read-only) and store them like forwarded ones.
 
 One pass:
-    1. Work out `since`: the newest stored email's received_at minus OVERLAP, or, on the
-       very first run, settings.gmail_initial_lookback_days ago. The overlap re-asks for a
-       little window so an email that arrived while the last pass ran is not missed; the
-       Message-ID check makes the re-asked ones free duplicates.
+    1. Work out `since`: the "gmail" SyncCheckpoint (the newest Gmail message already
+       handed to intake, stored or skipped) minus OVERLAP, or, on the very first run,
+       settings.gmail_initial_lookback_days ago. The overlap re-asks for a little window so
+       an email that arrived while the last pass ran is not missed; the Message-ID check
+       makes the re-asked ones free duplicates.
     2. Ask Gmail for messages after `since` that match settings.gmail_query (by default
        DEFAULT_GMAIL_QUERY: ATS senders and job-email wording). The filter matters: every
        stored email is sent to the AI and, if unmatched, lands in the review queue, so
        newsletters and receipts must not come in.
-    3. Fetch each one in full and store it through email_intake.store_inbound_email, which
-       skips Message-IDs already stored. Commits per email (that function commits).
+    3. Fetch each one in full, oldest first, and store it through
+       email_intake.store_inbound_email, which skips Message-IDs already stored. Commits
+       per email (that function commits).
+
+The cap (settings.gmail_max_messages_per_sync) takes the OLDEST matching messages, not
+the newest. Gmail lists newest first, so the pass lists every matching id (cheap: one call
+per 100 ids) and fetches from the old end. The next pass continues after the newest one
+stored, so a big first backlog drains over a few runs instead of its older half being
+skipped forever.
 
 Matching, classifying and status changes are not done here: email_sync does those on
 whatever is stored, the same way for both intakes.
@@ -21,18 +29,22 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.integrations.gmail_client import GmailMessage, build_query, get_message, list_message_ids
 from app.integrations.matching import ATS_DOMAINS
-from app.models import Email
+from app.models import SyncCheckpoint
 from app.schemas.email import InboundEmail
 from app.services.email_intake import store_inbound_email
 
 logger = logging.getLogger(__name__)
 
 OVERLAP = timedelta(days=1)
+CHECKPOINT = "gmail"
+
+# Upper bound on ids listed per pass. Listing is cheap; this only guards against a query
+# so broad it matches the whole mailbox.
+MAX_LISTED_IDS = 5000
 
 # Words that job emails use and most other email does not. Gmail matches them in the
 # subject or body; quoted phrases match as a phrase.
@@ -48,7 +60,10 @@ _JOB_WORDS = (
     "hackerrank",
     "codesignal",
     '"take-home"',
-    "offer",
+    '"job offer"',
+    '"offer letter"',
+    '"pleased to offer"',
+    '"offer of employment"',
     "recruiter",
     "recruiting",
     "candidate",
@@ -69,14 +84,25 @@ def default_gmail_query() -> str:
 @dataclass
 class GmailFetchResult:
     fetched: int = 0
+    # Already stored, or dropped at intake as a job alert / newsletter.
     duplicates: int = 0
 
 
 def fetch_since(db: Session, *, now: datetime, initial_lookback_days: int) -> datetime:
-    newest: datetime | None = db.scalar(select(func.max(Email.received_at)))
-    if newest is None:
+    checkpoint = db.get(SyncCheckpoint, CHECKPOINT)
+    if checkpoint is None:
         return now - timedelta(days=initial_lookback_days)
-    return newest - OVERLAP
+    return checkpoint.position - OVERLAP
+
+
+def _advance_checkpoint(db: Session, position: datetime) -> None:
+    """Move the checkpoint forward to `position` (never back) and commit."""
+    checkpoint = db.get(SyncCheckpoint, CHECKPOINT)
+    if checkpoint is None:
+        db.add(SyncCheckpoint(name=CHECKPOINT, position=position))
+    elif position > checkpoint.position:
+        checkpoint.position = position
+    db.commit()
 
 
 def _to_inbound(message: GmailMessage) -> InboundEmail:
@@ -104,16 +130,22 @@ def fetch_gmail(
     """One fetch pass (see the module docstring). Gmail API errors propagate to the caller."""
     result = GmailFetchResult()
     since = fetch_since(db, now=now, initial_lookback_days=initial_lookback_days)
-    ids = list_message_ids(service, build_query(since, query), limit=max_messages)
-    if len(ids) == max_messages:
-        logger.warning("Gmail fetch hit the %d-message cap; the rest come next run", max_messages)
-    # Oldest first, so if a pass dies halfway, `since` (newest stored) never skips past
-    # emails that were not stored yet.
-    for gmail_id in reversed(ids):
-        email = store_inbound_email(db, _to_inbound(get_message(service, gmail_id)))
+    ids = list_message_ids(service, build_query(since, query), limit=MAX_LISTED_IDS)
+    # Oldest first: the cap keeps the old end, and if a pass dies halfway, `since` (the
+    # newest stored) never jumps past emails that were not stored yet.
+    batch = list(reversed(ids))[:max_messages]
+    if len(ids) > max_messages:
+        logger.info(
+            "Gmail fetch: %d more matching emails wait for the next runs", len(ids) - len(batch)
+        )
+    for gmail_id in batch:
+        message = get_message(service, gmail_id)
+        email = store_inbound_email(db, _to_inbound(message))
         if email is None:
             result.duplicates += 1
         else:
             result.fetched += 1
+        # After the store: if it raises, the checkpoint stays put and the next pass retries.
+        _advance_checkpoint(db, message.received_at)
     logger.info("Gmail fetch: %d new, %d already stored", result.fetched, result.duplicates)
     return result

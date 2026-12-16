@@ -139,3 +139,53 @@ def test_full_body_is_kept_beyond_the_snippet(
     assert email.body_text is not None
     assert len(email.body_text) > SNIPPET_LENGTH
     assert email.body_text.endswith("withdraw it from your candidate portal.")
+
+
+def test_forwarded_email_is_stored_as_the_original(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload |= {
+        "sender": "Alex <alex@outlook.example>",
+        "subject": "FW: Thank you for applying to Nimbus",
+        "text": (
+            "________________________________\r\n"
+            "From: Nimbus Hiring Team <no-reply@nimbus.example>\r\n"
+            "Sent: Sunday, October 4, 2026 9:04 PM\r\n"
+            "Subject: Thank you for applying to Nimbus\r\n\r\n"
+            "Hi Alex, thanks for applying."
+        ),
+    }
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.sender == "Nimbus Hiring Team <no-reply@nimbus.example>"
+    assert email.subject == "Thank you for applying to Nimbus"
+    assert email.body_text == "Hi Alex, thanks for applying."
+
+
+@pytest.mark.parametrize(
+    "sender",
+    ["LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>", "JOBALERTS-NOREPLY@LINKEDIN.COM"],
+)
+def test_job_alerts_are_not_stored(
+    client: TestClient, db_session: Session, payload: dict[str, Any], sender: str
+) -> None:
+    payload["sender"] = sender
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    assert response.status_code == 200
+    assert response.json() == {"stored": False, "id": None}
+    assert count_emails(db_session) == 0
+
+
+def test_linkedin_application_confirmations_are_kept(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload["sender"] = "LinkedIn <jobs-noreply@linkedin.com>"
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    assert response.status_code == 201

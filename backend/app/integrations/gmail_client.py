@@ -39,6 +39,13 @@ GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 # messages.list returns at most 500 ids per page; 100 keeps each call small.
 LIST_PAGE_SIZE = 100
 
+# Gmail limits how many "quota units" one user may spend per minute (messages.get costs 5),
+# and a first sync fetching 200 full messages back to back goes over it. execute() retries
+# 429 and 403 rateLimitExceeded/userRateLimitExceeded (and 5xx) with exponential backoff
+# (~1, 2, 4 ... s plus jitter) when given num_retries. 7 tries waits up to ~2 minutes in
+# total, which outlasts a per-minute window; past that the error propagates.
+NUM_RETRIES = 7
+
 
 class GmailNotConnectedError(Exception):
     """No usable login: never signed in, or the token expired (Testing mode: 7 days)."""
@@ -181,7 +188,7 @@ def list_message_ids(service: Any, query: str, limit: int) -> list[str]:
                 maxResults=min(LIST_PAGE_SIZE, limit - len(ids)),
                 pageToken=page_token,
             )
-            .execute()
+            .execute(num_retries=NUM_RETRIES)
         )
         ids += [message["id"] for message in response.get("messages") or []]
         page_token = response.get("nextPageToken")
@@ -191,5 +198,10 @@ def list_message_ids(service: Any, query: str, limit: int) -> list[str]:
 
 
 def get_message(service: Any, gmail_id: str) -> GmailMessage:
-    raw = service.users().messages().get(userId="me", id=gmail_id, format="full").execute()
+    raw = (
+        service.users()
+        .messages()
+        .get(userId="me", id=gmail_id, format="full")
+        .execute(num_retries=NUM_RETRIES)
+    )
     return parse_message(raw)

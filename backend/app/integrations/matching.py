@@ -28,6 +28,7 @@ from email.utils import parseaddr
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.integrations.email_parsing import email_address
 from app.models import Application, ApplicationStatus, Company, Email
 
 # Senders whose domain belongs to a hiring tool or job board, not to the employer.
@@ -62,6 +63,29 @@ ATS_DOMAINS: frozenset[str] = frozenset(
     }
 )
 
+# Senders whose emails are never about an application you sent: job recommendations,
+# newsletters, connection requests. They are dropped at intake (not stored, never sent to
+# the AI, never in the review queue). Exact addresses, lowercase. LinkedIn's
+# jobs-noreply@ ("your application was sent to X") is deliberately not here.
+IGNORED_SENDERS: frozenset[str] = frozenset(
+    {
+        "jobalerts-noreply@linkedin.com",
+        "newsletters-noreply@linkedin.com",
+        "invitations@linkedin.com",
+        "notifications-noreply@linkedin.com",
+        "noreply@glassdoor.com",
+        "alert@indeed.com",
+        "jobalerts@indeed.com",
+        "noreply@jobright.ai",
+    }
+)
+
+
+def is_ignored_sender(sender: str) -> bool:
+    """True for a job-alert or newsletter sender in IGNORED_SENDERS."""
+    return email_address(sender) in IGNORED_SENDERS
+
+
 # Statuses where an email can still be about this application.
 # GHOSTED is included on purpose: a ghosted application coming back is exactly what we want
 # to catch. ACCEPTED and WITHDRAWN are finished. REJECTED is left out too: a late reply after
@@ -80,7 +104,7 @@ OPEN_STATUSES: frozenset[ApplicationStatus] = frozenset(
 
 def sender_domain(sender: str) -> str | None:
     """Lowercase domain of a From header like 'Stripe <jobs@stripe.com>', or None if malformed."""
-    _, address = parseaddr(sender)
+    address = email_address(sender)
     if "@" not in address:
         return None
     domain = address.rsplit("@", 1)[1].strip().rstrip(".").lower()

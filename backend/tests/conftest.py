@@ -118,3 +118,12 @@ def application(db_session: Session, company: Company) -> Application:
     db_session.add(application)
     db_session.flush()
     return application
+
+
+@pytest.fixture(autouse=True)
+def gmail_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never reach the real Gmail from a test, whatever GMAIL_ENABLED says in your .env.
+
+    Tests that need the Gmail path turn it back on and replace the Google calls with fakes.
+    """
+    monkeypatch.setattr(settings, "gmail_enabled", False)

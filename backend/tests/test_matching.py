@@ -28,6 +28,7 @@ from app.models import Application, ApplicationStatus, Company, Email
         ("Stripe <jobs@>", None),
         ("jobs@localhost", None),
         ("jobs@.com", None),
+        ("jobs@stripe.com <jobs@stripe.com>", "stripe.com"),
     ],
 )
 def test_sender_domain(sender: str, expected: str | None) -> None:
