@@ -1,9 +1,11 @@
 import { type ComponentType, lazy, Suspense } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import Tabs, { TabPanel, type TabItem } from '../components/Tabs'
 import { SettingsTabSkeleton } from '../components/states/skeletons'
+import { isDemo } from '../mode'
 
 // Each tab is its own chunk, loaded when it's first opened.
 const AiSettings = lazy(() => import('./settings/AiSettings'))
@@ -34,9 +36,13 @@ const VIEWS: Record<TabId, ComponentType> = {
 }
 
 export default function Settings() {
-  // TODO(me): every control in the tabs is uncontrolled sample UI. Wire it once the backend
-  //   has the settings endpoints proposed in docs/replica/open-source-byok.md (keys are
-  //   encrypted server-side and never returned to the browser, only `last_four`).
+  // The API has no settings endpoints yet: the weekly goal, ghosting days, sync interval and
+  // keys are read from .env when the backend starts. So a real build shows the tabs read-only
+  // (a disabled <fieldset> disables every control inside it) instead of buttons that would
+  // pretend to save. The demo keeps them clickable as a preview. Wire them once the endpoints
+  // proposed in docs/replica/open-source-byok.md exist (keys are encrypted server-side and
+  // never returned to the browser, only `last_four`).
+  const readOnly = !isDemo()
   const [params, setParams] = useSearchParams()
   const requested = params.get('tab')
   const tab: TabId = isTab(requested) ? requested : 'ai'
@@ -50,11 +56,29 @@ export default function Settings() {
         description="Your AI, your inbox, and how JobBear keeps score."
       />
 
+      {readOnly && (
+        <p className="mb-6 flex max-w-3xl items-start gap-3 rounded-control bg-honey-50 px-4 py-3 text-sm text-bark-700 ring-1 ring-honey/40 ring-inset">
+          <Icon name="clock" size={18} className="mt-0.5 shrink-0 text-honey-800" />
+          <span>
+            <span className="font-semibold text-bark">Editing settings here is coming soon.</span>{' '}
+            For now your JobBear reads them from its <code className="font-mono">.env</code> file
+            (for example <code className="font-mono">WEEKLY_GOAL</code> and{' '}
+            <code className="font-mono">GHOSTED_AFTER_DAYS</code>); change them there and restart
+            the backend.
+          </span>
+        </p>
+      )}
+
       <Tabs tabs={TABS} value={tab} onChange={setTab} label="Settings sections" />
 
       <TabPanel key={tab} id={tab} className="mt-6">
         <Suspense fallback={<SettingsTabSkeleton tab={tab} />}>
-          <View />
+          <fieldset disabled={readOnly} className={readOnly ? 'opacity-70' : undefined}>
+            <legend className="sr-only">
+              {readOnly ? 'Read-only until settings can be saved' : 'Settings'}
+            </legend>
+            <View />
+          </fieldset>
         </Suspense>
       </TabPanel>
     </>
