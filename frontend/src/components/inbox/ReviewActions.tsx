@@ -97,8 +97,10 @@ export default function ReviewActions({
   ]
 
   return (
-    <div className="w-full space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+    // Laid out by the card's width (a container), not the window's: the card shares its row
+    // with the classifier box, so it is narrower than the screen suggests.
+    <div className="@container w-full space-y-3">
+      <div className="grid gap-3 @lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Select
           id={pickerId}
           label="Application"
