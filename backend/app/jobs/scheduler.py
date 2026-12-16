@@ -32,6 +32,7 @@ from app.integrations.gmail_client import (
     build_gmail_service,
     load_credentials,
 )
+from app.models import SyncRun
 from app.schemas.email import EmailSyncResult
 from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
@@ -60,6 +61,19 @@ _sync_lock = threading.Lock()
 
 class SyncAlreadyRunningError(Exception):
     """Raised by run_email_sync when another sync holds the lock. Nothing was done."""
+
+
+def record_sync_run(db: Session, result: EmailSyncResult, now: datetime) -> None:
+    """Save the pass's counts for the status page. A failure here must not fail the sync:
+    the emails are already processed and committed."""
+    try:
+        fields = result.model_dump()
+        fields["fetch_error"] = (result.fetch_error or "")[:500] or None
+        db.add(SyncRun(finished_at=now, **fields))
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not record the sync run; the sync itself succeeded")
 
 
 def fetch_gmail_now(db: Session, now: datetime) -> tuple[int, str | None]:
@@ -126,8 +140,9 @@ def run_email_sync(
             result = sync_emails(
                 db, classify, threshold=settings.classifier_confidence_threshold, now=now
             )
-        result.fetched = fetched
-        result.fetch_error = fetch_error
+            result.fetched = fetched
+            result.fetch_error = fetch_error
+            record_sync_run(db, result, now)
         return result
     finally:
         # `finally` runs on success and on any exception, so a failed sync never leaves

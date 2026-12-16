@@ -121,12 +121,33 @@ export interface Email {
 }
 
 export interface EmailSyncResult {
+  /** New emails fetched from Gmail first (0 when Gmail is off). */
+  fetched?: number
   processed: number
   matched: number
   auto_updated: number
   needs_review: number
   errors: number
   stopped_early: boolean
+  /** Why fetching from Gmail failed (e.g. the login expired); stored emails still synced. */
+  fetch_error?: string | null
+}
+
+/** ok: working. warning: needs a look. error: broken (see fix). off: switched off on purpose. */
+export type CheckState = 'ok' | 'warning' | 'error' | 'off'
+
+/** One row of GET /system/status. */
+export interface StatusCheck {
+  id: string
+  label: string
+  state: CheckState
+  message: string
+  fix: string | null
+}
+
+export interface SystemStatus {
+  checked_at: string
+  checks: StatusCheck[]
 }
 
 export type ApplicationSort = '-applied_at' | 'applied_at' | '-last_activity_at' | 'company'

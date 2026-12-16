@@ -12,6 +12,7 @@ const AiSettings = lazy(() => import('./settings/AiSettings'))
 const EmailSettings = lazy(() => import('./settings/EmailSettings'))
 const GoalSettings = lazy(() => import('./settings/GoalSettings'))
 const PrivacySettings = lazy(() => import('./settings/PrivacySettings'))
+const StatusSettings = lazy(() => import('./settings/StatusSettings'))
 const TrackingSettings = lazy(() => import('./settings/TrackingSettings'))
 
 // One section at a time instead of one long page. The tab lives in the URL (?tab=goals) so
@@ -23,8 +24,12 @@ const TABS = [
   { id: 'goals', label: 'Goals', icon: 'target' },
   { id: 'tracking', label: 'Tracking', icon: 'activity' },
   { id: 'privacy', label: 'Privacy', icon: 'shield' },
+  { id: 'status', label: 'Status', icon: 'check' },
 ] as const satisfies readonly TabItem<string>[]
 type TabId = (typeof TABS)[number]['id']
+// Tabs backed by real endpoints. They skip the read-only wrapper, which would disable
+// their buttons ("Check again", "Test AI") along with the not-yet-saveable fields.
+const LIVE_TABS: ReadonlySet<TabId> = new Set(['status'])
 const isTab = (value: string | null): value is TabId => TABS.some((tab) => tab.id === value)
 
 const VIEWS: Record<TabId, ComponentType> = {
@@ -33,6 +38,7 @@ const VIEWS: Record<TabId, ComponentType> = {
   goals: GoalSettings,
   tracking: TrackingSettings,
   privacy: PrivacySettings,
+  status: StatusSettings,
 }
 
 export default function Settings() {
@@ -73,12 +79,16 @@ export default function Settings() {
 
       <TabPanel key={tab} id={tab} className="mt-6">
         <Suspense fallback={<SettingsTabSkeleton tab={tab} />}>
-          <fieldset disabled={readOnly} className={readOnly ? 'opacity-70' : undefined}>
-            <legend className="sr-only">
-              {readOnly ? 'Read-only until settings can be saved' : 'Settings'}
-            </legend>
+          {LIVE_TABS.has(tab) ? (
             <View />
-          </fieldset>
+          ) : (
+            <fieldset disabled={readOnly} className={readOnly ? 'opacity-70' : undefined}>
+              <legend className="sr-only">
+                {readOnly ? 'Read-only until settings can be saved' : 'Settings'}
+              </legend>
+              <View />
+            </fieldset>
+          )}
         </Suspense>
       </TabPanel>
     </>
