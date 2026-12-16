@@ -11,7 +11,7 @@
 </p>
 
 ```
-Cloudflare Pages (frontend, static Vite build)
+Cloudflare Worker (frontend, static Vite build)
         │  HTTPS, VITE_API_URL
         ▼
 Railway service "api" (FastAPI in backend/Dockerfile, one process, runs APScheduler)
@@ -21,7 +21,7 @@ Railway Postgres
 ```
 
 > **Order:** the public demo goes up first. It's a static build with sample data and no
-> backend, so it costs nothing: follow **2. Cloudflare Pages** with the demo build command and
+> backend, so it costs nothing: follow **2. Cloudflare Worker** with the demo build command and
 > skip the rest. Steps 1 and 3 are for when the hosted app goes live. To run JobBear on your
 > own machine instead, see [Self-hosting](self-hosting.md).
 
@@ -44,7 +44,7 @@ Railway Postgres
    | `APP_URL` | the frontend's address, e.g. `https://app.jobbear.org`: sign-in links point there |
    | `EMAIL_PROVIDER` / `RESEND_API_KEY` / `EMAIL_FROM` | `resend`, your Resend key, a sender on your verified domain |
    | `SIGNUP_OPEN` | `false` until passes are on sale; then `true` |
-   | `CORS_ORIGINS` | `["https://<your-project>.pages.dev"]`, plus any custom domain |
+   | `CORS_ORIGINS` | `["https://jobbear.<your-subdomain>.workers.dev"]`, plus any custom domain |
    | `AI_PROVIDER` + key | `gemini` with `GEMINI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`. Hosted users' emails must not go through a free tier that trains on prompts |
    | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true` |
 
@@ -60,19 +60,22 @@ What `railway.json` does on every deploy:
 Keep the service at **one replica**. Each process runs its own APScheduler, so two replicas
 would sync Gmail twice.
 
-## 2. Cloudflare Pages: frontend
+## 2. Cloudflare Worker: frontend
 
-1. **Workers & Pages → Create → Pages → Connect to Git** → pick `jobbear`.
-2. **Build settings:**
+The frontend is a static site served by a Cloudflare Worker with static assets (Cloudflare's
+current replacement for Pages). `frontend/wrangler.toml` tells it to serve `dist/`.
+
+1. **Workers & Pages → Create → Import a repository** → pick `jobbear`. Name the Worker
+   `jobbear`: it must match `name` in `frontend/wrangler.toml`.
+2. **Build settings** (Worker → **Settings → Build**):
 
    | Setting | Value |
    |---|---|
-   | Framework preset | None (or Vite) |
-   | Root directory | `frontend` |
+   | Root directory | `frontend` (not `/`: `package.json` lives there) |
    | Build command | `npm run build` |
-   | Build output directory | `dist` |
+   | Deploy command | `npx wrangler deploy` |
 
-3. **Environment variables** (Production *and* Preview):
+3. **Build variables:**
    - `VITE_API_URL` = your Railway URL, e.g. `https://jobbear-api.up.railway.app`
    - Vite bakes this in at build time, so changing it needs a redeploy.
 
@@ -81,15 +84,16 @@ build sets `VITE_DEMO=true`: every page runs on the sample data, there is no log
 calls an API, so `VITE_API_URL` isn't needed. Switch the build command back to `npm run build`
 once the backend is live.
 
-Node 24 is pinned by `frontend/.nvmrc`, and CI reads the same file. There's no `404.html`, so Pages
-serves `index.html` for unknown paths and React Router handles `/dashboard` and so on.
-`frontend/public/_headers` adds security headers and long caching for `/assets/*`.
+Node 24 is pinned by `frontend/.nvmrc`, and CI reads the same file. `not_found_handling =
+"single-page-application"` in `wrangler.toml` serves `index.html` for unknown paths, so React
+Router handles `/dashboard` and so on. `frontend/public/_headers` adds security headers and
+long caching for `/assets/*`.
 
 ## 3. Connect the two
 
-1. Put the Pages URL into the API's `CORS_ORIGINS` on Railway (it redeploys).
-2. Open the Pages site and log in.
-3. Preview deploys get their own `*.pages.dev` URLs. Add one to `CORS_ORIGINS` if you need
+1. Put the Worker's URL into the API's `CORS_ORIGINS` on Railway (it redeploys).
+2. Open the site and sign in.
+3. Preview deploys get their own `*.workers.dev` URLs. Add one to `CORS_ORIGINS` if you need
    to test a preview against the real API.
 
 ## 4. Custom domain (jobbear.org)
@@ -99,14 +103,14 @@ gets its own subdomain:
 
 | Address | Points at | Serves |
 |---|---|---|
-| `jobbear.org` | Cloudflare Pages | landing page and the app (`/login`, `/dashboard`, …) |
+| `jobbear.org` | the Cloudflare Worker | landing page and the app (`/login`, `/dashboard`, …) |
 | `www.jobbear.org` | redirect to `jobbear.org` | nothing of its own |
 | `api.jobbear.org` | Railway API service | FastAPI |
 
 ### Now: DNS on Cloudflare, demo on jobbear.org
 
 The domain is registered at Vercel. Registration and renewal stay there; only the DNS moves
-to Cloudflare (free). Cloudflare DNS is what lets Pages add its own records and what Email
+to Cloudflare (free). Cloudflare DNS is what lets the Worker add its own records and what Email
 Routing needs later for the forwarding inbox.
 
 1. **Add the domain to Cloudflare:** dashboard → **Add a domain** → `jobbear.org` → **Free**
@@ -122,8 +126,8 @@ Routing needs later for the forwarding inbox.
    Vercel → **Domains → jobbear.org → Nameservers → Edit**, replace Vercel's with those two.
 5. **Wait for "Active":** Cloudflare emails you when it sees the change (usually under an
    hour, up to a day). Nothing breaks meanwhile: the domain doesn't serve anything yet.
-6. **Pages:** project → **Custom domains → Set up a custom domain** → `jobbear.org`. With
-   the DNS on Cloudflare, Pages creates the record itself. Repeat for `www.jobbear.org`,
+6. **Worker:** `jobbear` → **Settings → Domains & Routes → Add → Custom domain** →
+   `jobbear.org`. With the DNS on Cloudflare, it creates the record itself. Repeat for `www.jobbear.org`,
    then add a redirect rule (**Rules → Redirect Rules**) from `www.jobbear.org/*` to
    `https://jobbear.org/$1`.
 7. **Check:** `https://jobbear.org` opens the demo with a valid certificate, and
@@ -133,8 +137,8 @@ Routing needs later for the forwarding inbox.
 
 When the hosted backend goes live, in this order:
 
-1. **Pages:** switch the build command back to `npm run build` (the real app instead of the
-   demo). If the demo should stay online too, give it its own Pages project and a
+1. **Worker:** switch the build command back to `npm run build` (the real app instead of the
+   demo). If the demo should stay online too, give it its own Worker (and `wrangler` name) and a
    subdomain such as `demo.jobbear.org`.
 2. **Railway:** API service → **Settings → Networking → Custom Domain** → `api.jobbear.org`.
    Railway shows a `CNAME` target; add it in DNS. On Cloudflare, set that record to
@@ -142,7 +146,7 @@ When the hosted backend goes live, in this order:
 3. **Wait for HTTPS:** both dashboards show the certificate as active (minutes, sometimes an
    hour). Then open `https://jobbear.org` and `https://api.jobbear.org/health`.
 4. **Point them at each other:**
-   - Pages → `VITE_API_URL` = `https://api.jobbear.org`, then redeploy (it's baked in at
+   - Worker build variables → `VITE_API_URL` = `https://api.jobbear.org`, then redeploy (it's baked in at
      build time).
    - Railway → `CORS_ORIGINS` = `["https://jobbear.org"]`. List exact origins only, never
      `*`: the browser sends your login token to this API.
@@ -150,7 +154,7 @@ When the hosted backend goes live, in this order:
    errors means it's done.
 
 To keep the app apart from the marketing site (`app.jobbear.org`), add it as a second
-custom domain on the same Pages project and to `CORS_ORIGINS`; nothing else changes.
+custom domain on the same Worker and to `CORS_ORIGINS`; nothing else changes.
 
 ## Later: Gmail
 
