@@ -16,13 +16,23 @@ Rules, in order:
     2. Company name. The company's name appears as a whole word in the subject or in the
        sender's display name ("Stripe via Greenhouse <no-reply@greenhouse.io>"). The body is
        not searched: it is full of other names (signatures, "companies like X", newsletters).
+       For ATS senders, the address itself often names the employer: Workday sends from
+       `salesforce@myworkday.com`, and career sites live on `salesforce.wd12.myworkdayjobs.com`.
+       So the sender's local part is compared with company names too (letters and digits
+       only, case-insensitive), skipping generic ones like `no-reply` (GENERIC_LOCAL_PARTS).
     3. Application. Among that company's OPEN applications (see OPEN_STATUSES):
        - exactly one: that one;
        - several: the one whose position appears in the subject, if exactly one does;
        - otherwise None, and the email waits in the review queue.
+       If the company has no open application at all, the same rule runs on its CLOSED ones
+       (rejected, withdrawn, accepted). That links history: a confirmation from months ago
+       for an application that was rejected since. It is safe because the status rules
+       refuse moving a closed application backwards, and review_queue.is_settled keeps such
+       old emails out of the inbox.
 """
 
 import re
+from collections.abc import Sequence
 from email.utils import parseaddr
 
 from sqlalchemy import func, select
@@ -100,6 +110,39 @@ OPEN_STATUSES: frozenset[ApplicationStatus] = frozenset(
         ApplicationStatus.GHOSTED,
     }
 )
+
+
+# ATS local parts that name a mailbox, not an employer.
+GENERIC_LOCAL_PARTS: frozenset[str] = frozenset(
+    {
+        "noreply",
+        "donotreply",
+        "notifications",
+        "notification",
+        "jobs",
+        "careers",
+        "career",
+        "talent",
+        "recruiting",
+        "recruitment",
+        "hiring",
+        "hello",
+        "team",
+        "info",
+        "mail",
+        "support",
+        "reply",
+        "candidates",
+        "apply",
+        "us",
+        "eu",
+    }
+)
+
+
+def _squash(text: str) -> str:
+    """Lowercase letters and digits only: 'Coca-Cola' and 'coca-cola' both become 'cocacola'."""
+    return "".join(ch for ch in text.lower() if ch.isalnum())
 
 
 def sender_domain(sender: str) -> str | None:
@@ -191,17 +234,38 @@ def _company_by_name(db: Session, text: str) -> Company | None:
     return longest[0] if len(longest) == 1 else None
 
 
+def _company_by_local_part(db: Session, sender: str) -> Company | None:
+    """Rule 2 for ATS senders: `salesforce@myworkday.com` names Salesforce."""
+    address = email_address(sender)
+    local = _squash(address.split("@", 1)[0]) if "@" in address else ""
+    if len(local) < 2 or local in GENERIC_LOCAL_PARTS:
+        return None
+    hits = [c for c in db.scalars(select(Company)).all() if _squash(c.name) == local]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _pick(applications: Sequence[Application], subject: str) -> Application | None:
+    """The only application, or the one whose position is named in the subject."""
+    if len(applications) == 1:
+        return applications[0]
+    named = [app for app in applications if _contains_word(subject, app.position)]
+    return named[0] if len(named) == 1 else None
+
+
 def _application_for_company(db: Session, company: Company, subject: str) -> Application | None:
-    """Rule 3: the company's one open application, or the one named in the subject."""
-    open_applications = db.scalars(
+    """Rule 3: the company's one open application, or the one named in the subject.
+
+    With no open application, the same choice among its closed ones (see the docstring).
+    """
+    applications = db.scalars(
         select(Application)
-        .where(Application.company_id == company.id, Application.status.in_(OPEN_STATUSES))
+        .where(Application.company_id == company.id)
         .order_by(Application.applied_at.desc(), Application.id.desc())
     ).all()
-    if len(open_applications) == 1:
-        return open_applications[0]
-    named = [app for app in open_applications if _contains_word(subject, app.position)]
-    return named[0] if len(named) == 1 else None
+    open_ones = [app for app in applications if app.status in OPEN_STATUSES]
+    if open_ones:
+        return _pick(open_ones, subject)
+    return _pick(applications, subject)
 
 
 def match_application(
@@ -219,6 +283,10 @@ def match_application(
     if company is None:
         display_name, _ = parseaddr(sender)
         company = _company_by_name(db, f"{subject}\n{display_name}")
+
+    own_domain = sender_domain(sender)  # `domain` above may be the Reply-To's by now
+    if company is None and own_domain is not None and is_ats(own_domain):
+        company = _company_by_local_part(db, sender)
 
     if company is None:
         return None

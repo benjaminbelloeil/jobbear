@@ -320,6 +320,14 @@
 
 @utility list-in {
   /* Items of a list arriving as a list. Cap the stagger via --i (max ~6). */
+  /* The animation's fill keeps a transform on each item, which gives every item its own
+     stacking context: a dropdown opened inside one item (z-40) could only rise within
+     that item, so the next item painted over it. The item holding focus, i.e. the one
+     with the open dropdown, is lifted above its siblings. */
+  & > *:focus-within {
+    position: relative;
+    z-index: 10;
+  }
   & > * {
     animation: view-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
     animation-delay: calc(min(var(--i, 0), 6) * 40ms);

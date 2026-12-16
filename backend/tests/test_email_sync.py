@@ -127,6 +127,9 @@ def test_confident_matched_email_updates_status_and_links_the_event(
     assert email.classification == EmailClassification.INTERVIEW_INVITE
     assert email.confidence == 0.95
     assert email.processed_at == NOW
+    # Dated when the email arrived, not when the sync ran: reply-time stats rely on it.
+    assert event.occurred_at == email.received_at
+    assert application.last_activity_at == email.received_at
 
 
 def test_exactly_at_threshold_counts_as_confident(
@@ -195,17 +198,21 @@ def test_confirmation_and_other_never_change_status(
 def test_invalid_transition_is_left_for_review_not_an_error(
     db_session: Session, company: Company
 ) -> None:
-    # OFFER -> OFFER is not in ALLOWED_TRANSITIONS: a second offer email can't re-apply it.
+    # ACCEPTED -> REJECTED is not in ALLOWED_TRANSITIONS: a confident rejection for an
+    # accepted job contradicts the status, so a human decides. (A second OFFER email for an
+    # OFFER application is not asked about: the status already says it, see is_settled.)
     application = Application(
         company=company,
         position="Backend Engineer",
-        status=ApplicationStatus.OFFER,
-        next_action=NextAction.DECIDE,
+        status=ApplicationStatus.ACCEPTED,
+        next_action=NextAction.NONE,
         applied_at=NOW.date(),
     )
     db_session.add(application)
-    email = make_email(db_session, "Your offer letter")
-    classify, _ = fake_classifier({"Your offer letter": (EmailClassification.OFFER, 0.99)})
+    email = make_email(db_session, "Update on your application")
+    classify, _ = fake_classifier(
+        {"Update on your application": (EmailClassification.REJECTION, 0.99)}
+    )
 
     result = run(db_session, classify)
 
@@ -215,7 +222,7 @@ def test_invalid_transition_is_left_for_review_not_an_error(
         1,
         0,
     )
-    assert application.status == ApplicationStatus.OFFER
+    assert application.status == ApplicationStatus.ACCEPTED
     assert events_for(db_session, application) == []
     assert email.application_id == application.id
     assert email.processed_at == NOW

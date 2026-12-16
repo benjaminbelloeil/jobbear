@@ -98,7 +98,7 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
 })
 
 /**
- * "Needs you": applications whose next step is yours. WAITING and NONE are not. A follow-up
+ * "Needs you": applications whose next step is yours, most recent first. WAITING and NONE are not. A follow-up
  * only counts once the application has been quiet for a week, otherwise every new application
  * would be on the list; those are due now, so they show under "Today".
  */
@@ -126,10 +126,14 @@ export function needsYouFrom(apps: Application[], now: Date): NeedsYouItem[] {
             ? 'Today'
             : `Since ${shortDate.format(parseApiDate(lastMove))}`,
         tone: meta.tone,
+        daysWaiting: followUp ? 0 : quiet,
       },
     })
   }
-  return rows.sort((a, b) => a.rank - b.rank || b.quiet - a.quiet).map((row) => row.item)
+  // Most recent first: what moved lately is what's on your mind. The kind of step only
+  // breaks ties (a decision before an interview before an OA on the same day). Months-old
+  // items stay visible but sink, and NeedsYouList files them under "Earlier".
+  return rows.sort((a, b) => a.quiet - b.quiet || a.rank - b.rank).map((row) => row.item)
 }
 
 /**

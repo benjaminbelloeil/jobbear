@@ -208,9 +208,41 @@ def test_ghosted_application_can_come_back(db_session: Session, stripe: Company)
     assert match_application(db_session, "jobs@stripe.com", "Sorry for the delay") == app
 
 
-def test_company_without_open_application(db_session: Session, stripe: Company) -> None:
-    _application(db_session, stripe, status=ApplicationStatus.ACCEPTED)
-    assert match_application(db_session, "jobs@stripe.com", "Welcome aboard") is None
+def test_company_without_open_application_links_the_closed_one(
+    db_session: Session, stripe: Company
+) -> None:
+    # History: an old email for an application that has since closed still belongs to it.
+    accepted = _application(db_session, stripe, status=ApplicationStatus.ACCEPTED)
+    assert match_application(db_session, "jobs@stripe.com", "Welcome aboard") == accepted
+
+
+def test_an_open_application_wins_over_closed_ones(db_session: Session, stripe: Company) -> None:
+    _application(db_session, stripe, position="Old role", status=ApplicationStatus.REJECTED)
+    current = _application(db_session, stripe, position="New role")
+    assert match_application(db_session, "jobs@stripe.com", "Update") == current
+
+
+def test_several_closed_applications_need_the_position_in_the_subject(
+    db_session: Session, stripe: Company
+) -> None:
+    _application(db_session, stripe, position="Backend", status=ApplicationStatus.REJECTED)
+    data = _application(db_session, stripe, position="Data", status=ApplicationStatus.REJECTED)
+    assert match_application(db_session, "jobs@stripe.com", "Update") is None
+    assert match_application(db_session, "jobs@stripe.com", "Your Data application") == data
+
+
+def test_workday_local_part_names_the_company(db_session: Session) -> None:
+    coke = _company(db_session, "Coca-Cola", None)
+    app = _application(db_session, coke)
+    sender = "coca-cola@myworkday.com <coca-cola@myworkday.com>"
+    assert match_application(db_session, sender, "We received your application") == app
+
+
+@pytest.mark.parametrize("sender", ["no-reply@myworkday.com", "careers@greenhouse.io"])
+def test_generic_ats_local_parts_name_nobody(db_session: Session, sender: str) -> None:
+    careers = _company(db_session, "Careers", None)  # a company literally named like a mailbox
+    _application(db_session, careers)
+    assert match_application(db_session, sender, "We received your application") is None
 
 
 def test_match_email_uses_sender_and_subject(db_session: Session, stripe: Company) -> None:

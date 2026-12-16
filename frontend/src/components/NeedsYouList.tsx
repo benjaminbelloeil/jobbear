@@ -10,7 +10,12 @@ export interface NeedsYouItem {
   what: string
   when: string
   tone: 'honey' | 'pine' | 'heather' | 'bark'
+  /** Days since the step became yours. Decides the group: this week, or earlier. */
+  daysWaiting?: number
 }
+
+/** Older than this, a step is filed under "Earlier" instead of "This week". */
+const THIS_WEEK_DAYS = 7
 
 // Each tone is a kind of task, shown by its icon: honey = a scheduled interview,
 // heather = an assessment, pine = a decision, bark = a nudge you send.
@@ -72,11 +77,14 @@ const isToday = (item: NeedsYouItem) => item.when.toLowerCase() === 'today'
 
 /**
  * The short list of things to do next. Anything due today sits on top in its own honey
- * block, so the most urgent task is the first thing you see; the rest follow, soonest first.
+ * block; the rest follow most recent first, split into "This week" and "Earlier".
  */
 export default function NeedsYouList({ items }: { items: NeedsYouItem[] }) {
   const today = items.filter(isToday)
-  const later = items.filter((item) => !isToday(item))
+  const rest = items.filter((item) => !isToday(item))
+  // Honest headings: a step waiting since August is not "later this week".
+  const thisWeek = rest.filter((item) => (item.daysWaiting ?? 0) <= THIS_WEEK_DAYS)
+  const earlier = rest.filter((item) => (item.daysWaiting ?? 0) > THIS_WEEK_DAYS)
 
   return (
     <div className="space-y-4">
@@ -99,14 +107,26 @@ export default function NeedsYouList({ items }: { items: NeedsYouItem[] }) {
           </ol>
         </section>
       )}
-      {later.length > 0 && (
-        <section aria-labelledby="needs-later">
-          <h3 id="needs-later" className="px-0 text-xs font-semibold text-bark-500">
-            Later this week
+      {thisWeek.length > 0 && (
+        <section aria-labelledby="needs-week">
+          <h3 id="needs-week" className="px-0 text-xs font-semibold text-bark-500">
+            This week
           </h3>
-          <ol className="-mx-2 mt-1 list-in space-y-1">
-            {later.map((item, index) => (
+          <ol className="list-in -mx-2 mt-1 space-y-1">
+            {thisWeek.map((item, index) => (
               <Row key={item.id} item={item} index={today.length + index} />
+            ))}
+          </ol>
+        </section>
+      )}
+      {earlier.length > 0 && (
+        <section aria-labelledby="needs-earlier">
+          <h3 id="needs-earlier" className="px-0 text-xs font-semibold text-bark-500">
+            Earlier
+          </h3>
+          <ol className="list-in -mx-2 mt-1 space-y-1">
+            {earlier.map((item, index) => (
+              <Row key={item.id} item={item} index={today.length + thisWeek.length + index} />
             ))}
           </ol>
         </section>

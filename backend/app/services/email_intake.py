@@ -33,9 +33,19 @@ SNIPPET_LENGTH = 500
 _WHITESPACE = re.compile(r"\s+")
 
 
+# A link written out in the text, bare or in brackets: "[https://cdn.example/logo.png]".
+# HTML emails turned into text often start with a few of these (logos, tracking images).
+_LINK_TEXT = re.compile(r"\[?\s*https?://\S+?\s*\]|https?://\S+")
+
+
 def make_snippet(text: str, length: int = SNIPPET_LENGTH) -> str | None:
-    """First `length` characters of the body with runs of whitespace collapsed to one space."""
-    collapsed = _WHITESPACE.sub(" ", text).strip()
+    """First `length` characters of the body, without links, whitespace collapsed.
+
+    The snippet is what the inbox shows and the classifier reads, so links are dropped:
+    they carry no meaning there and push the actual words out of the 500 characters.
+    The full body and the links themselves are kept separately (body_text, links).
+    """
+    collapsed = _WHITESPACE.sub(" ", _LINK_TEXT.sub(" ", text)).strip()
     return collapsed[:length] or None
 
 
