@@ -20,8 +20,11 @@ from app.scripts import import_notion_csv
 from app.scripts.import_notion_csv import (
     MissingColumnsError,
     applied_moment,
+    details_from_row,
     import_csv,
     parse_notion_date,
+    parse_website,
+    registrable_domain,
     repair_imported_dates,
     status_path,
 )
@@ -307,3 +310,196 @@ def test_main_repair_dates_needs_no_csv(
 
     assert import_notion_csv.main(["--repair-dates", "--dry-run"]) == 0
     assert "Would fix 0 application(s)" in capsys.readouterr().out
+
+
+# --- Extra columns: Website, Region, Salary, Needs Sponsorship, OA ---------------------
+
+EXTRA_HEADER = (
+    "Company,Position,Status,Next Action,Application Date,"
+    "Website,Region,Salary,Needs Sponsorship,OA\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [
+        ("careers.nimbuswidgets.com", "nimbuswidgets.com"),
+        ("nimbuswidgets.com", "nimbuswidgets.com"),
+        ("jobs.quartz.co.uk", "quartz.co.uk"),
+        ("vagas.quartz.com.br", "quartz.com.br"),
+        ("WWW.Quartz.IO.", "quartz.io"),
+    ],
+)
+def test_registrable_domain(host: str, expected: str) -> None:
+    assert registrable_domain(host) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        # The employer's own site: link plus company website and domain.
+        (
+            "https://careers.nimbuswidgets.com/jobs/42",
+            (
+                "https://careers.nimbuswidgets.com/jobs/42",
+                "https://careers.nimbuswidgets.com",
+                "nimbuswidgets.com",
+            ),
+        ),
+        # ATS and job sites: the link is kept, the company fields are not.
+        (
+            "https://job-boards.greenhouse.io/nimbus/jobs/1",
+            ("https://job-boards.greenhouse.io/nimbus/jobs/1", None, None),
+        ),
+        (
+            "https://jobs.ashbyhq.com/quartz/abc",
+            ("https://jobs.ashbyhq.com/quartz/abc", None, None),
+        ),
+        (
+            "https://nimbus.wd5.myworkdayjobs.com/x",
+            ("https://nimbus.wd5.myworkdayjobs.com/x", None, None),
+        ),
+        (
+            "https://www.google.com/search?q=job",
+            ("https://www.google.com/search?q=job", None, None),
+        ),
+        # Not a link at all.
+        ("", (None, None, None)),
+        ("nimbuswidgets.com/jobs", (None, None, None)),
+        ("mailto:jobs@nimbuswidgets.com", (None, None, None)),
+        ("https://x.com/" + "a" * 1000, (None, None, None)),
+    ],
+)
+def test_parse_website(raw: str, expected: tuple[str | None, str | None, str | None]) -> None:
+    assert parse_website(raw) == expected
+
+
+def test_region_and_notes_from_row() -> None:
+    details = details_from_row(
+        {"Region": "EU", "Salary": "€43,200", "Needs Sponsorship": "yes", "OA": "Passed"}
+    )
+    assert details.location == "EU"
+    assert details.remote is False
+    assert details.notes == (
+        "From Notion:\nSalary: €43,200\nNeeds sponsorship: Yes\nOnline assessment: Passed"
+    )
+
+    remote = details_from_row({"Region": "Remote", "Needs Sponsorship": "Unknown"})
+    assert remote.location is None
+    assert remote.remote is True
+    assert remote.notes is None  # "Unknown" says nothing
+
+    assert details_from_row({"Region": "Other"}).location is None
+
+
+def test_new_row_gets_link_location_notes_and_company_domain(
+    db_session: Session, tmp_path: Path
+) -> None:
+    csv_path = _write_csv(
+        tmp_path,
+        'Nimbus Widgets,Backend Engineer,Applied,Waiting,"September 3, 2026",'
+        'https://careers.nimbuswidgets.com/jobs/42,US,"€90,000",No,\n',
+        header=EXTRA_HEADER,
+    )
+
+    import_csv(db_session, csv_path)
+
+    app = _app(db_session, "Backend Engineer")
+    assert app.job_url == "https://careers.nimbuswidgets.com/jobs/42"
+    assert app.location == "US"
+    assert app.notes == "From Notion:\nSalary: €90,000\nNeeds sponsorship: No"
+    assert app.company.domain == "nimbuswidgets.com"
+    assert app.company.website == "https://careers.nimbuswidgets.com"
+
+
+def test_ats_link_never_becomes_the_company_domain(db_session: Session, tmp_path: Path) -> None:
+    csv_path = _write_csv(
+        tmp_path,
+        'Quartz Labs,Platform Engineer,Applied,Waiting,"September 4, 2026",'
+        "https://job-boards.greenhouse.io/quartz/jobs/7,EU,,,\n",
+        header=EXTRA_HEADER,
+    )
+
+    import_csv(db_session, csv_path)
+
+    app = _app(db_session, "Platform Engineer")
+    assert app.job_url == "https://job-boards.greenhouse.io/quartz/jobs/7"
+    assert app.company.domain is None
+    assert app.company.website is None
+
+
+def test_rerun_backfills_old_imports_without_overwriting(
+    db_session: Session, tmp_path: Path
+) -> None:
+    # First import: the old export shape, no extra columns.
+    import_csv(
+        db_session,
+        _write_csv(
+            tmp_path,
+            'Nimbus Widgets,Backend Engineer,Applied,Waiting,"September 3, 2026"\n'
+            'Quartz Labs,Platform Engineer,Applied,Waiting,"September 4, 2026"\n',
+        ),
+    )
+    edited = _app(db_session, "Platform Engineer")
+    edited.location = "Lisbon"  # changed by hand since the import
+    db_session.flush()
+
+    full = _write_csv(
+        tmp_path,
+        'Nimbus Widgets,Backend Engineer,Applied,Waiting,"September 3, 2026",'
+        "https://nimbuswidgets.com/jobs/42,US,,,\n"
+        'Quartz Labs,Platform Engineer,Applied,Waiting,"September 4, 2026",'
+        ",EU,,,\n",
+        header=EXTRA_HEADER,
+    )
+    report = import_csv(db_session, full)
+
+    assert report.created == 0
+    assert report.duplicates == 2
+    assert report.filled == 1  # Quartz had nothing new to fill: its location was set by hand
+    nimbus = _app(db_session, "Backend Engineer")
+    assert nimbus.job_url == "https://nimbuswidgets.com/jobs/42"
+    assert nimbus.location == "US"
+    assert nimbus.company.domain == "nimbuswidgets.com"
+    assert _app(db_session, "Platform Engineer").location == "Lisbon"
+
+    # Third run: everything is filled, so nothing changes.
+    assert import_csv(db_session, full).filled == 0
+
+
+def test_existing_company_domain_is_kept(
+    db_session: Session, company: Company, tmp_path: Path
+) -> None:
+    csv_path = _write_csv(
+        tmp_path,
+        'Acme,Backend Engineer,Applied,Waiting,"September 3, 2026",'
+        "https://careers.acme-corp.net/1,,,,\n",
+        header=EXTRA_HEADER,
+    )
+
+    import_csv(db_session, csv_path)
+
+    assert company.domain == "acme.com"
+    assert company.website == "https://careers.acme-corp.net"
+
+
+def test_backfill_dry_run_writes_nothing(db_session: Session, tmp_path: Path) -> None:
+    import_csv(
+        db_session,
+        _write_csv(
+            tmp_path, 'Nimbus Widgets,Backend Engineer,Applied,Waiting,"September 3, 2026"\n'
+        ),
+    )
+    full = _write_csv(
+        tmp_path,
+        'Nimbus Widgets,Backend Engineer,Applied,Waiting,"September 3, 2026",'
+        "https://nimbuswidgets.com/jobs/42,US,,,\n",
+        header=EXTRA_HEADER,
+    )
+
+    report = import_csv(db_session, full, dry_run=True)
+
+    assert report.filled == 1
+    assert "would fill missing details on 1" in report.summary(dry_run=True)
+    db_session.expire_all()
+    assert _app(db_session, "Backend Engineer").job_url is None

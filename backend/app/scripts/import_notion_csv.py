@@ -4,7 +4,8 @@ Usage:
     cd backend && uv run python -m app.scripts.import_notion_csv path/to/export.csv [--dry-run]
 
 Required Notion columns: Company, Position, Status, Application Date
-Optional Notion columns: Next Action, Source
+Optional Notion columns: Next Action, Source, Website, Region, Salary, Needs Sponsorship, OA
+(Contact and Resume Applied are ignored: Notion exports them as links to other pages.)
 
 Status mapping (Notion -> JobBear), case-insensitive:
     Applied -> APPLIED, Online Assessment / OA -> OA, Interviewed / Interviewing -> INTERVIEWING,
@@ -20,6 +21,13 @@ Source mapping (column optional; missing or empty -> OTHER):
     ATS -> ATS, Referral -> REFERRAL, LinkedIn -> LINKEDIN, Company site / Website -> COMPANY_SITE,
     Other -> OTHER
 
+Extra columns (what makes email matching and the posting lookup work later):
+    - Website -> application.job_url. When the link is on the company's own site (not an ATS
+      or job board, see JOB_SITE_DOMAINS and matching.ATS_DOMAINS), it also fills the
+      company's website and domain, so emails from that domain match (matching rule 1).
+    - Region -> application.location; "Remote" sets remote=True instead; "Other" is dropped.
+    - Salary, Needs Sponsorship (Yes/No) and OA -> a short "From Notion" block in notes.
+
 Rules:
     - Companies are matched case-insensitively on name and created when missing.
     - Duplicate key: (company name, position, applied date), names compared case-insensitively.
@@ -32,6 +40,9 @@ Rules:
     - Rows with an unknown status, a missing company/position, or an unreadable date are skipped
       with a warning naming the row. An unknown Next Action or Source keeps the row, uses the
       default, and warns.
+    - A duplicate row still fills the extra fields above where the application or company
+      has none yet (reported as "filled"). Nothing you entered is ever overwritten, so
+      re-running an export after this importer learned a new column backfills old imports.
     - --dry-run does all of the above, prints the report, then rolls back.
 """
 
@@ -42,10 +53,12 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.integrations.matching import is_ats
 from app.models import (
     Application,
     ApplicationSource,
@@ -96,6 +109,39 @@ SOURCE_MAP: dict[str, ApplicationSource] = {
     "other": ApplicationSource.OTHER,
 }
 
+# Job sites seen in Notion links that are not the employer's own domain (ATS hosts are in
+# matching.ATS_DOMAINS already). A link here still becomes job_url, but never a company domain.
+JOB_SITE_DOMAINS: frozenset[str] = frozenset(
+    {
+        "myworkdayjobs.com",
+        "oraclecloud.com",
+        "ultipro.com",
+        "adp.com",
+        "avature.net",
+        "isolvedhire.com",
+        "careerplug.com",
+        "dover.com",
+        "gem.com",
+        "jobright.ai",
+        "dice.com",
+        "google.com",
+        "accel.com",
+        "gradireland.com",
+        "puentetalent.com",
+        "careers.com",
+        "ziprecruiter.com",
+        "simplify.jobs",
+        "builtin.com",
+        "joinhandshake.com",
+    }
+)
+
+# Second-level labels that are not a name: "co.uk", "com.br" keep three labels.
+_GENERIC_SLDS = frozenset({"co", "com", "org", "net", "ac", "gov", "edu"})
+
+# Notion's Region values that say nothing about where the job is.
+_EMPTY_REGIONS = frozenset({"other", "unknown", "n/a"})
+
 # Notion writes "September 3, 2026"; the others cover hand-edited or re-saved exports.
 DATE_FORMATS = ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d", "%m/%d/%Y")
 
@@ -110,6 +156,8 @@ class ImportReport:
     duplicates: int = 0
     skipped: int = 0
     companies_created: int = 0
+    # Existing applications that got empty fields filled from the extra columns.
+    filled: int = 0
     # (row number as shown in a spreadsheet, message). Row 1 is the header.
     warnings: list[tuple[int, str]] = field(default_factory=list)
 
@@ -122,6 +170,9 @@ class ImportReport:
             f"{prefix} {self.created} application(s), {self.companies_created} new company(ies).",
             f"Skipped {self.duplicates} duplicate(s) and {self.skipped} invalid row(s).",
         ]
+        if self.filled:
+            verb = "would fill" if dry_run else "filled"
+            lines.append(f"Of the duplicates, {verb} missing details on {self.filled}.")
         if self.warnings:
             lines.append(f"{len(self.warnings)} warning(s):")
             lines.extend(f"  row {row}: {message}" for row, message in self.warnings)
@@ -195,6 +246,107 @@ def repair_imported_dates(db: Session, dry_run: bool = False) -> tuple[int, int]
     return apps_fixed, events_fixed
 
 
+@dataclass(frozen=True)
+class RowDetails:
+    """The optional columns of one row, already cleaned. None/False = nothing to set."""
+
+    job_url: str | None = None
+    company_website: str | None = None
+    company_domain: str | None = None
+    location: str | None = None
+    remote: bool = False
+    notes: str | None = None
+
+
+def registrable_domain(host: str) -> str:
+    """'careers.stripe.com' -> 'stripe.com'; 'jobs.example.co.uk' -> 'example.co.uk'.
+
+    A two-rule heuristic, not the Public Suffix List: good enough for a company's own site,
+    and a miss only means the email matcher falls back to the company name.
+    """
+    labels = host.lower().rstrip(".").split(".")
+    keep = 2
+    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _GENERIC_SLDS:
+        keep = 3
+    return ".".join(labels[-keep:])
+
+
+def parse_website(raw: str) -> tuple[str | None, str | None, str | None]:
+    """A Website cell -> (job_url, company_website, company_domain), each None if unusable.
+
+    Only http(s) links count. The company fields are filled only when the host is the
+    employer's own site: an ATS or job-board domain would make every email from that
+    ATS match this one company.
+    """
+    url = raw.strip()
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname or len(url) > 1000:
+        return None, None, None
+    domain = registrable_domain(parts.hostname)
+    if is_ats(parts.hostname) or domain in JOB_SITE_DOMAINS:
+        return url, None, None
+    return url, f"{parts.scheme}://{parts.hostname}", domain
+
+
+def notes_from_row(row: dict[str, str | None]) -> str | None:
+    """Salary, sponsorship and OA result as a short block, or None if the row has none."""
+    lines = []
+    salary = _normalize(row.get("Salary"))
+    if salary:
+        lines.append(f"Salary: {salary}")
+    sponsorship = _normalize(row.get("Needs Sponsorship"))
+    if sponsorship.casefold() in ("yes", "no"):
+        lines.append(f"Needs sponsorship: {sponsorship.capitalize()}")
+    oa = _normalize(row.get("OA"))
+    if oa:
+        lines.append(f"Online assessment: {oa}")
+    return "From Notion:\n" + "\n".join(lines) if lines else None
+
+
+def details_from_row(row: dict[str, str | None]) -> RowDetails:
+    job_url, website, domain = parse_website(row.get("Website") or "")
+    region = _normalize(row.get("Region"))
+    remote = region.casefold() == "remote"
+    location = None if remote or region.casefold() in _EMPTY_REGIONS or not region else region
+    return RowDetails(
+        job_url=job_url,
+        company_website=website,
+        company_domain=domain,
+        location=location[:200] if location else None,
+        remote=remote,
+        notes=notes_from_row(row),
+    )
+
+
+def fill_company(company: Company, details: RowDetails) -> None:
+    """Set the company's website and domain from the row, only where they are empty."""
+    if details.company_domain and not company.domain:
+        company.domain = details.company_domain
+    if details.company_website and not company.website:
+        company.website = details.company_website
+
+
+def fill_application(application: Application, details: RowDetails) -> bool:
+    """Set empty application fields from the row. True if anything changed.
+
+    `remote` is a plain bool with no "unknown", so it is only ever switched on, never off.
+    """
+    changed = False
+    if details.job_url and not application.job_url:
+        application.job_url = details.job_url
+        changed = True
+    if details.location and not application.location:
+        application.location = details.location
+        changed = True
+    if details.remote and not application.remote:
+        application.remote = True
+        changed = True
+    if details.notes and not application.notes:
+        application.notes = details.notes
+        changed = True
+    return changed
+
+
 def status_path(target: ApplicationStatus) -> list[ApplicationStatus]:
     """Shortest list of allowed steps from APPLIED to `target` (APPLIED itself excluded).
 
@@ -226,13 +378,15 @@ def _find_company(db: Session, name: str) -> Company | None:
     return db.scalars(select(Company).where(func.lower(Company.name) == name.lower())).first()
 
 
-def _application_exists(db: Session, company: Company, position: str, applied_at: date) -> bool:
-    stmt = select(Application.id).where(
+def _existing_application(
+    db: Session, company: Company, position: str, applied_at: date
+) -> Application | None:
+    stmt = select(Application).where(
         Application.company_id == company.id,
         func.lower(Application.position) == position.lower(),
         Application.applied_at == applied_at,
     )
-    return db.scalars(stmt.limit(1)).first() is not None
+    return db.scalars(stmt.order_by(Application.id).limit(1)).first()
 
 
 def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportReport:
@@ -296,9 +450,13 @@ def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportRepo
                 db.flush()  # assigns company.id for the duplicate check below
                 report.companies_created += 1
             companies[key] = company
+            details = details_from_row(row)
+            fill_company(company, details)
 
-            if _application_exists(db, company, position, applied_at):
+            existing = _existing_application(db, company, position, applied_at)
+            if existing is not None:
                 report.duplicates += 1
+                report.filled += fill_application(existing, details)
                 continue
 
             applied_dt = applied_moment(applied_at)
@@ -321,6 +479,7 @@ def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportRepo
                     occurred_at=applied_dt,
                 )
             )
+            fill_application(application, details)
             db.add(application)
             for step in status_path(status):
                 change_status(db, application, step, EventSource.SYSTEM, note=IMPORT_NOTE)
