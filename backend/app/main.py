@@ -17,6 +17,7 @@ from app.api import (
     companies,
     emails,
     events,
+    imports,
     preferences,
     stats,
     system,
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
         emails.router,
         system.router,
         preferences.router,
+        imports.router,
     ):
         app.include_router(router, dependencies=protected)
 

@@ -594,11 +594,19 @@ export function ProfileSkeleton() {
 
 // ---------------------------------------------------------------------------- settings
 
-export type SettingsTab = 'ai' | 'email' | 'goals' | 'tracking' | 'privacy' | 'status'
+export type SettingsTab = 'ai' | 'email' | 'goals' | 'tracking' | 'privacy' | 'import' | 'status'
 
 /** One Settings tab's panels, matching that tab's layout. */
 export function SettingsTabSkeleton({ tab = 'ai' }: { tab?: SettingsTab }) {
   switch (tab) {
+    case 'import':
+      return (
+        <Panel className="max-w-4xl">
+          <PanelHead />
+          <Skeleton className="h-11 w-56 rounded-control" />
+          <Skeleton className="mt-3 h-3 w-2/3" />
+        </Panel>
+      )
     case 'status':
       return (
         <Panel className="max-w-4xl">
