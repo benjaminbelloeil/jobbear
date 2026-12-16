@@ -219,3 +219,15 @@ export interface OnboardingStatus {
   completed_at: string | null
   items: OnboardingItem[]
 }
+
+/** POST /import/notion: what an import did, or would do (dry_run). */
+export interface ImportResult {
+  dry_run: boolean
+  created: number
+  companies_created: number
+  duplicates: number
+  /** Of the duplicates: existing applications that got empty details filled in. */
+  filled: number
+  skipped: number
+  warnings: { row: number; message: string }[]
+}

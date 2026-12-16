@@ -13,6 +13,7 @@ const EmailSettings = lazy(() => import('./settings/EmailSettings'))
 const GoalSettings = lazy(() => import('./settings/GoalSettings'))
 const PrivacySettings = lazy(() => import('./settings/PrivacySettings'))
 const StatusSettings = lazy(() => import('./settings/StatusSettings'))
+const ImportSettings = lazy(() => import('./settings/ImportSettings'))
 const TrackingSettings = lazy(() => import('./settings/TrackingSettings'))
 
 // One section at a time instead of one long page. The tab lives in the URL (?tab=goals) so
@@ -24,12 +25,13 @@ const TABS = [
   { id: 'goals', label: 'Goals', icon: 'target' },
   { id: 'tracking', label: 'Tracking', icon: 'activity' },
   { id: 'privacy', label: 'Privacy', icon: 'shield' },
+  { id: 'import', label: 'Import', icon: 'upload' },
   { id: 'status', label: 'Status', icon: 'check' },
 ] as const satisfies readonly TabItem<string>[]
 type TabId = (typeof TABS)[number]['id']
 // Tabs backed by real endpoints. They skip the read-only wrapper, which would disable
-// their buttons ("Check again", "Test AI") along with the not-yet-saveable fields.
-const LIVE_TABS: ReadonlySet<TabId> = new Set(['status'])
+// their buttons ("Check again", "Test AI", the file picker) along with the not-yet-saveable fields.
+const LIVE_TABS: ReadonlySet<TabId> = new Set(['import', 'status'])
 const isTab = (value: string | null): value is TabId => TABS.some((tab) => tab.id === value)
 
 const VIEWS: Record<TabId, ComponentType> = {
@@ -38,6 +40,7 @@ const VIEWS: Record<TabId, ComponentType> = {
   goals: GoalSettings,
   tracking: TrackingSettings,
   privacy: PrivacySettings,
+  import: ImportSettings,
   status: StatusSettings,
 }
 

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 
 import BearMark from '../components/BearMark'
 import Icon from '../components/Icon'
+import NotionImport from '../components/NotionImport'
 import ErrorPanel from '../components/states/ErrorPanel'
 import { useSyncEmails } from '../hooks/useMutations'
 import { useOnboarding, usePreferences, useUpdatePreferences } from '../hooks/usePreferences'
@@ -241,9 +242,10 @@ export default function Welcome() {
               )}
               {applications && (
                 <Step item={applications}>
-                  <Link to="/applications/new" className="btn-soft">
+                  <NotionImport />
+                  <Link to="/applications/new" className="btn-ghost">
                     <Icon name="plus" size={15} />
-                    Add an application
+                    Or add one by hand
                   </Link>
                 </Step>
               )}

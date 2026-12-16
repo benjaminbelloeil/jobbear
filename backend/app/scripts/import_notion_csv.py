@@ -53,6 +53,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from typing import TextIO
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
@@ -390,108 +391,117 @@ def _existing_application(
 
 
 def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportReport:
-    """Import rows from `csv_path` and return a report of what happened.
+    """Import the CSV file at `csv_path` (the command line's entry point); see import_rows."""
+    # utf-8-sig: Notion exports start with a byte-order mark that would otherwise end up in
+    # the first column name ("\ufeffCompany").
+    with csv_path.open(newline="", encoding="utf-8-sig") as handle:
+        return import_rows(db, handle, dry_run=dry_run, source=str(csv_path))
 
+
+def import_rows(
+    db: Session, handle: TextIO, dry_run: bool = False, source: str = "The file"
+) -> ImportReport:
+    """Import rows from an open CSV text stream and return a report of what happened.
+
+    Shared by the command line (import_csv) and the upload endpoint (POST /import/notion).
     Commits on success. With `dry_run`, rolls back instead, so the database is unchanged.
-    Raises MissingColumnsError if a required column is missing.
+    Raises MissingColumnsError if a required column is missing; `source` names the file in
+    that message.
     """
     report = ImportReport()
-    # utf-8-sig: Notion exports start with a byte-order mark that would otherwise end up in
-    # the first column name ("﻿Company").
-    with csv_path.open(newline="", encoding="utf-8-sig") as handle:
-        reader = csv.DictReader(handle)
-        header = [_normalize(name) for name in reader.fieldnames or []]
-        missing = [column for column in REQUIRED_COLUMNS if column not in header]
-        if missing:
-            raise MissingColumnsError(
-                f"{csv_path} is missing column(s): {', '.join(missing)}. "
-                f"Found: {', '.join(header) or 'no header'}."
+    reader = csv.DictReader(handle)
+    header = [_normalize(name) for name in reader.fieldnames or []]
+    missing = [column for column in REQUIRED_COLUMNS if column not in header]
+    if missing:
+        raise MissingColumnsError(
+            f"{source} is missing column(s): {', '.join(missing)}. "
+            f"Found: {', '.join(header) or 'no header'}."
+        )
+    reader.fieldnames = header
+    companies: dict[str, Company] = {}
+
+    for row_number, row in enumerate(reader, start=2):
+        company_name = _normalize(row.get("Company"))
+        position = _normalize(row.get("Position"))
+        if not company_name or not position:
+            report.skipped += 1
+            report.warn(row_number, "missing Company or Position, row skipped")
+            continue
+
+        raw_status = _normalize(row.get("Status"))
+        status = STATUS_MAP.get(raw_status.casefold())
+        if status is None:
+            report.skipped += 1
+            report.warn(row_number, f"unknown Status {raw_status!r}, row skipped")
+            continue
+
+        raw_date = _normalize(row.get("Application Date"))
+        applied_at = parse_notion_date(raw_date)
+        if applied_at is None:
+            report.skipped += 1
+            report.warn(row_number, f"unreadable Application Date {raw_date!r}, row skipped")
+            continue
+
+        raw_action = _normalize(row.get("Next Action"))
+        next_action = NEXT_ACTION_MAP.get(raw_action.casefold()) if raw_action else None
+        if raw_action and next_action is None:
+            report.warn(row_number, f"unknown Next Action {raw_action!r}, using default")
+
+        raw_source = _normalize(row.get("Source"))
+        source = SOURCE_MAP.get(raw_source.casefold(), ApplicationSource.OTHER)
+        if raw_source and raw_source.casefold() not in SOURCE_MAP:
+            report.warn(row_number, f"unknown Source {raw_source!r}, using OTHER")
+
+        key = company_name.casefold()
+        company = companies.get(key) or _find_company(db, company_name)
+        if company is None:
+            company = Company(name=company_name)
+            db.add(company)
+            db.flush()  # assigns company.id for the duplicate check below
+            report.companies_created += 1
+        companies[key] = company
+        details = details_from_row(row)
+        fill_company(company, details)
+
+        existing = _existing_application(db, company, position, applied_at)
+        if existing is not None:
+            report.duplicates += 1
+            report.filled += fill_application(existing, details)
+            continue
+
+        applied_dt = applied_moment(applied_at)
+        application = Application(
+            company=company,
+            position=position,
+            source=source,
+            status=ApplicationStatus.APPLIED,
+            next_action=default_next_action(ApplicationStatus.APPLIED),
+            applied_at=applied_at,
+            # Ghosting (5.1) reads this: an old APPLIED import must look old, not fresh.
+            last_activity_at=applied_dt,
+        )
+        application.status_events.append(
+            StatusEvent(
+                from_status=None,
+                to_status=ApplicationStatus.APPLIED,
+                source=EventSource.SYSTEM,
+                note=IMPORT_NOTE,
+                occurred_at=applied_dt,
             )
-        reader.fieldnames = header
-        companies: dict[str, Company] = {}
-
-        for row_number, row in enumerate(reader, start=2):
-            company_name = _normalize(row.get("Company"))
-            position = _normalize(row.get("Position"))
-            if not company_name or not position:
-                report.skipped += 1
-                report.warn(row_number, "missing Company or Position, row skipped")
-                continue
-
-            raw_status = _normalize(row.get("Status"))
-            status = STATUS_MAP.get(raw_status.casefold())
-            if status is None:
-                report.skipped += 1
-                report.warn(row_number, f"unknown Status {raw_status!r}, row skipped")
-                continue
-
-            raw_date = _normalize(row.get("Application Date"))
-            applied_at = parse_notion_date(raw_date)
-            if applied_at is None:
-                report.skipped += 1
-                report.warn(row_number, f"unreadable Application Date {raw_date!r}, row skipped")
-                continue
-
-            raw_action = _normalize(row.get("Next Action"))
-            next_action = NEXT_ACTION_MAP.get(raw_action.casefold()) if raw_action else None
-            if raw_action and next_action is None:
-                report.warn(row_number, f"unknown Next Action {raw_action!r}, using default")
-
-            raw_source = _normalize(row.get("Source"))
-            source = SOURCE_MAP.get(raw_source.casefold(), ApplicationSource.OTHER)
-            if raw_source and raw_source.casefold() not in SOURCE_MAP:
-                report.warn(row_number, f"unknown Source {raw_source!r}, using OTHER")
-
-            key = company_name.casefold()
-            company = companies.get(key) or _find_company(db, company_name)
-            if company is None:
-                company = Company(name=company_name)
-                db.add(company)
-                db.flush()  # assigns company.id for the duplicate check below
-                report.companies_created += 1
-            companies[key] = company
-            details = details_from_row(row)
-            fill_company(company, details)
-
-            existing = _existing_application(db, company, position, applied_at)
-            if existing is not None:
-                report.duplicates += 1
-                report.filled += fill_application(existing, details)
-                continue
-
-            applied_dt = applied_moment(applied_at)
-            application = Application(
-                company=company,
-                position=position,
-                source=source,
-                status=ApplicationStatus.APPLIED,
-                next_action=default_next_action(ApplicationStatus.APPLIED),
-                applied_at=applied_at,
-                # Ghosting (5.1) reads this: an old APPLIED import must look old, not fresh.
-                last_activity_at=applied_dt,
-            )
-            application.status_events.append(
-                StatusEvent(
-                    from_status=None,
-                    to_status=ApplicationStatus.APPLIED,
-                    source=EventSource.SYSTEM,
-                    note=IMPORT_NOTE,
-                    occurred_at=applied_dt,
-                )
-            )
-            fill_application(application, details)
-            db.add(application)
-            for step in status_path(status):
-                change_status(db, application, step, EventSource.SYSTEM, note=IMPORT_NOTE)
-            # change_status stamps last_activity_at with "now" (the import run). Notion has no
-            # date for the later steps, so the applied date is the last activity we know of.
-            application.last_activity_at = applied_dt
-            if next_action is not None:
-                application.next_action = next_action
-            # Flush per row so the duplicate check sees rows created earlier in this file
-            # (the session factory has autoflush off).
-            db.flush()
-            report.created += 1
+        )
+        fill_application(application, details)
+        db.add(application)
+        for step in status_path(status):
+            change_status(db, application, step, EventSource.SYSTEM, note=IMPORT_NOTE)
+        # change_status stamps last_activity_at with "now" (the import run). Notion has no
+        # date for the later steps, so the applied date is the last activity we know of.
+        application.last_activity_at = applied_dt
+        if next_action is not None:
+            application.next_action = next_action
+        # Flush per row so the duplicate check sees rows created earlier in this file
+        # (the session factory has autoflush off).
+        db.flush()
+        report.created += 1
 
     if dry_run:
         db.rollback()

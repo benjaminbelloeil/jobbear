@@ -49,7 +49,11 @@ export function mockFetch(routes: Record<string, Reply | ((body: unknown) => Rep
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
     const key = `${init?.method ?? 'GET'} ${url.pathname}`
-    const body = init?.body ? (JSON.parse(String(init.body)) as unknown) : undefined
+    // JSON bodies are parsed for the route; a file upload (FormData) is passed through.
+    const body =
+      typeof init?.body === 'string'
+        ? (JSON.parse(init.body) as unknown)
+        : (init?.body ?? undefined)
     const route = routes[key]
     const reply = typeof route === 'function' ? route(body) : route
     if (reply instanceof Error) throw reply

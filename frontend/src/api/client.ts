@@ -104,12 +104,19 @@ async function request<T>(method: string, path: string, options: RequestOptions 
   // Remember which token this request carried (see the 401 check below).
   const token = tokenStorage.get()
   if (token) headers.Authorization = `Bearer ${token}`
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  // A file upload (FormData) goes as is, with no Content-Type: the browser writes it,
+  // including the multipart boundary. Anything else is sent as JSON.
+  const isForm = options.body instanceof FormData
+  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
 
   const response = await fetch(buildUrl(path, options.query), {
     method,
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body: isForm
+      ? (options.body as FormData)
+      : options.body !== undefined
+        ? JSON.stringify(options.body)
+        : undefined,
     signal: options.signal,
   })
 
