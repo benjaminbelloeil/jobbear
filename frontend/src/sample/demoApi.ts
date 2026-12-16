@@ -17,7 +17,9 @@ import type {
   SourceStat,
   StatsSummary,
   StatusChangeRequest,
+  StatusCheck,
   StatusEvent,
+  SystemStatus,
   WeeklyStats,
 } from '../types'
 import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
@@ -255,6 +257,75 @@ export const demoApi = {
       needs_review: 0,
       errors: 0,
       stopped_early: false,
+    }
+  },
+
+  systemStatus(): SystemStatus {
+    // The demo's own health: sample data, so email and sync read as a healthy setup.
+    const waiting = demoApi.reviewQueue().length
+    const check = (c: Omit<StatusCheck, 'fix'> & { fix?: string }): StatusCheck => ({
+      fix: null,
+      ...c,
+    })
+    return {
+      checked_at: nowIso(),
+      checks: [
+        check({ id: 'database', label: 'Database', state: 'ok', message: 'Connected.' }),
+        check({
+          id: 'ai',
+          label: 'AI model',
+          state: 'ok',
+          message: 'Gemini key is set. Use “Test AI” to make one real call.',
+        }),
+        check({
+          id: 'email',
+          label: 'Email connection',
+          state: 'ok',
+          message: 'Gmail connected, read-only.',
+        }),
+        check({
+          id: 'last_email',
+          label: 'Last email',
+          state: 'ok',
+          message: 'Newest email arrived 2 hours ago.',
+        }),
+        check({
+          id: 'last_sync',
+          label: 'Last sync',
+          state: 'ok',
+          message: '12 minutes ago: 4 processed, 1 updated, 1 for review.',
+        }),
+        waiting
+          ? check({
+              id: 'review',
+              label: 'Review queue',
+              state: 'warning',
+              message: `${waiting} ${waiting === 1 ? 'email waits' : 'emails wait'} for a decision.`,
+              fix: 'Open the Inbox to link or dismiss them.',
+            })
+          : check({
+              id: 'review',
+              label: 'Review queue',
+              state: 'ok',
+              message: 'Nothing waiting for you.',
+            }),
+        check({
+          id: 'scheduler',
+          label: 'Automatic sync',
+          state: 'ok',
+          message: 'On, every 60 minutes.',
+        }),
+      ],
+    }
+  },
+
+  aiTest(): StatusCheck {
+    return {
+      id: 'ai',
+      label: 'AI model',
+      state: 'ok',
+      message: 'Test call worked: sorted the test email right (98% sure).',
+      fix: null,
     }
   },
 }

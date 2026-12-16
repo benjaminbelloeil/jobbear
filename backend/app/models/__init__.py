@@ -12,6 +12,7 @@ from app.models.enums import (
 )
 from app.models.status_event import StatusEvent
 from app.models.sync_checkpoint import SyncCheckpoint
+from app.models.sync_run import SyncRun
 
 __all__ = [
     "Application",
@@ -24,4 +25,5 @@ __all__ = [
     "NextAction",
     "StatusEvent",
     "SyncCheckpoint",
+    "SyncRun",
 ]

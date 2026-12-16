@@ -25,7 +25,9 @@ function describeSync(result: EmailSyncResult): string {
   ]
   if (result.errors) parts.push(`${result.errors} failed and will be retried`)
   const end = result.stopped_early ? ' The sync stopped early; try again later.' : ''
-  return `Synced: ${parts.join(', ')}.${end}`
+  // Gmail failing (e.g. an expired login) doesn't stop the sync of emails already stored.
+  const fetch = result.fetch_error ? ` New mail couldn’t be fetched: ${result.fetch_error}` : ''
+  return `Synced: ${parts.join(', ')}.${end}${fetch}`
 }
 
 export default function Inbox() {

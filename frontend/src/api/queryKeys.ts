@@ -34,6 +34,10 @@ export const queryKeys = {
     all: ['emails'] as const,
     review: () => [...queryKeys.emails.all, 'review'] as const,
   },
+  system: {
+    all: ['system'] as const,
+    status: () => [...queryKeys.system.all, 'status'] as const,
+  },
 }
 
 /**

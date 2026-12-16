@@ -14,6 +14,7 @@ import pytest
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -21,7 +22,7 @@ from app.integrations.classifier import Classifier, ClassifierConfigError
 from app.integrations.gmail_client import GmailNotConnectedError
 from app.jobs import scheduler
 from app.main import app
-from app.models import Application, ApplicationStatus
+from app.models import Application, ApplicationStatus, SyncRun
 from app.schemas.email import EmailSyncResult
 from tests.test_email_sync import INTERVIEW, fake_classifier, make_email
 
@@ -39,6 +40,7 @@ def stub_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(scheduler, "sync_emails", lambda *a, **k: EmailSyncResult())
     monkeypatch.setattr(scheduler, "make_classifier", lambda _settings: fake_classifier({})[0])
     monkeypatch.setattr(scheduler, "SessionLocal", lambda: nullcontext(None))
+    monkeypatch.setattr(scheduler, "record_sync_run", lambda *a, **k: None)
 
 
 @pytest.fixture
@@ -367,3 +369,15 @@ def test_gmail_fetch_crash_is_contained(sync_db: Session, monkeypatch: pytest.Mo
 
     assert result.fetch_error == "Gmail fetch failed (TimeoutError); see the server log."
     assert "google is slow" not in result.fetch_error
+
+
+def test_each_sync_is_recorded_for_the_status_page(
+    sync_db: Session, application: Application
+) -> None:
+    make_email(sync_db, "Interview invitation")
+    classify, _calls = fake_classifier(INTERVIEW)
+
+    scheduler.run_email_sync(classify=classify)
+
+    run = sync_db.scalars(select(SyncRun)).one()
+    assert (run.processed, run.auto_updated, run.fetch_error) == (1, 1, None)
