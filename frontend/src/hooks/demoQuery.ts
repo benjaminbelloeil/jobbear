@@ -15,8 +15,17 @@ export function fromApiOrDemo<T>(
 ) {
   if (isDemo()) {
     return {
-      queryFn: () => Promise.resolve(answerFromDemo()),
-      initialData: answerFromDemo,
+      queryFn: () => Promise.resolve().then(answerFromDemo),
+      // initialData runs while the hook renders. If the demo answer is an error (an unknown
+      // application id), start with no data and let queryFn reject, so the page shows its
+      // normal error or not-found state instead of crashing the render.
+      initialData: () => {
+        try {
+          return answerFromDemo()
+        } catch {
+          return undefined
+        }
+      },
       // Refetch only when a demo mutation invalidates it; the answer can't change otherwise.
       staleTime: Infinity,
     }

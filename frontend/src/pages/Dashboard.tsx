@@ -41,6 +41,10 @@ const TABS = [
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
+/** "YYYY-MM-DD" for the local day (toISOString would give the UTC day near midnight). */
+const localDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 function greeting(hour: number) {
   if (hour < 5) return 'Up late'
   if (hour < 12) return 'Good morning'
@@ -119,26 +123,26 @@ export default function Dashboard() {
             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="inline-flex items-center gap-1.5 text-sm text-bark-500">
                 <Icon name="calendar" size={15} />
-                <time dateTime={now.toISOString().slice(0, 10)}>{today.format(now)}</time>
+                <time dateTime={localDay(now)}>{today.format(now)}</time>
               </span>
-              <a
-                href="#needs-you"
-                onClick={() => setTab('today')}
-                className="group inline-flex items-center gap-2 rounded-full bg-honey-50 py-1 pr-3 pl-2.5 text-sm font-semibold text-honey-800 ring-1 ring-honey/50 transition-colors duration-150 ring-inset hover:bg-honey/25"
-              >
-                <span aria-hidden className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-honey opacity-60" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-honey-600" />
-                </span>
-                {needsYou.items.length === 1
-                  ? '1 thing needs you'
-                  : `${needsYou.items.length} things need you`}
-                <Icon
-                  name="arrowRight"
-                  size={14}
-                  className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
-                />
-              </a>
+              {needsYou.isSuccess && (
+                <a
+                  href="#needs-you"
+                  onClick={() => setTab('today')}
+                  className="group inline-flex items-center gap-2 rounded-full bg-honey-50 py-1 pr-3 pl-2.5 text-sm font-semibold text-honey-800 ring-1 ring-honey/50 transition-colors duration-150 ring-inset hover:bg-honey/25"
+                >
+                  <span aria-hidden className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-honey opacity-60" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-honey-600" />
+                  </span>
+                  {needsYou.count === 1 ? '1 thing needs you' : `${needsYou.count} things need you`}
+                  <Icon
+                    name="arrowRight"
+                    size={14}
+                    className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                  />
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -280,7 +284,18 @@ export default function Dashboard() {
                 <p className="mt-0.5 mb-6 pr-16 text-sm text-birch-300">
                   From your {total} {total === 1 ? 'application' : 'applications'}.
                 </p>
-                {insights.length > 0 ? (
+                {sources.error ? (
+                  <p role="alert" className="text-sm text-birch-300">
+                    Your channel numbers didn’t load.{' '}
+                    <button
+                      type="button"
+                      onClick={() => void sources.refetch()}
+                      className="font-semibold text-honey underline-offset-4 hover:underline"
+                    >
+                      Try again
+                    </button>
+                  </p>
+                ) : insights.length > 0 ? (
                   <InsightList insights={insights} />
                 ) : (
                   <p className="text-sm text-birch-300">

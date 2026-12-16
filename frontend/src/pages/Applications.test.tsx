@@ -89,6 +89,34 @@ describe('Applications (real API, mocked)', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
+  it('ignores invalid filters in the URL instead of sending them', async () => {
+    const fetchMock = mockFetch({ 'GET /applications': page(), 'GET /companies': { body: [] } })
+    renderPage('/applications?status=NOPE&company=abc&page=-3')
+    await screen.findByRole('table', { name: 'Applications' })
+    const url = new URL(
+      String(fetchMock.mock.calls.find(([u]) => String(u).includes('/applications'))![0]),
+    )
+    expect(url.searchParams.has('status')).toBe(false)
+    expect(url.searchParams.has('company_id')).toBe(false)
+    expect(url.searchParams.get('page')).toBe('1')
+  })
+
+  it('moves a page past the end back to the last page', async () => {
+    mockFetch({
+      'GET /applications': page([makeApplication()], 30),
+      'GET /companies': { body: [] },
+    })
+    renderPage('/applications?page=9')
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?page=2'))
+  })
+
+  it('keeps the filters on screen when a filtered load fails', async () => {
+    mockFetch({ 'GET /applications': { status: 500 }, 'GET /companies': { body: [] } })
+    renderPage('/applications?status=OA')
+    expect(await screen.findByText(/These applications didn’t load/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^OA/ })).toBeInTheDocument()
+  })
+
   it('says an application is not there when the API answers 404', async () => {
     mockFetch({ 'GET /applications/99': { status: 404, body: { detail: 'not found' } } })
     renderPage('/applications/99')
@@ -97,6 +125,12 @@ describe('Applications (real API, mocked)', () => {
 })
 
 describe('Applications (demo build)', () => {
+  it('shows not found for an unknown id instead of crashing', async () => {
+    vi.stubEnv('VITE_DEMO', 'true')
+    renderPage('/applications/999')
+    expect(await screen.findByText('This application isn’t here')).toBeInTheDocument()
+  })
+
   it('shows the sample applications without calling any API', async () => {
     vi.stubEnv('VITE_DEMO', 'true')
     const fetchMock = mockFetch({})

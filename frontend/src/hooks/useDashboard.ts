@@ -19,6 +19,9 @@ import { useWeeklyStats } from './useStats'
  * better than anything derived from 12 fake rows.
  */
 
+/** How many "Needs you" rows the panel shows; the header pill counts them all. */
+const NEEDS_YOU_SHOWN = 6
+
 /** "Needs you": applications whose next step is yours. */
 export function useNeedsYou() {
   const query = useApplications({
@@ -26,17 +29,30 @@ export function useNeedsYou() {
     sort: '-last_activity_at',
     page_size: 100,
   })
-  const items = isDemo() ? sampleNeedsYou : needsYouFrom(query.data?.items ?? [], new Date())
-  return { ...query, items }
+  const all = isDemo() ? sampleNeedsYou : needsYouFrom(query.data?.items ?? [], new Date())
+  // Only the fields the page reads: spreading the whole result would subscribe the page to
+  // every query field and re-render it on each change.
+  return {
+    items: all.slice(0, NEEDS_YOU_SHOWN),
+    count: all.length,
+    isPending: query.isPending,
+    isSuccess: query.isSuccess,
+    error: query.error,
+    refetch: query.refetch,
+  }
 }
 
 /** "Going quiet": APPLIED applications nearing the ghosting cut-off. */
 export function useGoingQuiet() {
-  // Oldest first, so the quietest ones are in the first (and only) page.
+  // Oldest application first, so the quietest ones are in the first (and only) page. Silence
+  // is measured from the last activity; the API has no "oldest activity first" sort, so with
+  // more than 100 APPLIED rows a recently-applied but long-silent one could be missed.
   const query = useApplications({ status: ['APPLIED'], sort: 'applied_at', page_size: 100 })
   const items = isDemo() ? sampleGoingQuiet : goingQuietFrom(query.data?.items ?? [], new Date())
   return {
-    ...query,
+    isPending: query.isPending,
+    error: query.error,
+    refetch: query.refetch,
     items,
     ghostAfterDays: isDemo() ? SAMPLE_GHOST_AFTER_DAYS : GHOST_AFTER_DAYS,
   }

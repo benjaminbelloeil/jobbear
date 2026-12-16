@@ -26,11 +26,18 @@ const DAY_MS = 86_400_000
 const percent = (rate: number) => `${Math.round(rate * 100)}%`
 const countOf = (rate: number, total: number) => Math.round(rate * total)
 
+/**
+ * Read an API date. A plain "YYYY-MM-DD" (Python `date`) is a calendar day, so it becomes
+ * local midnight; `new Date("2026-12-01")` would read it as UTC midnight, which is the
+ * previous evening anywhere west of London.
+ */
+export function parseApiDate(value: string): Date {
+  return value.length === 10 ? new Date(`${value}T00:00:00`) : new Date(value)
+}
+
 /** Whole days between a date or timestamp and now (never negative). */
 export function daysSince(value: string, now: Date): number {
-  // A plain "YYYY-MM-DD" is a calendar day; read it as local midnight, not UTC.
-  const then = value.length === 10 ? new Date(`${value}T00:00:00`) : new Date(value)
-  return Math.max(0, Math.floor((now.getTime() - then.getTime()) / DAY_MS))
+  return Math.max(0, Math.floor((now.getTime() - parseApiDate(value).getTime()) / DAY_MS))
 }
 
 /** The five numbers across the top. Rates come from the API as 0–1. */
@@ -95,7 +102,7 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
  * only counts once the application has been quiet for a week, otherwise every new application
  * would be on the list; those are due now, so they show under "Today".
  */
-export function needsYouFrom(apps: Application[], now: Date, limit = 6): NeedsYouItem[] {
+export function needsYouFrom(apps: Application[], now: Date): NeedsYouItem[] {
   const rows: { item: NeedsYouItem; rank: number; quiet: number }[] = []
   for (const app of apps) {
     const meta = NEEDS_YOU[app.next_action]
@@ -117,15 +124,12 @@ export function needsYouFrom(apps: Application[], now: Date, limit = 6): NeedsYo
           ? 'Today'
           : quiet === 0
             ? 'Today'
-            : `Since ${shortDate.format(new Date(lastMove))}`,
+            : `Since ${shortDate.format(parseApiDate(lastMove))}`,
         tone: meta.tone,
       },
     })
   }
-  return rows
-    .sort((a, b) => a.rank - b.rank || b.quiet - a.quiet)
-    .slice(0, limit)
-    .map((row) => row.item)
+  return rows.sort((a, b) => a.rank - b.rank || b.quiet - a.quiet).map((row) => row.item)
 }
 
 /**

@@ -55,11 +55,12 @@ export function useApplicationEvents(id: number) {
 export function useCompanies() {
   return useQuery({
     queryKey: queryKeys.companies.all,
+    // Companies change rarely; don't refetch them on every page visit. (Before the spread, so
+    // the demo's "never stale" still wins there.)
+    staleTime: 5 * 60_000,
     ...fromApiOrDemo(
       (signal) => api.get<Company[]>('/companies', { signal }),
       () => demoApi.companies(),
     ),
-    // Companies change rarely; don't refetch them on every page visit.
-    staleTime: 5 * 60_000,
   })
 }

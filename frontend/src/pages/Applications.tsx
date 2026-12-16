@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import ApplicationRow from '../components/ApplicationRow'
@@ -85,6 +85,20 @@ export default function Applications() {
   const clearFilters = () => setParams(new URLSearchParams())
 
   const total = list.data?.total ?? 0
+  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  // ?page=99 on a 2-page list: go to the last page instead of showing an empty table.
+  useEffect(() => {
+    if (list.isSuccess && !list.isPlaceholderData && page > lastPage) {
+      const next = new URLSearchParams(params)
+      if (lastPage > 1) next.set('page', String(lastPage))
+      else next.delete('page')
+      setParams(next, { replace: true })
+    }
+  }, [list.isSuccess, list.isPlaceholderData, page, lastPage, params, setParams])
+  // With no filters and on page 1, a failed load replaces the page. With filters or a later
+  // page, the error shows under the filter row, so they stay on screen and can be changed back.
+  const narrowed = filtered || page > 1
+  const failedHere = narrowed && list.isError
   // Only "no applications at all" is the empty page; "nothing matches" keeps the filters on
   // screen so you can undo them.
   const noApplicationsYet = list.isSuccess && total === 0 && !filtered
@@ -92,7 +106,7 @@ export default function Applications() {
   return (
     <PageState
       isLoading={list.isPending}
-      error={list.error}
+      error={narrowed ? null : list.error}
       onRetry={() => void list.refetch()}
       isEmpty={noApplicationsYet}
       skeleton={<ApplicationsSkeleton />}
@@ -159,7 +173,21 @@ export default function Applications() {
             />
           </div>
 
-          {total === 0 ? (
+          {failedHere ? (
+            <p
+              role="alert"
+              className="rounded-control bg-berry-50/60 px-4 py-6 text-center text-sm text-berry"
+            >
+              These applications didn’t load.{' '}
+              <button
+                type="button"
+                onClick={() => void list.refetch()}
+                className="font-semibold underline-offset-4 hover:underline"
+              >
+                Try again
+              </button>
+            </p>
+          ) : total === 0 ? (
             <ApplicationsNoMatch onClear={clearFilters} />
           ) : (
             <div className="overflow-hidden panel">

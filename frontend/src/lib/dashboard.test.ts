@@ -67,6 +67,22 @@ describe('needsYouFrom', () => {
     ])
   })
 
+  it('prints a plain date as that calendar day', () => {
+    const [item] = needsYouFrom(
+      [
+        makeApplication({
+          next_action: 'DECIDE',
+          last_activity_at: null,
+          applied_at: '2026-12-01',
+        }),
+      ],
+      NOW,
+    )
+    expect(item!.when).toBe(
+      `Since ${new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(2026, 11, 1))}`,
+    )
+  })
+
   it('only asks for a follow-up after a quiet week, and then today', () => {
     const items = needsYouFrom(
       [
