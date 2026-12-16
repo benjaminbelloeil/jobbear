@@ -119,7 +119,7 @@ export function needsYouFrom(apps: Application[], now: Date): NeedsYouItem[] {
         applicationId: app.id,
         action: NEXT_ACTION_LABELS[app.next_action],
         who: app.company?.name ?? 'Unknown company',
-        what: followUp ? `No reply in ${quiet} days` : app.position,
+        what: followUp ? `no reply in ${quiet} days` : app.position,
         when: followUp
           ? 'Today'
           : quiet === 0
