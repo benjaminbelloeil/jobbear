@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
@@ -102,6 +102,13 @@ function removeFromQueue(queryClient: ReturnType<typeof useQueryClient>, emailId
   )
 }
 
+/** 409 = handled elsewhere already (another tab, the sync): the queue is stale, reload it. */
+function refreshIfAlreadyReviewed(queryClient: ReturnType<typeof useQueryClient>, error: Error) {
+  if (error instanceof ApiError && error.status === 409) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+  }
+}
+
 /** POST /emails/{id}/apply: link it to an application and, optionally, change the status. */
 export function useApplyEmail() {
   const queryClient = useQueryClient()
@@ -117,6 +124,7 @@ export function useApplyEmail() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
     },
+    onError: (error) => refreshIfAlreadyReviewed(queryClient, error),
   })
 }
 
@@ -132,6 +140,7 @@ export function useDismissEmail() {
       removeFromQueue(queryClient, email.id)
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
     },
+    onError: (error) => refreshIfAlreadyReviewed(queryClient, error),
   })
 }
 
