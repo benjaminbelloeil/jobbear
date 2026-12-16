@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.imports import MAX_UPLOAD_BYTES
 from app.models import Application
+from app.services.notion_import import MAX_UPLOAD_BYTES
 
 FIXTURE = Path(__file__).parent / "fixtures" / "notion_export.csv"
 URL = "/import/notion"

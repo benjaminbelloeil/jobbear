@@ -101,6 +101,13 @@ export interface SourceStat {
   interview_rate: number
 }
 
+/** POST /auth/magic-link: the same answer whether or not an email went out. */
+export interface MagicLinkSent {
+  sent: boolean
+  /** How this server delivers links: by email, or printed in its log (self-hosting). */
+  delivery: 'email' | 'log'
+}
+
 export interface TokenResponse {
   access_token: string
   token_type: string

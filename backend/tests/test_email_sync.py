@@ -26,6 +26,7 @@ from app.models import (
 )
 from app.schemas.email import EmailSyncResult
 from app.services.email_sync import MAX_CONSECUTIVE_FAILURES, sync_emails
+from tests.conftest import default_user
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 THRESHOLD = 0.8
@@ -71,8 +72,10 @@ def make_email(
     received_at: datetime = NOW - timedelta(hours=1),
     processed_at: datetime | None = None,
     reviewed_at: datetime | None = None,
+    user_id: int | None = None,
 ) -> Email:
     email = Email(
+        user_id=user_id if user_id is not None else default_user(db).id,
         message_id=f"<test-{next(_message_ids)}@example.com>",
         sender=sender,
         subject=subject,
@@ -201,6 +204,7 @@ def test_invalid_transition_is_left_for_review_not_an_error(
     # OFFER -> OA is not in ALLOWED_TRANSITIONS: an assessment invite for an application
     # that already has an offer contradicts the status, so a human decides.
     application = Application(
+        user_id=company.user_id,
         company=company,
         position="Backend Engineer",
         status=ApplicationStatus.OFFER,
@@ -397,6 +401,7 @@ def test_old_email_never_reopens_a_closed_application(
 ) -> None:
     # REJECTED -> OA is allowed (a late reply), but this OA email predates the rejection.
     application = Application(
+        user_id=company.user_id,
         company=company,
         position="Backend Engineer",
         status=ApplicationStatus.REJECTED,

@@ -1,8 +1,11 @@
-"""Auth: POST /auth/login, the JWT helpers, and the token check on every other route."""
+"""Auth: the JWT helpers and the token check on every route except the public ones.
+
+Magic-link sign-in itself is tested in tests/test_magic_link.py.
+"""
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -12,133 +15,45 @@ from fastapi.testclient import TestClient
 
 from app.config import settings
 from app.main import app
-from app.services.auth import create_access_token, decode_access_token, password_hash
-from tests.auth_utils import TEST_ADMIN_EMAIL, TEST_JWT_SECRET, make_token
-
-ADMIN_EMAIL = TEST_ADMIN_EMAIL
-ADMIN_PASSWORD = "correct horse battery staple"
-TEST_SECRET = TEST_JWT_SECRET
-
-# Hashing with argon2 is deliberately slow, so do it once for the whole module.
-ADMIN_HASH = password_hash.hash(ADMIN_PASSWORD)
+from app.models import User
+from app.services.auth import create_access_token, decode_access_token
+from tests.auth_utils import make_token
 
 # The only routes reachable without a JWT. Adding one here is a security decision: say why
 # in main.py, next to where the router is mounted.
 PUBLIC_ROUTES = {
-    ("POST", "/auth/login"),  # how you get a token in the first place
+    ("POST", "/auth/magic-link"),  # asking for a sign-in link: you have no token yet
+    ("POST", "/auth/magic-link/verify"),  # trading the link for a token
     ("GET", "/health"),  # the host's health check calls it without a token
     ("POST", "/emails/inbound"),  # the email receiver; checked by X-Inbound-Secret instead
 }
 
 
 @pytest.fixture(autouse=True)
-def admin_account(auth_settings: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Known admin email, password and signing secret for every test (never the real .env)."""
-    monkeypatch.setattr(settings, "admin_password_hash", ADMIN_HASH)
+def known_auth(auth_settings: None) -> None:
+    """Known signing secret for every test (never the real .env)."""
 
 
-def _login(client: TestClient, email: str, password: str) -> tuple[int, dict[str, object]]:
-    response = client.post("/auth/login", json={"email": email, "password": password})
-    return response.status_code, response.json()
-
-
-def test_login_with_right_credentials_returns_bearer_token(client: TestClient) -> None:
-    before = datetime.now(UTC)
-
-    status_code, body = _login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
-
-    assert status_code == 200
-    assert body["token_type"] == "bearer"
-    token = body["access_token"]
-    assert isinstance(token, str)
-    claims = jwt.decode(token, TEST_SECRET, algorithms=["HS256"])
-    assert claims["sub"] == ADMIN_EMAIL
-    expires_at = datetime.fromtimestamp(claims["exp"], UTC)
-    expected = before + timedelta(minutes=30)
-    # `exp` is stored in whole seconds, so allow a small window either side.
-    assert expected - timedelta(seconds=2) <= expires_at <= expected + timedelta(seconds=10)
-
-
-def test_login_email_is_case_insensitive(client: TestClient) -> None:
-    status_code, _ = _login(client, "Admin@Example.com", ADMIN_PASSWORD)
-
-    assert status_code == 200
-
-
-def test_login_with_wrong_password_returns_401(client: TestClient) -> None:
-    response = client.post("/auth/login", json={"email": ADMIN_EMAIL, "password": "nope"})
-
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"] == "Bearer"
-
-
-def test_login_with_unknown_email_returns_401(client: TestClient) -> None:
-    status_code, _ = _login(client, "someone@example.com", ADMIN_PASSWORD)
-
-    assert status_code == 401
-
-
-def test_wrong_email_and_wrong_password_give_identical_responses(client: TestClient) -> None:
-    wrong_password = _login(client, ADMIN_EMAIL, "nope")
-    wrong_email = _login(client, "someone@example.com", ADMIN_PASSWORD)
-
-    assert wrong_password == wrong_email
-
-
-@pytest.mark.parametrize("stored_hash", ["", "change-me"])
-def test_login_fails_when_hash_is_unset_or_invalid(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, stored_hash: str
-) -> None:
-    monkeypatch.setattr(settings, "admin_password_hash", stored_hash)
-
-    # Even an empty password must not match an empty hash.
-    assert _login(client, ADMIN_EMAIL, "")[0] == 401
-    assert _login(client, ADMIN_EMAIL, ADMIN_PASSWORD)[0] == 401
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {},
-        {"email": ADMIN_EMAIL},
-        {"password": ADMIN_PASSWORD},
-        {"email": "not-an-email", "password": ADMIN_PASSWORD},
-    ],
-)
-def test_login_with_missing_or_invalid_fields_returns_422(
-    client: TestClient, body: dict[str, str]
-) -> None:
-    response = client.post("/auth/login", json=body)
-
-    assert response.status_code == 422
+# --- JWT helpers ---
 
 
 def test_decode_access_token_round_trips_the_subject() -> None:
-    assert decode_access_token(create_access_token(ADMIN_EMAIL)) == ADMIN_EMAIL
+    assert decode_access_token(create_access_token("42")) == "42"
 
 
 def test_decode_access_token_rejects_expired_token() -> None:
-    long_ago = datetime.now(UTC) - timedelta(days=1)
-    token = create_access_token(ADMIN_EMAIL, now=long_ago)
-
     with pytest.raises(jwt.ExpiredSignatureError):
-        decode_access_token(token)
+        decode_access_token(make_token(sub="42", expires_in=timedelta(minutes=-1)))
 
 
 def test_decode_access_token_rejects_wrong_signature() -> None:
-    forged = jwt.encode(
-        {"sub": ADMIN_EMAIL, "exp": datetime.now(UTC) + timedelta(minutes=5)},
-        "some-other-secret-that-is-also-long-enough-0123",
-        algorithm="HS256",
-    )
-
+    other = make_token(sub="42", secret="some-other-secret-that-is-also-long-enough-0123")
     with pytest.raises(jwt.InvalidSignatureError):
-        decode_access_token(forged)
+        decode_access_token(other)
 
 
 def test_decode_access_token_rejects_unsigned_token() -> None:
-    unsigned = jwt.encode({"sub": ADMIN_EMAIL, "exp": 9999999999}, key="", algorithm="none")
-
+    unsigned = jwt.encode({"sub": "42", "exp": 9999999999}, key="", algorithm="none")
     with pytest.raises(jwt.InvalidTokenError):
         decode_access_token(unsigned)
 
@@ -204,40 +119,35 @@ def test_valid_token_is_accepted(anon_client: TestClient, auth_headers: dict[str
     assert response.status_code == 200
 
 
-def test_token_from_login_is_accepted(anon_client: TestClient) -> None:
-    login = anon_client.post("/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
-    token = login.json()["access_token"]
+def test_token_for_a_deleted_account_is_refused(
+    anon_client: TestClient, db_session: Any, user: User, auth_headers: dict[str, str]
+) -> None:
+    db_session.delete(user)
+    db_session.flush()
 
-    response = anon_client.get("/stats/summary", headers={"Authorization": f"Bearer {token}"})
+    response = anon_client.get("/applications", headers=auth_headers)
 
-    assert response.status_code == 200
-
-
-def test_subject_is_compared_case_insensitively(anon_client: TestClient) -> None:
-    token = make_token(sub=ADMIN_EMAIL.upper())
-
-    response = anon_client.get("/applications", headers={"Authorization": f"Bearer {token}"})
-
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize(
     "token",
     [
-        pytest.param(make_token(expires_in=timedelta(minutes=-1)), id="expired"),
+        pytest.param(make_token(sub="1", expires_in=timedelta(minutes=-1)), id="expired"),
         pytest.param(
-            make_token(secret="some-other-secret-that-is-also-long-enough-0123"),
+            make_token(sub="1", secret="some-other-secret-that-is-also-long-enough-0123"),
             id="wrong-secret",
         ),
         pytest.param(
-            jwt.encode({"sub": ADMIN_EMAIL, "exp": 9999999999}, key="", algorithm="none"),
+            jwt.encode({"sub": "1", "exp": 9999999999}, key="", algorithm="none"),
             id="alg-none",
         ),
         # Signed with the right secret, but HS512 isn't on the allow-list.
-        pytest.param(make_token(algorithm="HS512"), id="wrong-algorithm"),
+        pytest.param(make_token(sub="1", algorithm="HS512"), id="wrong-algorithm"),
         pytest.param(make_token(sub=None), id="missing-sub"),
-        pytest.param(make_token(expires_in=None), id="missing-exp"),
-        pytest.param(make_token(sub="someone@example.com"), id="sub-not-admin"),
+        pytest.param(make_token(sub="1", expires_in=None), id="missing-exp"),
+        pytest.param(make_token(sub="999999999"), id="no-such-account"),
+        pytest.param(make_token(sub="admin@example.com"), id="sub-not-an-id"),
         pytest.param("not-a-jwt", id="garbage"),
     ],
 )
@@ -253,7 +163,7 @@ def test_bad_token_returns_401(anon_client: TestClient, token: str) -> None:
 def test_tampered_token_returns_401(anon_client: TestClient, auth_headers: dict[str, str]) -> None:
     header, payload, signature = auth_headers["Authorization"].removeprefix("Bearer ").split(".")
     forged_payload = jwt.utils.base64url_encode(
-        json.dumps({"sub": "someone@example.com", "exp": 9999999999}).encode()
+        json.dumps({"sub": "999999999", "exp": 9999999999}).encode()
     ).decode()
     tampered = f"{header}.{forged_payload}.{signature}"
 
@@ -275,12 +185,10 @@ def test_health_works_without_a_token(anon_client: TestClient) -> None:
     assert anon_client.get("/health").status_code == 200
 
 
-def test_login_works_without_a_token(anon_client: TestClient) -> None:
-    response = anon_client.post(
-        "/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
-    )
+def test_asking_for_a_sign_in_link_works_without_a_token(anon_client: TestClient) -> None:
+    response = anon_client.post("/auth/magic-link", json={"email": "anyone@example.com"})
 
-    assert response.status_code == 200
+    assert response.status_code == 202
 
 
 INBOUND_SECRET = "test-inbound-secret"

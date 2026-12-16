@@ -1,7 +1,10 @@
 """Import the Notion "DB Applications" CSV export.
 
 Usage:
-    cd backend && uv run python -m app.scripts.import_notion_csv path/to/export.csv [--dry-run]
+    cd backend && uv run python -m app.scripts.import_notion_csv path/to/export.csv \
+        [--dry-run] [--email you@example.com]
+
+Imports into the owner's account (ADMIN_EMAIL) unless --email names another one.
 
 Required Notion columns: Company, Position, Status, Application Date
 Optional Notion columns: Next Action, Source, Website, Region, Salary, Needs Sponsorship, OA
@@ -391,8 +394,11 @@ def status_path(target: ApplicationStatus) -> list[ApplicationStatus]:
     return list(reversed(path))
 
 
-def _find_company(db: Session, name: str) -> Company | None:
-    return db.scalars(select(Company).where(func.lower(Company.name) == name.lower())).first()
+def _find_company(db: Session, user_id: int, name: str) -> Company | None:
+    stmt = select(Company).where(
+        Company.user_id == user_id, func.lower(Company.name) == name.lower()
+    )
+    return db.scalars(stmt).first()
 
 
 def _existing_application(
@@ -406,16 +412,16 @@ def _existing_application(
     return db.scalars(stmt.order_by(Application.id).limit(1)).first()
 
 
-def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportReport:
+def import_csv(db: Session, csv_path: Path, user_id: int, dry_run: bool = False) -> ImportReport:
     """Import the CSV file at `csv_path` (the command line's entry point); see import_rows."""
     # utf-8-sig: Notion exports start with a byte-order mark that would otherwise end up in
     # the first column name ("\ufeffCompany").
     with csv_path.open(newline="", encoding="utf-8-sig") as handle:
-        return import_rows(db, handle, dry_run=dry_run, source=str(csv_path))
+        return import_rows(db, handle, user_id, dry_run=dry_run, source=str(csv_path))
 
 
 def import_rows(
-    db: Session, handle: TextIO, dry_run: bool = False, source: str = "The file"
+    db: Session, handle: TextIO, user_id: int, dry_run: bool = False, source: str = "The file"
 ) -> ImportReport:
     """Import rows from an open CSV text stream and return a report of what happened.
 
@@ -469,9 +475,9 @@ def import_rows(
             report.warn(row_number, f"unknown Source {raw_source!r}, using OTHER")
 
         key = company_name.casefold()
-        company = companies.get(key) or _find_company(db, company_name)
+        company = companies.get(key) or _find_company(db, user_id, company_name)
         if company is None:
-            company = Company(name=company_name)
+            company = Company(name=company_name, user_id=user_id)
             db.add(company)
             db.flush()  # assigns company.id for the duplicate check below
             report.companies_created += 1
@@ -487,6 +493,7 @@ def import_rows(
 
         applied_dt = applied_moment(applied_at)
         application = Application(
+            user_id=user_id,
             company=company,
             position=position,
             source=source,
@@ -531,6 +538,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("csv_path", type=Path, nargs="?")
     parser.add_argument("--dry-run", action="store_true", help="Parse and report; write nothing.")
     parser.add_argument(
+        "--email",
+        help="Import into this account (created if missing). Default: the owner, ADMIN_EMAIL.",
+    )
+    parser.add_argument(
         "--repair-dates",
         action="store_true",
         help="Fix the dates of applications imported before the date fix (no CSV needed).",
@@ -542,7 +553,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from app.config import settings
     from app.db import SessionLocal
+    from app.services.magic_link import get_or_create_user, get_owner
 
     args = parse_args(argv)
     if args.repair_dates:
@@ -559,7 +572,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     db = SessionLocal()
     try:
-        report = import_csv(db, args.csv_path, dry_run=args.dry_run)
+        user = get_or_create_user(db, args.email) if args.email else get_owner(db, settings)
+        report = import_csv(db, args.csv_path, user.id, dry_run=args.dry_run)
     except MissingColumnsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

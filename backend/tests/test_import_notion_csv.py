@@ -18,6 +18,7 @@ from app.models import (
 )
 from app.scripts import import_notion_csv
 from app.scripts.import_notion_csv import (
+    ImportReport,
     MissingColumnsError,
     applied_moment,
     details_from_row,
@@ -29,9 +30,15 @@ from app.scripts.import_notion_csv import (
     status_path,
 )
 from app.services.status_rules import change_status
+from tests.conftest import default_user
 
 FIXTURE = Path(__file__).parent / "fixtures" / "notion_export.csv"
 HEADER = "Company,Position,Status,Next Action,Application Date\n"
+
+
+def run_import(db: Session, csv_path: Path, dry_run: bool = False) -> ImportReport:
+    """import_csv into the standard test account."""
+    return import_csv(db, csv_path, default_user(db).id, dry_run=dry_run)
 
 
 def _write_csv(tmp_path: Path, body: str, header: str = HEADER) -> Path:
@@ -50,7 +57,7 @@ def _app(db: Session, position: str) -> Application:
 
 
 def test_happy_path_creates_companies_applications_and_events(db_session: Session) -> None:
-    report = import_csv(db_session, FIXTURE)
+    report = run_import(db_session, FIXTURE)
 
     assert report.created == 5
     assert report.duplicates == 0
@@ -79,7 +86,7 @@ def test_happy_path_creates_companies_applications_and_events(db_session: Sessio
 
 
 def test_non_applied_status_walks_allowed_transitions(db_session: Session) -> None:
-    import_csv(db_session, FIXTURE)
+    run_import(db_session, FIXTURE)
 
     accepted = _app(db_session, "Software Engineer Intern")
     assert accepted.status == ApplicationStatus.ACCEPTED
@@ -105,7 +112,7 @@ def test_unknown_status_is_skipped_with_row_warning(db_session: Session, tmp_pat
         'Quartz Labs,Platform Engineer,Phone Screen,Waiting,"September 4, 2026"\n',
     )
 
-    report = import_csv(db_session, csv_path)
+    report = run_import(db_session, csv_path)
 
     assert report.created == 1
     assert report.skipped == 1
@@ -116,7 +123,7 @@ def test_unknown_status_is_skipped_with_row_warning(db_session: Session, tmp_pat
 def test_unknown_next_action_keeps_row_with_default(db_session: Session, tmp_path: Path) -> None:
     csv_path = _write_csv(tmp_path, 'Orbitly,QA Engineer,Offer,Celebrate,"October 2, 2026"\n')
 
-    report = import_csv(db_session, csv_path)
+    report = run_import(db_session, csv_path)
 
     assert report.created == 1
     assert report.warnings == [(2, "unknown Next Action 'Celebrate', using default")]
@@ -130,7 +137,7 @@ def test_bad_date_and_blank_company_are_skipped(db_session: Session, tmp_path: P
         ',Platform Engineer,Applied,Waiting,"September 4, 2026"\n',
     )
 
-    report = import_csv(db_session, csv_path)
+    report = run_import(db_session, csv_path)
 
     assert report.created == 0
     assert report.skipped == 2
@@ -138,10 +145,10 @@ def test_bad_date_and_blank_company_are_skipped(db_session: Session, tmp_path: P
 
 
 def test_rerun_is_idempotent(db_session: Session) -> None:
-    import_csv(db_session, FIXTURE)
+    run_import(db_session, FIXTURE)
     events_after_first = _count(db_session, StatusEvent)
 
-    second = import_csv(db_session, FIXTURE)
+    second = run_import(db_session, FIXTURE)
 
     assert second.created == 0
     assert second.duplicates == 5
@@ -158,7 +165,7 @@ def test_duplicate_rows_in_same_file_are_skipped(db_session: Session, tmp_path: 
         'NIMBUS WIDGETS,backend engineer,Applied,Waiting,"September 3, 2026"\n',
     )
 
-    report = import_csv(db_session, csv_path)
+    report = run_import(db_session, csv_path)
 
     assert report.created == 1
     assert report.duplicates == 1
@@ -167,14 +174,14 @@ def test_duplicate_rows_in_same_file_are_skipped(db_session: Session, tmp_path: 
 def test_existing_company_is_reused(db_session: Session, company: Company, tmp_path: Path) -> None:
     csv_path = _write_csv(tmp_path, 'ACME,Backend Engineer,Applied,Waiting,"September 3, 2026"\n')
 
-    report = import_csv(db_session, csv_path)
+    report = run_import(db_session, csv_path)
 
     assert report.companies_created == 0
     assert _app(db_session, "Backend Engineer").company_id == company.id
 
 
 def test_dry_run_writes_nothing(db_session: Session) -> None:
-    report = import_csv(db_session, FIXTURE, dry_run=True)
+    report = run_import(db_session, FIXTURE, dry_run=True)
 
     assert report.created == 5
     assert _count(db_session, Company) == 0
@@ -186,7 +193,7 @@ def test_missing_column_raises_clear_error(db_session: Session, tmp_path: Path) 
     csv_path = _write_csv(tmp_path, "Nimbus Widgets,Applied\n", header="Company,Status\n")
 
     with pytest.raises(MissingColumnsError, match="Position, Application Date"):
-        import_csv(db_session, csv_path)
+        run_import(db_session, csv_path)
 
 
 def test_main_dry_run_prints_summary(
@@ -238,7 +245,7 @@ def test_status_path_reaches_every_status() -> None:
 
 def test_non_applied_import_keeps_last_activity_at_the_applied_date(db_session: Session) -> None:
     """change_status stamps "now"; the import must put the known date back."""
-    import_csv(db_session, FIXTURE)
+    run_import(db_session, FIXTURE)
 
     rejected = _app(db_session, "Data Engineer")
 
@@ -248,7 +255,7 @@ def test_non_applied_import_keeps_last_activity_at_the_applied_date(db_session: 
 
 def test_creation_event_is_at_noon_utc_on_the_applied_day(db_session: Session) -> None:
     """Midnight UTC showed the evening before west of UTC; noon stays on the same day."""
-    import_csv(db_session, FIXTURE)
+    run_import(db_session, FIXTURE)
 
     app = _app(db_session, "Backend Engineer")
     (created,) = [e for e in app.status_events if e.from_status is None]
@@ -266,7 +273,7 @@ def _break_dates_like_the_old_import(db: Session, app: Application) -> None:
 
 
 def test_repair_fixes_old_imports_and_second_run_changes_nothing(db_session: Session) -> None:
-    import_csv(db_session, FIXTURE)
+    run_import(db_session, FIXTURE)
     app = _app(db_session, "Data Engineer")
     _break_dates_like_the_old_import(db_session, app)
 
@@ -280,7 +287,7 @@ def test_repair_fixes_old_imports_and_second_run_changes_nothing(db_session: Ses
 
 
 def test_repair_dry_run_reports_but_writes_nothing(db_session: Session) -> None:
-    import_csv(db_session, FIXTURE)
+    run_import(db_session, FIXTURE)
     app = _app(db_session, "Data Engineer")
     _break_dates_like_the_old_import(db_session, app)
     db_session.commit()
@@ -291,7 +298,7 @@ def test_repair_dry_run_reports_but_writes_nothing(db_session: Session) -> None:
 
 
 def test_repair_skips_applications_changed_by_hand_after_the_import(db_session: Session) -> None:
-    import_csv(db_session, FIXTURE)
+    run_import(db_session, FIXTURE)
     app = _app(db_session, "Platform Engineer")  # INTERVIEWING
     change_status(db_session, app, ApplicationStatus.OFFER, EventSource.MANUAL)
     _break_dates_like_the_old_import(db_session, app)
@@ -402,7 +409,7 @@ def test_new_row_gets_link_location_notes_and_company_domain(
         header=EXTRA_HEADER,
     )
 
-    import_csv(db_session, csv_path)
+    run_import(db_session, csv_path)
 
     app = _app(db_session, "Backend Engineer")
     assert app.job_url == "https://careers.nimbuswidgets.com/jobs/42"
@@ -420,7 +427,7 @@ def test_ats_link_never_becomes_the_company_domain(db_session: Session, tmp_path
         header=EXTRA_HEADER,
     )
 
-    import_csv(db_session, csv_path)
+    run_import(db_session, csv_path)
 
     app = _app(db_session, "Platform Engineer")
     assert app.job_url == "https://job-boards.greenhouse.io/quartz/jobs/7"
@@ -432,7 +439,7 @@ def test_rerun_backfills_old_imports_without_overwriting(
     db_session: Session, tmp_path: Path
 ) -> None:
     # First import: the old export shape, no extra columns.
-    import_csv(
+    run_import(
         db_session,
         _write_csv(
             tmp_path,
@@ -452,7 +459,7 @@ def test_rerun_backfills_old_imports_without_overwriting(
         ",EU,,,\n",
         header=EXTRA_HEADER,
     )
-    report = import_csv(db_session, full)
+    report = run_import(db_session, full)
 
     assert report.created == 0
     assert report.duplicates == 2
@@ -464,7 +471,7 @@ def test_rerun_backfills_old_imports_without_overwriting(
     assert _app(db_session, "Platform Engineer").location == "Lisbon"
 
     # Third run: everything is filled, so nothing changes.
-    assert import_csv(db_session, full).filled == 0
+    assert run_import(db_session, full).filled == 0
 
 
 def test_existing_company_domain_is_kept(
@@ -477,14 +484,14 @@ def test_existing_company_domain_is_kept(
         header=EXTRA_HEADER,
     )
 
-    import_csv(db_session, csv_path)
+    run_import(db_session, csv_path)
 
     assert company.domain == "acme.com"
     assert company.website == "https://careers.acme-corp.net"
 
 
 def test_backfill_dry_run_writes_nothing(db_session: Session, tmp_path: Path) -> None:
-    import_csv(
+    run_import(
         db_session,
         _write_csv(
             tmp_path, 'Nimbus Widgets,Backend Engineer,Applied,Waiting,"September 3, 2026"\n'
@@ -497,7 +504,7 @@ def test_backfill_dry_run_writes_nothing(db_session: Session, tmp_path: Path) ->
         header=EXTRA_HEADER,
     )
 
-    report = import_csv(db_session, full, dry_run=True)
+    report = run_import(db_session, full, dry_run=True)
 
     assert report.filled == 1
     assert "would fill missing details on 1" in report.summary(dry_run=True)
@@ -509,13 +516,13 @@ def test_jobright_is_a_job_board_and_fills_an_unknown_source(
     db_session: Session, tmp_path: Path
 ) -> None:
     header = "Company,Position,Status,Application Date,Source\n"
-    import_csv(
+    run_import(
         db_session,
         _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Mystery\n', header),
     )
     assert _app(db_session, "Engineer").source == ApplicationSource.OTHER
 
-    report = import_csv(
+    report = run_import(
         db_session,
         _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Jobright\n', header),
     )
@@ -526,11 +533,11 @@ def test_jobright_is_a_job_board_and_fills_an_unknown_source(
 
 def test_a_chosen_source_is_never_replaced(db_session: Session, tmp_path: Path) -> None:
     header = "Company,Position,Status,Application Date,Source\n"
-    import_csv(
+    run_import(
         db_session,
         _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Referral\n', header),
     )
-    import_csv(
+    run_import(
         db_session,
         _write_csv(tmp_path, 'Nimbus,Engineer,Applied,"September 3, 2026",Jobright\n', header),
     )

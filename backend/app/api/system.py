@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter
 
-from app.api.deps import DbSession
+from app.api.deps import CurrentUser, DbSession
 from app.config import settings
 from app.schemas.system import StatusCheck, SystemStatus
 from app.services.system_status import get_system_status, run_ai_test
@@ -11,9 +11,9 @@ router = APIRouter(prefix="/system", tags=["system"])
 
 
 @router.get("/status", response_model=SystemStatus)
-def system_status(db: DbSession) -> SystemStatus:
+def system_status(db: DbSession, user: CurrentUser) -> SystemStatus:
     """Every health check for the status page. Cheap: no AI call (see services.system_status)."""
-    return get_system_status(db, settings, now=datetime.now(UTC))
+    return get_system_status(db, settings, now=datetime.now(UTC), user_id=user.id)
 
 
 @router.post("/ai-test", response_model=StatusCheck)

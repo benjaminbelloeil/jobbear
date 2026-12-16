@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Index, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -14,6 +14,9 @@ class Company(Base):
     __tablename__ = "companies"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Whose company this is. Every query filters on it (6.8d): two users can each have a
+    # "Stripe", and neither ever sees the other's.
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(200))
     # Used to match incoming emails by sender domain, e.g. "stripe.com".
     domain: Mapped[str | None] = mapped_column(String(255))
@@ -21,6 +24,9 @@ class Company(Base):
     location: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    __table_args__ = (Index("uq_companies_name_lower", func.lower(name), unique=True),)
+    # A name is unique per user, case-insensitively.
+    __table_args__ = (
+        Index("uq_companies_user_name_lower", user_id, func.lower(name), unique=True),
+    )
 
     applications: Mapped[list["Application"]] = relationship(back_populates="company")

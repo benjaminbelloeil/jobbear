@@ -37,6 +37,7 @@ from app.schemas.email import EmailSyncResult
 from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
 from app.services.gmail_sync import default_gmail_query, fetch_gmail
+from app.services.magic_link import get_owner
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,8 @@ def record_sync_run(db: Session, result: EmailSyncResult, now: datetime) -> None
     try:
         fields = result.model_dump()
         fields["fetch_error"] = (result.fetch_error or "")[:500] or None
-        db.add(SyncRun(finished_at=now, **fields))
+        # Now, not the pass's start time: a long sync must not look older than it is.
+        db.add(SyncRun(finished_at=datetime.now(UTC), **fields))
         db.commit()
     except Exception:
         db.rollback()
@@ -89,9 +91,11 @@ def fetch_gmail_now(db: Session, now: datetime) -> tuple[int, str | None]:
         credentials = load_credentials(
             settings.google_client_secrets_path, settings.google_token_path
         )
+        owner = get_owner(db, settings)
         result = fetch_gmail(
             db,
             build_gmail_service(credentials),
+            user_id=owner.id,
             now=now,
             query=settings.gmail_query or default_gmail_query(),
             initial_lookback_days=settings.gmail_initial_lookback_days,

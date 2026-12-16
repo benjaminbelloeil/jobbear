@@ -1,12 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { type CSSProperties, type FormEvent, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
-import { api, ApiError, tokenStorage } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { LoginRedirectState } from '../auth/RequireAuth'
 import useToken from '../auth/useToken'
 import { isDemo } from '../mode'
-import type { TokenResponse } from '../types'
+import type { MagicLinkSent } from '../types'
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import LoginShowcase from '../components/LoginShowcase'
 import BearMark from '../components/BearMark'
@@ -40,23 +40,23 @@ const order = (i: number) => ({ '--i': i }) as CSSProperties
 /** Optional link to the hosted public demo, for the "Try the demo" button in a real build. */
 const DEMO_URL = import.meta.env.VITE_DEMO_URL
 
-type SignInError = 'credentials' | 'email' | 'network' | 'server' | 'storage'
+type SignInError = 'email' | 'network' | 'server'
 
 // Short on purpose: the message replaces the one-line subtitle, which never wraps.
 const ERROR_TEXT: Record<SignInError, string> = {
-  credentials: 'Wrong email or password.',
   email: 'Check the email address.',
   network: "Can't reach the server.",
   server: 'Server error. Try again.',
-  storage: 'Allow site storage to sign in.',
 }
+
+/** "Keep me signed in" is chosen here but applied on /auth/verify, after the email. */
+export const REMEMBER_KEY = 'jobbear.remember'
 
 const ERROR_ID = 'login-error'
 
 /** What went wrong, from what api.post threw. */
 function toSignInError(error: unknown): SignInError {
   if (error instanceof ApiError) {
-    if (error.status === 401) return 'credentials'
     // 422: the backend's EmailStr is stricter than the browser's type="email" (e.g. "a@b").
     if (error.status === 422) return 'email'
     return 'server'
@@ -81,44 +81,46 @@ function destinationFrom(state: unknown): string {
 export default function Login() {
   const location = useLocation()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const token = useToken()
   const destination = destinationFrom(location.state)
 
   // The form's own state (controlled inputs).
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(false)
+  // Set once the link has been requested: the card then says where to look.
+  const [sent, setSent] = useState<{ to: string; delivery: MagicLinkSent['delivery'] } | null>(null)
 
-  // Presentation only: the bear naps until you start signing in, watches the email field,
-  // covers its eyes for the password (peeks when it's shown) and waves at the button.
-  const [field, setField] = useState<'email' | 'password' | null>(null)
+  // Presentation only: the bear naps until you start signing in, watches the email field
+  // and waves at the button.
+  const [field, setField] = useState<'email' | null>(null)
   const [atButton, setAtButton] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
   // A failed sign-in swaps the subtitle for a short warning (same line, so nothing moves)
   // and gives the card a quick shake; wrong credentials also turn both fields red.
   // Dev preview: /login?error=signin
   const [error, setError] = useState<SignInError | null>(() =>
     import.meta.env.DEV && new URLSearchParams(window.location.search).get('error') === 'signin'
-      ? 'credentials'
+      ? 'server'
       : null,
   )
   const [shaking, setShaking] = useState(error !== null)
 
   const login = useMutation({
     // Give up after 15 s, so a server that never answers shows "Can't reach the server"
-    // instead of "Signing in…" forever.
-    mutationFn: (credentials: { email: string; password: string }) =>
-      api.post<TokenResponse>('/auth/login', credentials, { signal: AbortSignal.timeout(15_000) }),
-    onSuccess: ({ access_token }) => {
-      // A fresh session never sees cached data from the last one.
-      queryClient.clear()
-      // Storing the token re-renders this page through useToken(), and the <Navigate>
-      // below sends the user on. One path for "just signed in" and "already signed in".
-      if (!tokenStorage.set(access_token, { remember })) {
-        setError('storage')
-        setShaking(true)
+    // instead of "Sending…" forever.
+    mutationFn: (address: string) =>
+      api.post<MagicLinkSent>(
+        '/auth/magic-link',
+        { email: address },
+        { signal: AbortSignal.timeout(15_000) },
+      ),
+    onSuccess: (result, address) => {
+      try {
+        localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0')
+      } catch {
+        // Storage blocked: /auth/verify falls back to "not remembered".
       }
+      setError(null)
+      setSent({ to: address, delivery: result.delivery })
     },
     onError: (failure) => {
       setError(toSignInError(failure))
@@ -135,24 +137,16 @@ export default function Login() {
     }
     // While a request is in flight, a second click or Enter does nothing.
     if (login.isPending) return
-    login.mutate({ email: email.trim(), password })
+    login.mutate(email.trim())
   }
   // How far along the email you've typed (0–1), so the bear's eyes follow the text.
   const [look, setLook] = useState(0)
-  const mood: LoginBearPose = atButton
-    ? 'waving'
-    : field === 'password'
-      ? showPassword
-        ? 'peeking'
-        : 'shy'
-      : field === 'email'
-        ? 'watching'
-        : 'sleeping'
+  const mood: LoginBearPose =
+    atButton || sent ? 'waving' : field === 'email' ? 'watching' : 'sleeping'
 
   // Signed in (just now, or from an earlier visit): go where the user was heading.
   if (token && !isDemo()) return <Navigate to={destination} replace />
 
-  const credentialsWrong = error === 'credentials'
   // While an error shows, both inputs point at it, so a screen reader reads it with the field.
   const describedBy = error ? ERROR_ID : undefined
 
@@ -261,7 +255,7 @@ export default function Login() {
 
               <div className="form-in">
                 <h1 className="text-center text-3xl font-extrabold tracking-tight" style={order(0)}>
-                  Welcome back
+                  {sent ? 'Check your email' : 'Sign in'}
                 </h1>
                 {/* One line either way, so the card never moves when the warning appears. */}
                 {/* Screen readers: an always-present live region announces each new error
@@ -281,137 +275,135 @@ export default function Login() {
                       <Icon name="alert" size={16} />
                       {ERROR_TEXT[error]}
                     </>
+                  ) : sent ? (
+                    'Your sign-in link is on its way.'
                   ) : (
-                    'Sign in to your den.'
+                    'No password: we email you a link.'
                   )}
                 </p>
 
-                <form
-                  className="form-in mt-7 space-y-5"
-                  style={order(2)}
-                  // preventDefault inside: Enter must never do a native GET with the password in the URL.
-                  onSubmit={handleSubmit}
-                  // The browser checks the fields (required, a real email) before submit. Instead
-                  // of its bubble: the field's border turns red (index.css, .field:user-invalid),
-                  // the card shakes once, and focus goes to the first field that needs fixing.
-                  onInvalidCapture={(event) => {
-                    event.preventDefault()
-                    const first = event.currentTarget.querySelector<HTMLElement>(':invalid')
-                    if (first === event.target) {
-                      first.focus()
-                      setShaking(true)
-                    }
-                  }}
-                  // Typing again clears the last error.
-                  onInput={() => setError(null)}
-                  onBlur={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
-                  }}
-                >
-                  <label className="block" style={order(0)}>
-                    <span className="label">Email</span>
-                    <span className="field-group mt-1.5">
-                      <Icon name="mail" size={16} className="field-icon" />
-                      <input
-                        type="email"
-                        name="email"
-                        autoComplete="email"
-                        placeholder="you@example.com"
-                        required
-                        value={email}
-                        onChange={(event) => {
-                          setEmail(event.target.value)
-                          // How far along the email you are, for the bear's eyes.
-                          setLook(Math.min(1, event.target.value.length / 28))
-                        }}
-                        aria-invalid={credentialsWrong || error === 'email' || undefined}
-                        aria-describedby={describedBy}
-                        className="field"
-                        onFocus={() => setField('email')}
-                      />
-                    </span>
-                  </label>
-                  {/* A div, not a label: the show/hide button must not join the field's name. */}
-                  <div className="relative" style={order(1)}>
-                    <label htmlFor="login-password" className="label">
-                      Password
-                    </label>
-                    <span className="field-group mt-1.5">
-                      <Icon name="lock" size={16} className="field-icon" />
-                      <input
-                        id="login-password"
-                        type={showPassword ? 'text' : 'password'}
-                        name="password"
-                        autoComplete="current-password"
-                        placeholder="••••••••"
-                        required
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        aria-invalid={credentialsWrong || undefined}
-                        aria-describedby={describedBy}
-                        className="field pr-12"
-                        onFocus={() => setField('password')}
-                      />
+                {sent ? (
+                  <div className="form-in mt-7 space-y-4 text-center" style={order(2)}>
+                    <p className="text-sm leading-relaxed text-bark-700">
+                      We sent a link to{' '}
+                      <span className="font-semibold break-all text-bark">{sent.to}</span>. Open it
+                      on this device to sign in. It works once and expires in 15 minutes.
+                    </p>
+                    {sent.delivery === 'log' && (
+                      <p className="rounded-control bg-honey-50 px-3 py-2 text-sm text-bark-700 ring-1 ring-honey/40 ring-inset">
+                        This JobBear doesn't send email: the link is in the server's log (look for
+                        “Sign-in link”).
+                      </p>
+                    )}
+                    <p className="text-xs text-bark-500">
+                      Nothing arrived? Check spam, or{' '}
                       <button
                         type="button"
-                        onClick={() => setShowPassword((shown) => !shown)}
-                        onFocus={() => setField('password')}
-                        aria-label="Show password"
-                        aria-pressed={showPassword}
-                        className="absolute top-1/2 right-1.5 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-control text-bark-500 transition-colors hover:bg-birch-200 hover:text-bark"
+                        className="font-semibold text-bark underline underline-offset-4"
+                        aria-disabled={login.isPending || undefined}
+                        onClick={() => {
+                          if (!login.isPending) login.mutate(sent.to)
+                        }}
                       >
-                        <Icon name={showPassword ? 'eyeOff' : 'eye'} size={16} />
+                        send it again
                       </button>
-                    </span>
-                    {/* Last in the DOM so Tab goes email → password → this, but drawn on the
-                      label row. */}
-                    {/* Self-hosted JobBear has one account, set in your .env, so "forgot it"
-                        means resetting the hash there: the guide shows how. */}
-                    <a
-                      href={`${REPO_URL}/blob/main/docs/self-hosting.md`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="absolute top-0.5 right-0 rounded-control text-xs font-medium text-bark-500 underline-offset-4 hover:text-bark hover:underline"
+                      .
+                    </p>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => {
+                        setSent(null)
+                        login.reset()
+                      }}
                     >
-                      Forgot it?
-                    </a>
+                      Use a different email
+                    </button>
                   </div>
-                  {/* Ticked: the token goes in localStorage and survives closing the browser.
-                      Unticked: sessionStorage, so closing the browser signs you out. */}
-                  <label
-                    className="flex items-center gap-2.5 text-sm text-bark-700"
+                ) : (
+                  <form
+                    className="form-in mt-7 space-y-5"
                     style={order(2)}
+                    // preventDefault inside: Enter must never do a native GET with the password in the URL.
+                    onSubmit={handleSubmit}
+                    // The browser checks the fields (required, a real email) before submit. Instead
+                    // of its bubble: the field's border turns red (index.css, .field:user-invalid),
+                    // the card shakes once, and focus goes to the first field that needs fixing.
+                    onInvalidCapture={(event) => {
+                      event.preventDefault()
+                      const first = event.currentTarget.querySelector<HTMLElement>(':invalid')
+                      if (first === event.target) {
+                        first.focus()
+                        setShaking(true)
+                      }
+                    }}
+                    // Typing again clears the last error.
+                    onInput={() => setError(null)}
+                    onBlur={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
+                    }}
                   >
-                    <input
-                      type="checkbox"
-                      name="remember"
-                      checked={remember}
-                      onChange={(event) => setRemember(event.target.checked)}
-                      className="checkbox mt-0"
-                    />
-                    Keep me signed in on this device
-                  </label>
-                  <button
-                    type="submit"
-                    // aria-disabled, not disabled: a disabled button drops keyboard focus to
-                    // the page. handleSubmit ignores presses while the request is pending.
-                    aria-disabled={login.isPending || undefined}
-                    aria-busy={login.isPending || undefined}
-                    className="btn-sheen group btn-primary w-full py-3 aria-disabled:cursor-wait aria-disabled:opacity-70"
-                    style={order(3)}
-                    onMouseEnter={() => setAtButton(true)}
-                    onMouseLeave={() => setAtButton(false)}
-                    onFocus={() => setAtButton(true)}
-                    onBlur={() => setAtButton(false)}
-                  >
-                    {login.isPending ? 'Signing in…' : 'Sign in'}
-                    <Icon
-                      name="arrowRight"
-                      size={16}
-                      className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
-                    />
-                  </button>
-                </form>
+                    <label className="block" style={order(0)}>
+                      <span className="label">Email</span>
+                      <span className="field-group mt-1.5">
+                        <Icon name="mail" size={16} className="field-icon" />
+                        <input
+                          type="email"
+                          name="email"
+                          autoComplete="email"
+                          placeholder="you@example.com"
+                          required
+                          value={email}
+                          onChange={(event) => {
+                            setEmail(event.target.value)
+                            // How far along the email you are, for the bear's eyes.
+                            setLook(Math.min(1, event.target.value.length / 28))
+                          }}
+                          aria-invalid={error === 'email' || undefined}
+                          aria-describedby={describedBy}
+                          className="field"
+                          onFocus={() => setField('email')}
+                        />
+                      </span>
+                    </label>
+                    {/* Ticked: the session goes in localStorage and survives closing the browser.
+                        Unticked: sessionStorage, so closing the browser signs you out. The choice
+                        is applied on /auth/verify, when the link is opened. */}
+                    <label
+                      className="flex items-center gap-2.5 text-sm text-bark-700"
+                      style={order(2)}
+                    >
+                      <input
+                        type="checkbox"
+                        name="remember"
+                        checked={remember}
+                        onChange={(event) => setRemember(event.target.checked)}
+                        className="checkbox mt-0"
+                      />
+                      Keep me signed in on this device
+                    </label>
+                    <button
+                      type="submit"
+                      // aria-disabled, not disabled: a disabled button drops keyboard focus to
+                      // the page. handleSubmit ignores presses while the request is pending.
+                      aria-disabled={login.isPending || undefined}
+                      aria-busy={login.isPending || undefined}
+                      className="btn-sheen group btn-primary w-full py-3 aria-disabled:cursor-wait aria-disabled:opacity-70"
+                      style={order(3)}
+                      onMouseEnter={() => setAtButton(true)}
+                      onMouseLeave={() => setAtButton(false)}
+                      onFocus={() => setAtButton(true)}
+                      onBlur={() => setAtButton(false)}
+                    >
+                      {login.isPending ? 'Sending…' : 'Email me a sign-in link'}
+                      <Icon
+                        name="arrowRight"
+                        size={16}
+                        className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                      />
+                    </button>
+                  </form>
+                )}
 
                 <div
                   className="my-5 flex items-center gap-3 text-xs text-bark-500"

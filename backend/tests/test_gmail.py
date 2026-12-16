@@ -19,6 +19,7 @@ from app.integrations.gmail_client import (
 )
 from app.models import Email
 from app.services.gmail_sync import OVERLAP, default_gmail_query, fetch_gmail, fetch_since
+from tests.conftest import default_user
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 
@@ -174,7 +175,13 @@ def test_fetch_stores_new_messages_oldest_first_with_body_links_and_reply_to(
     )
 
     result = fetch_gmail(
-        db_session, service, now=NOW, query="", initial_lookback_days=30, max_messages=50
+        db_session,
+        service,
+        user_id=default_user(db_session).id,
+        now=NOW,
+        query="",
+        initial_lookback_days=30,
+        max_messages=50,
     )
 
     assert (result.fetched, result.duplicates) == (2, 0)
@@ -197,9 +204,9 @@ def test_second_run_continues_from_newest_email_and_skips_duplicates(
         "initial_lookback_days": 30,
         "max_messages": 50,
     }
-    fetch_gmail(db_session, service, **kwargs)
+    fetch_gmail(db_session, service, user_id=default_user(db_session).id, **kwargs)
 
-    again = fetch_gmail(db_session, service, **kwargs)
+    again = fetch_gmail(db_session, service, user_id=default_user(db_session).id, **kwargs)
 
     assert (again.fetched, again.duplicates) == (0, 1)
     newest = NOW - timedelta(hours=1)
@@ -215,14 +222,18 @@ def test_cap_takes_the_oldest_and_the_next_run_continues_forward(db_session: Ses
     service = FakeGmail(stored)
     kwargs: dict[str, Any] = {"now": NOW, "query": "", "initial_lookback_days": 30}
 
-    first = fetch_gmail(db_session, service, max_messages=2, **kwargs)
+    first = fetch_gmail(
+        db_session, service, user_id=default_user(db_session).id, max_messages=2, **kwargs
+    )
 
     assert first.fetched == 2
     assert service.fetched == ["g4", "g3"]  # the two oldest, oldest first
 
     # The fake ignores `after:`, so the second run sees all five again: the two stored
     # ones are duplicates and the cap takes the next two.
-    second = fetch_gmail(db_session, service, max_messages=4, **kwargs)
+    second = fetch_gmail(
+        db_session, service, user_id=default_user(db_session).id, max_messages=4, **kwargs
+    )
     assert (second.fetched, second.duplicates) == (2, 2)
     assert service.fetched[2:] == ["g4", "g3", "g2", "g1"]
 
@@ -241,9 +252,27 @@ def test_a_batch_of_only_skipped_alerts_still_moves_the_cursor(db_session: Sessi
     )
 
     result = fetch_gmail(
-        db_session, service, now=NOW, query="", initial_lookback_days=30, max_messages=50
+        db_session,
+        service,
+        user_id=default_user(db_session).id,
+        now=NOW,
+        query="",
+        initial_lookback_days=30,
+        max_messages=50,
     )
 
     assert (result.fetched, result.duplicates) == (0, 1)
     assert db_session.scalars(select(Email)).all() == []
     assert fetch_since(db_session, now=NOW, initial_lookback_days=30) == alert_time - OVERLAP
+
+
+def test_large_body_without_inline_data_falls_back_to_gmails_snippet() -> None:
+    raw = raw_message("big")
+    raw["snippet"] = "Congratulations &amp; welcome"
+    raw["payload"]["parts"] = [
+        {"mimeType": "text/html", "body": {"attachmentId": "ANGjdJ8", "size": 90000}}
+    ]
+
+    message = parse_message(raw)
+
+    assert message.text == "Congratulations & welcome"

@@ -1,6 +1,6 @@
 """Store emails that arrive through forwarding (POST /emails/inbound).
 
-Each email is stored exactly once, keyed on its own Message-ID header. Classification and
+Each email is stored exactly once per user, keyed on its own Message-ID header. Classification and
 matching to an application happen later (4.2 and 4.4); this step only saves the row.
 
 The Gmail sync (services/gmail_sync.py) stores through the same function, so an email that
@@ -49,11 +49,12 @@ def make_snippet(text: str, length: int = SNIPPET_LENGTH) -> str | None:
     return collapsed[:length] or None
 
 
-def _exists(db: Session, message_id: str) -> bool:
-    return db.scalar(select(Email.id).where(Email.message_id == message_id)) is not None
+def _exists(db: Session, user_id: int, message_id: str) -> bool:
+    stmt = select(Email.id).where(Email.user_id == user_id, Email.message_id == message_id)
+    return db.scalar(stmt) is not None
 
 
-def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
+def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Email | None:
     """Insert the email and return it, or return None if this Message-ID is already stored
     or the (unwrapped) sender is an ignored job-alert sender.
 
@@ -61,7 +62,7 @@ def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
     unique constraint on `emails.message_id` is what really guarantees one row: the second
     insert raises IntegrityError and is treated as a duplicate.
     """
-    if _exists(db, payload.message_id):
+    if _exists(db, user_id, payload.message_id):
         logger.info("Inbound email already stored: %s", payload.message_id)
         return None
 
@@ -77,6 +78,7 @@ def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
         return None
 
     email = Email(
+        user_id=user_id,
         message_id=payload.message_id,
         sender=sender[:500],
         subject=subject[:1000],
@@ -91,7 +93,7 @@ def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
         db.commit()
     except IntegrityError:
         db.rollback()
-        if _exists(db, payload.message_id):
+        if _exists(db, user_id, payload.message_id):
             logger.info("Inbound email stored by a concurrent request: %s", payload.message_id)
             return None
         raise  # some other constraint failed; that is a real bug, not a duplicate

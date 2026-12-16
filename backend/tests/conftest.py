@@ -15,7 +15,7 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  (registers every table on Base.metadata)
@@ -23,7 +23,7 @@ from app.api.deps import get_current_user
 from app.config import settings
 from app.db import Base, get_db
 from app.main import app
-from app.models import Application, ApplicationStatus, Company, NextAction
+from app.models import Application, ApplicationStatus, Company, NextAction, User
 from app.services.auth import create_access_token
 from tests.auth_utils import TEST_ADMIN_EMAIL, TEST_JWT_ALGORITHM, TEST_JWT_SECRET
 
@@ -52,6 +52,38 @@ def db_session(engine: Engine) -> Iterator[Session]:
         connection.close()
 
 
+def default_user(db: Session) -> User:
+    """The standard test account (TEST_ADMIN_EMAIL), created on first use.
+
+    Row-building helpers in the tests default to it, so a test that isn't about accounts
+    doesn't have to thread a user through every call. Tests about two users pass their own.
+    """
+    account = db.scalars(select(User).where(User.email == TEST_ADMIN_EMAIL)).first()
+    if account is None:
+        account = User(email=TEST_ADMIN_EMAIL)
+        db.add(account)
+        # Commit, like a real sign-up: a dry-run import rolls back, and that must not take
+        # the account with it. (In the test session a commit only releases a savepoint;
+        # the test still leaves nothing behind.)
+        db.commit()
+    return account
+
+
+@pytest.fixture
+def user(db_session: Session) -> User:
+    """The signed-in test account. Every row a test creates belongs to someone (6.8d)."""
+    return default_user(db_session)
+
+
+@pytest.fixture
+def other_user(db_session: Session) -> User:
+    """A second account, for tests that check one user can't reach another's data."""
+    account = User(email="someone-else@example.com")
+    db_session.add(account)
+    db_session.flush()
+    return account
+
+
 @pytest.fixture
 def auth_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the admin email and JWT settings at the known test values."""
@@ -62,9 +94,9 @@ def auth_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def auth_headers(auth_settings: None) -> dict[str, str]:
-    """`Authorization` header with a real token, built the same way login builds one."""
-    return {"Authorization": f"Bearer {create_access_token(TEST_ADMIN_EMAIL)}"}
+def auth_headers(auth_settings: None, user: User) -> dict[str, str]:
+    """`Authorization` header with a real token for `user`, built the way sign-in builds one."""
+    return {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
 
 
 @pytest.fixture
@@ -81,21 +113,21 @@ def anon_client(db_session: Session) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def client(anon_client: TestClient) -> TestClient:
+def client(anon_client: TestClient, user: User) -> TestClient:
     """A client that is already logged in, for tests about what an endpoint does.
 
     Skips the JWT check by overriding `get_current_user`. tests/test_auth.py checks the
     real thing (with `anon_client`), including that every protected route rejects
     requests without a token.
     """
-    app.dependency_overrides[get_current_user] = lambda: TEST_ADMIN_EMAIL
+    app.dependency_overrides[get_current_user] = lambda: user
     return anon_client
 
 
 @pytest.fixture
-def company(db_session: Session) -> Company:
-    """A saved company, for tests that work on the models directly (no API)."""
-    company = Company(name="Acme", domain="acme.com")
+def company(db_session: Session, user: User) -> Company:
+    """A saved company of `user`, for tests that work on the models directly (no API)."""
+    company = Company(name="Acme", domain="acme.com", user_id=user.id)
     db_session.add(company)
     db_session.flush()  # sends the INSERT so company.id is set; the rollback still undoes it
     return company
@@ -109,6 +141,7 @@ def application(db_session: Session, company: Company) -> Application:
     Tests that count events start from zero.
     """
     application = Application(
+        user_id=company.user_id,
         company=company,
         position="Backend Engineer",
         status=ApplicationStatus.APPLIED,

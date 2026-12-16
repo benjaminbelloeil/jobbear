@@ -24,11 +24,13 @@ Edge cases (decided in 3.1):
     - WITHDRAWN is not a response either: it is my own move, not the company's.
     - The creation event (from_status is NULL, to_status APPLIED) is not a reply.
     - by_status always has all 8 ApplicationStatus keys; missing ones are 0.
+
+Every function takes the user's id and counts only that user's applications (6.8d).
 """
 
 from datetime import date, timedelta
 
-from sqlalchemy import ColumnElement, Date, cast, distinct, func, select
+from sqlalchemy import ColumnElement, Date, Select, cast, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models.application import Application
@@ -49,13 +51,30 @@ NOT_A_REPLY = (ApplicationStatus.APPLIED, ApplicationStatus.GHOSTED, Application
 # query (or plain arithmetic) that can be tested on its own.
 
 
-def _count_by_status(db: Session) -> dict[ApplicationStatus, int]:
+def _events_of(user_id: int) -> Select[int]:
+    """Count distinct applications among one user's status events (filtered by the caller).
+
+    Status events have no user_id of their own: they belong to a user through their
+    application, so the join is what keeps one user's numbers out of another's.
+    """
+    return (
+        select(func.count(distinct(StatusEvent.application_id)))
+        .join(Application, StatusEvent.application_id == Application.id)
+        .where(Application.user_id == user_id)
+    )
+
+
+def _count_by_status(db: Session, user_id: int) -> dict[ApplicationStatus, int]:
     """How many applications are in each status right now.
 
     Always returns all 8 statuses; a status nobody is in maps to 0.
     """
     result = {x: 0 for x in ApplicationStatus}
-    stmt = select(Application.status, func.count()).group_by(Application.status)
+    stmt = (
+        select(Application.status, func.count())
+        .where(Application.user_id == user_id)
+        .group_by(Application.status)
+    )
     counts = dict(db.execute(stmt).all())
     result.update(counts)
     return result
@@ -68,25 +87,25 @@ def _rate(part: int, total: int) -> float:
     return part / total
 
 
-def _count_ever_reached(db: Session, status: ApplicationStatus) -> int:
+def _count_ever_reached(db: Session, user_id: int, status: ApplicationStatus) -> int:
     """How many different applications have *ever* had an event moving them to `status`.
 
     Reads status_events, not Application.status.
     """
-    stmt = select(func.count(distinct(StatusEvent.application_id)))
-    return db.scalar(stmt.where(StatusEvent.to_status == status)) or 0
+    stmt = _events_of(user_id).where(StatusEvent.to_status == status)
+    return db.scalar(stmt) or 0
 
 
-def _count_responded(db: Session) -> int:
+def _count_responded(db: Session, user_id: int) -> int:
     """How many different applications got any reply.
 
     A reply is an event whose to_status is not APPLIED, GHOSTED or WITHDRAWN.
     """
-    stmt = select(func.count(distinct(StatusEvent.application_id)))
-    return db.scalar(stmt.where(StatusEvent.to_status.not_in(NOT_A_REPLY))) or 0
+    stmt = _events_of(user_id).where(StatusEvent.to_status.not_in(NOT_A_REPLY))
+    return db.scalar(stmt) or 0
 
 
-def _avg_days_to_first_response(db: Session) -> float | None:
+def _avg_days_to_first_response(db: Session, user_id: int) -> float | None:
     """Average days from applied_at to each application's first reply. None if no replies.
 
     Only MANUAL and EMAIL events count here, because only they carry the real time of the
@@ -108,6 +127,7 @@ def _avg_days_to_first_response(db: Session) -> float | None:
         select(func.avg(days))
         .select_from(Application)
         .join(first_reply, first_reply.c.application_id == Application.id)
+        .where(Application.user_id == user_id)
     )
     avg = db.scalar(outer)
     if avg is None:
@@ -115,21 +135,23 @@ def _avg_days_to_first_response(db: Session) -> float | None:
     return float(avg)
 
 
-def get_summary(db: Session) -> StatsSummary:
+def get_summary(db: Session, user_id: int) -> StatsSummary:
     """Compute the StatsSummary described in the module docstring."""
-    by_status = _count_by_status(db)
+    by_status = _count_by_status(db, user_id)
     total = sum(by_status.values())
     return StatsSummary(
         total=total,
         by_status=by_status,
-        response_rate=_rate(_count_responded(db), total),
-        oa_rate=_rate(_count_ever_reached(db, ApplicationStatus.OA), total),
-        interview_rate=_rate(_count_ever_reached(db, ApplicationStatus.INTERVIEWING), total),
-        avg_days_to_first_response=_avg_days_to_first_response(db),
+        response_rate=_rate(_count_responded(db, user_id), total),
+        oa_rate=_rate(_count_ever_reached(db, user_id, ApplicationStatus.OA), total),
+        interview_rate=_rate(
+            _count_ever_reached(db, user_id, ApplicationStatus.INTERVIEWING), total
+        ),
+        avg_days_to_first_response=_avg_days_to_first_response(db, user_id),
     )
 
 
-def get_weekly(db: Session, weeks: int, goal: int) -> WeeklyStats:
+def get_weekly(db: Session, user_id: int, weeks: int, goal: int) -> WeeklyStats:
     """Return the last `weeks` ISO weeks (oldest first), zero-filled, with the goal.
 
     Gap filling happens in Python, not with Postgres generate_series:
@@ -147,7 +169,7 @@ def get_weekly(db: Session, weeks: int, goal: int) -> WeeklyStats:
     oldest_monday = this_monday - timedelta(weeks=weeks - 1)
     stmt = (
         select(week_label, func.count())
-        .where(Application.applied_at >= oldest_monday)
+        .where(Application.user_id == user_id, Application.applied_at >= oldest_monday)
         .group_by(week_label)
     )
     rows = db.execute(stmt).all()
@@ -165,7 +187,7 @@ def get_weekly(db: Session, weeks: int, goal: int) -> WeeklyStats:
 
 
 def _count_replied_by_source(
-    db: Session, condition: ColumnElement[bool]
+    db: Session, user_id: int, condition: ColumnElement[bool]
 ) -> dict[ApplicationSource, int]:
     """Per source, how many different applications have an event matching `condition`.
 
@@ -176,13 +198,13 @@ def _count_replied_by_source(
     stmt = (
         select(Application.source, func.count(distinct(StatusEvent.application_id)))
         .join(Application, StatusEvent.application_id == Application.id)
-        .where(condition)
+        .where(Application.user_id == user_id, condition)
         .group_by(Application.source)
     )
     return {source: count for source, count in db.execute(stmt).all()}
 
 
-def get_by_source(db: Session) -> list[SourceStat]:
+def get_by_source(db: Session, user_id: int) -> list[SourceStat]:
     """Response and interview rate per application source, one row per source.
 
     Three grouped queries (applications, replied, interviewed), merged in Python, so the
@@ -191,11 +213,15 @@ def get_by_source(db: Session) -> list[SourceStat]:
     All 5 sources are always listed, even with 0 applications (rates 0.0). The chart then
     always has the same rows, matching by_status, which always has all 8 statuses.
     """
-    apps_stmt = select(Application.source, func.count()).group_by(Application.source)
+    apps_stmt = (
+        select(Application.source, func.count())
+        .where(Application.user_id == user_id)
+        .group_by(Application.source)
+    )
     apps: dict[ApplicationSource, int] = {s: n for s, n in db.execute(apps_stmt).all()}
-    responded = _count_replied_by_source(db, StatusEvent.to_status.not_in(NOT_A_REPLY))
+    responded = _count_replied_by_source(db, user_id, StatusEvent.to_status.not_in(NOT_A_REPLY))
     interviewed = _count_replied_by_source(
-        db, StatusEvent.to_status == ApplicationStatus.INTERVIEWING
+        db, user_id, StatusEvent.to_status == ApplicationStatus.INTERVIEWING
     )
     rows: list[SourceStat] = []
     for source in ApplicationSource:

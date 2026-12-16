@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, text
+from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -14,15 +14,19 @@ if TYPE_CHECKING:
 
 class Email(Base):
     __tablename__ = "emails"
+    __table_args__ = (UniqueConstraint("user_id", "message_id", name="uq_emails_user_message"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Whose inbox this email belongs to (6.8d). Matching only looks at this user's companies.
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     # Nullable: emails that could not be matched stay unlinked for manual review.
     application_id: Mapped[int | None] = mapped_column(
         ForeignKey("applications.id", ondelete="SET NULL"),
         # serves: the inbox looking up an application's emails
         index=True,
     )
-    message_id: Mapped[str] = mapped_column(String(255), unique=True)
+    # Unique per user: the same email forwarded by two users is two rows, one each.
+    message_id: Mapped[str] = mapped_column(String(255))
     sender: Mapped[str] = mapped_column(String(500))
     subject: Mapped[str] = mapped_column(String(1000))
     # Where replies go. ATS emails often send from no-reply@greenhouse.io but reply to the

@@ -20,6 +20,7 @@ import {
   Profile,
   Resumes,
   Settings,
+  VerifySignIn,
   Welcome,
 } from './pages/lazyPages'
 import NotFound from './pages/NotFound'
@@ -51,6 +52,8 @@ function AppRoutes() {
         <Routes>
           <Route index element={<Landing />} />
           <Route path="/login" element={<Login />} />
+          {/* The emailed sign-in link lands here (backend: services/magic_link.py). */}
+          <Route path="/auth/verify" element={<VerifySignIn />} />
           <Route element={<RequireAuth />}>
             {/* Full-screen setup, outside the app shell. */}
             <Route path="/welcome" element={<Welcome />} />

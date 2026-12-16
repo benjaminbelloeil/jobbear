@@ -3,7 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
-import Login from './Login'
+import Login, { REMEMBER_KEY } from './Login'
 
 function renderLogin(state?: unknown) {
   return renderWithProviders(
@@ -19,131 +19,100 @@ function renderLogin(state?: unknown) {
   )
 }
 
-function fillAndSubmit(email = 'me@example.com', password = 'hunter2') {
+function fillAndSubmit(email = 'me@example.com') {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
-  fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } })
-  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
 }
 
+const SENT = { status: 202, body: { sent: true, delivery: 'email' } }
+
 describe('Login', () => {
-  it('posts JSON to /auth/login, stores the token and goes to /dashboard', async () => {
-    const fetchMock = mockFetch({
-      'POST /auth/login': { body: { access_token: 'jwt-123', token_type: 'bearer' } },
-    })
+  it('posts the trimmed email to /auth/magic-link and says to check your email', async () => {
+    const fetchMock = mockFetch({ 'POST /auth/magic-link': SENT })
     renderLogin()
 
-    fillAndSubmit()
+    fillAndSubmit('  me@example.com  ')
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
-    const [, init] = fetchMock.mock.calls[0]!
-    expect(init?.method).toBe('POST')
-    expect(JSON.parse(String(init?.body))).toEqual({
-      email: 'me@example.com',
-      password: 'hunter2',
-    })
-    expect(tokenStorage.get()).toBe('jwt-123')
-    // "Keep me signed in" was not ticked: the token only lasts for this browser session.
-    expect(sessionStorage.getItem('jobbear.token')).toBe('jwt-123')
-    expect(localStorage.getItem('jobbear.token')).toBeNull()
-  })
-
-  it('keeps the token in localStorage when "Keep me signed in" is ticked', async () => {
-    mockFetch({ 'POST /auth/login': { body: { access_token: 'jwt-123', token_type: 'bearer' } } })
-    renderLogin()
-    fireEvent.click(screen.getByLabelText('Keep me signed in on this device'))
-    fillAndSubmit()
-    await screen.findByRole('heading', { name: 'Dashboard page' })
-    expect(localStorage.getItem('jobbear.token')).toBe('jwt-123')
-  })
-
-  it('returns to the page the guard bounced you from', async () => {
-    mockFetch({ 'POST /auth/login': { body: { access_token: 'jwt-123', token_type: 'bearer' } } })
-    renderLogin({ from: { pathname: '/applications', search: '?status=OA' } })
-    fillAndSubmit()
-    await screen.findByRole('heading', { name: 'Applications page' })
-    expect(screen.getByTestId('location')).toHaveTextContent('/applications?status=OA')
-  })
-
-  it('ignores a "from" that points to another site', async () => {
-    mockFetch({ 'POST /auth/login': { body: { access_token: 'jwt-123', token_type: 'bearer' } } })
-    renderLogin({ from: { pathname: '//evil.example' } })
-    fillAndSubmit()
-    expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/dashboard$/)
-  })
-
-  it('never sends you back to /login itself', async () => {
-    mockFetch({ 'POST /auth/login': { body: { access_token: 'jwt-123', token_type: 'bearer' } } })
-    renderLogin({ from: { pathname: '/login/' } })
-    fillAndSubmit()
-    await screen.findByRole('heading', { name: 'Dashboard page' })
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/dashboard$/)
-  })
-
-  it('shows the error on a wrong password and stays on /login', async () => {
-    mockFetch({
-      'POST /auth/login': { status: 401, body: { detail: 'Incorrect email or password' } },
-    })
-    renderLogin()
-
-    fillAndSubmit()
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password.')
-    expect(screen.getByTestId('location')).toHaveTextContent('/login')
-    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
-    // The fields point at the message, so a screen reader reads it with them.
-    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Wrong email or password.')
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
+    expect(screen.getByText('me@example.com')).toBeInTheDocument()
+    const init = fetchMock.mock.calls[0]?.[1]
+    expect(JSON.parse(String(init?.body))).toEqual({ email: 'me@example.com' })
+    // No token yet: you only get one by opening the link.
     expect(tokenStorage.get()).toBeNull()
   })
 
-  it('clears the error as soon as you type again', async () => {
+  it('remembers "Keep me signed in" for the verify page', async () => {
+    mockFetch({ 'POST /auth/magic-link': SENT })
+    renderLogin()
+
+    fireEvent.click(screen.getByRole('checkbox'))
+    fillAndSubmit()
+
+    await screen.findByRole('heading', { name: 'Check your email' })
+    expect(localStorage.getItem(REMEMBER_KEY)).toBe('1')
+  })
+
+  it('points to the server log when this JobBear does not send email', async () => {
+    mockFetch({ 'POST /auth/magic-link': { status: 202, body: { sent: true, delivery: 'log' } } })
+    renderLogin()
+
+    fillAndSubmit()
+
+    expect(await screen.findByText(/the link is in the server's log/)).toBeInTheDocument()
+  })
+
+  it('clears an earlier error once a link is sent', async () => {
+    let fail = true
     mockFetch({
-      'POST /auth/login': { status: 401, body: { detail: 'Incorrect email or password' } },
+      'POST /auth/magic-link': () => (fail ? new TypeError('Failed to fetch') : SENT),
     })
     renderLogin()
+
     fillAndSubmit()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password.')
-    fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'again' } })
-    expect(screen.getByRole('alert')).toBeEmptyDOMElement()
-    expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid')
+    expect((await screen.findAllByText("Can't reach the server.")).length).toBeGreaterThan(0)
+
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
+
+    await screen.findByRole('heading', { name: 'Check your email' })
+    expect(screen.queryByText("Can't reach the server.")).toBeNull()
   })
 
   it('flags the email when the backend rejects its format (422)', async () => {
-    mockFetch({ 'POST /auth/login': { status: 422, body: { detail: [] } } })
+    mockFetch({ 'POST /auth/magic-link': { status: 422, body: { detail: [] } } })
     renderLogin()
-    fillAndSubmit('me@localhost')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check the email address.')
-    expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText('Password')).not.toHaveAttribute('aria-invalid')
+
+    fillAndSubmit('a@b')
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true'),
+    )
+    expect(screen.getAllByText('Check the email address.').length).toBeGreaterThan(0)
   })
 
   it('shows a server error on a 500', async () => {
-    mockFetch({ 'POST /auth/login': { status: 500, body: { detail: 'boom' } } })
+    mockFetch({ 'POST /auth/magic-link': { status: 500, body: { detail: 'boom' } } })
     renderLogin()
+
     fillAndSubmit()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Server error. Try again.')
+
+    expect((await screen.findAllByText('Server error. Try again.')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('heading', { name: 'Check your email' })).toBeNull()
   })
 
-  it('says so when the browser refuses to store the token', async () => {
-    mockFetch({ 'POST /auth/login': { body: { access_token: 'jwt-123', token_type: 'bearer' } } })
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('blocked', 'SecurityError')
-    })
+  it('clears the error as soon as you type again', async () => {
+    mockFetch({ 'POST /auth/magic-link': { status: 500, body: { detail: 'boom' } } })
     renderLogin()
-    fillAndSubmit()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Allow site storage to sign in.')
-    expect(screen.getByTestId('location')).toHaveTextContent('/login')
-  })
 
-  it('shows a generic message when the server is unreachable', async () => {
-    mockFetch({ 'POST /auth/login': new TypeError('Failed to fetch') })
-    renderLogin()
     fillAndSubmit()
-    expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach the server.")
+    await screen.findAllByText('Server error. Try again.')
+    fireEvent.input(screen.getByLabelText('Email'), { target: { value: 'me@example.co' } })
+
+    expect(screen.queryByText('Server error. Try again.')).toBeNull()
   })
 
   it('sends one request even if the button is pressed twice', async () => {
-    let answer: (value: Response) => void = () => {}
+    let answer: (response: Response) => void = () => {}
     const fetchMock = vi.fn(
       () =>
         new Promise<Response>((resolve) => {
@@ -154,14 +123,14 @@ describe('Login', () => {
     renderLogin()
 
     fillAndSubmit()
-    const button = await screen.findByRole('button', { name: 'Signing in…' })
+    const button = await screen.findByRole('button', { name: 'Sending…' })
     expect(button).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(button)
     fireEvent.submit(button.closest('form')!)
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    answer(new Response(JSON.stringify({ access_token: 't', token_type: 'bearer' })))
-    await screen.findByRole('heading', { name: 'Dashboard page' })
+    answer(new Response(JSON.stringify({ sent: true, delivery: 'email' }), { status: 202 }))
+    await screen.findByRole('heading', { name: 'Check your email' })
   })
 
   it('skips the API in a demo build', async () => {
@@ -176,6 +145,18 @@ describe('Login', () => {
   it('sends an already signed-in user straight on', async () => {
     tokenStorage.set('still-valid')
     renderLogin()
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/dashboard'))
+  })
+
+  it('returns a signed-in user to the page the guard bounced them from', async () => {
+    tokenStorage.set('still-valid')
+    renderLogin({ from: { pathname: '/applications', search: '', hash: '' } })
+    expect(await screen.findByRole('heading', { name: 'Applications page' })).toBeInTheDocument()
+  })
+
+  it('ignores a "from" that points to another site', async () => {
+    tokenStorage.set('still-valid')
+    renderLogin({ from: { pathname: '//evil.example', search: '', hash: '' } })
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/dashboard'))
   })
 })

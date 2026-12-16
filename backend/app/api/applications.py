@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import DbSession
+from app.api.deps import CurrentUser, DbSession
 from app.models.application import Application
 from app.models.company import Company
 from app.models.enums import ApplicationStatus, EventSource
@@ -19,6 +19,7 @@ from app.schemas.application import (
     StatusChangeRequest,
 )
 from app.services import status_rules
+from app.services.ownership import get_owned
 from app.services.status_rules import InvalidTransitionError, default_next_action
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/applications", tags=["applications"])
 @router.get("", response_model=ApplicationPage)
 def list_applications(
     db: DbSession,
+    user: CurrentUser,
     status_filter: Annotated[list[ApplicationStatus] | None, Query(alias="status")] = None,
     company_id: int | None = None,
     applied_from: date | None = None,
@@ -41,7 +43,7 @@ def list_applications(
     - `applied_from` / `applied_to` are inclusive bounds on `applied_at`.
     - Return the total count *before* pagination so the UI can render page numbers.
     """
-    db_query = select(Application)
+    db_query = select(Application).where(Application.user_id == user.id)
     if status_filter is not None:
         db_query = db_query.where(Application.status.in_(status_filter))
     if company_id is not None:
@@ -74,19 +76,22 @@ def list_applications(
 
 
 @router.post("", response_model=ApplicationRead, status_code=status.HTTP_201_CREATED)
-def create_application(payload: ApplicationCreate, db: DbSession) -> ApplicationRead:
+def create_application(
+    payload: ApplicationCreate, db: DbSession, user: CurrentUser
+) -> ApplicationRead:
     """Create an application in APPLIED with the default next action.
 
     Also write the initial status_events row (from_status=None → APPLIED, source=MANUAL)
     and set last_activity_at. 404 if company_id doesn't exist.
     """
-    if db.get(Company, payload.company_id) is None:
+    if get_owned(db, Company, payload.company_id, user.id) is None:
         raise HTTPException(
             status_code=404,
             detail=f"Company with id '{payload.company_id}' not found.",
         )
     application = Application(
         **payload.model_dump(),
+        user_id=user.id,
         status=ApplicationStatus.APPLIED,
         next_action=default_next_action(ApplicationStatus.APPLIED),
         last_activity_at=datetime.now(UTC),
@@ -104,9 +109,9 @@ def create_application(payload: ApplicationCreate, db: DbSession) -> Application
 
 
 @router.get("/{application_id}", response_model=ApplicationRead)
-def get_application(application_id: int, db: DbSession) -> ApplicationRead:
+def get_application(application_id: int, db: DbSession, user: CurrentUser) -> ApplicationRead:
     """Return one application (with its company) or 404."""
-    db_application = db.get(Application, application_id)
+    db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
         raise HTTPException(
             status_code=404,
@@ -117,10 +122,10 @@ def get_application(application_id: int, db: DbSession) -> ApplicationRead:
 
 @router.patch("/{application_id}", response_model=ApplicationRead)
 def update_application(
-    application_id: int, payload: ApplicationUpdate, db: DbSession
+    application_id: int, payload: ApplicationUpdate, db: DbSession, user: CurrentUser
 ) -> ApplicationRead:
     """Partial update of non-status fields."""
-    db_application = db.get(Application, application_id)
+    db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
         raise HTTPException(
             status_code=404,
@@ -135,7 +140,7 @@ def update_application(
                 detail=f"{field} cannot be null.",
             )
 
-    if "company_id" in changes and db.get(Company, changes["company_id"]) is None:
+    if "company_id" in changes and get_owned(db, Company, changes["company_id"], user.id) is None:
         raise HTTPException(
             status_code=404,
             detail=f"Company with id '{changes['company_id']}' not found.",
@@ -150,9 +155,9 @@ def update_application(
 
 
 @router.delete("/{application_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_application(application_id: int, db: DbSession) -> None:
+def delete_application(application_id: int, db: DbSession, user: CurrentUser) -> None:
     """Delete an application; its status_events are removed by the FK cascade."""
-    db_application = db.get(Application, application_id)
+    db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
         raise HTTPException(
             status_code=404,
@@ -164,14 +169,14 @@ def delete_application(application_id: int, db: DbSession) -> None:
 
 @router.post("/{application_id}/status", response_model=ApplicationRead)
 def change_status(
-    application_id: int, payload: StatusChangeRequest, db: DbSession
+    application_id: int, payload: StatusChangeRequest, db: DbSession, user: CurrentUser
 ) -> ApplicationRead:
     """Change status and write a status_events row (source=MANUAL).
 
     Keep this thin: delegate to `services.status_rules.change_status`, which validates
     the transition (422 if not allowed), sets the default next_action, and logs the event.
     """
-    db_application = db.get(Application, application_id)
+    db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
         raise HTTPException(
             status_code=404,

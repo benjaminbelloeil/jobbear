@@ -23,8 +23,24 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24 * 7
+    # The owner's account. The first migration to multi-user gives it every existing row,
+    # and Gmail sync / forwarded email land in it (until per-user inboxes, 6.8e).
     admin_email: EmailStr = "you@example.com"
-    admin_password_hash: str = ""
+
+    # Magic-link sign-in (6.8d)
+    # Where the emailed link points: the frontend's address.
+    app_url: str = "http://localhost:5173"
+    # False: only the owner and accounts that already exist can sign in. Set true to let
+    # anyone create an account (hosted JobBear, once passes are on sale).
+    signup_open: bool = False
+    # "log" prints the link in the server log (local use, self-hosting without email);
+    # "resend" sends a real email through Resend (RESEND_API_KEY, EMAIL_FROM).
+    email_provider: Literal["log", "resend"] = "log"
+    resend_api_key: str = ""
+    email_from: str = "JobBear <login@jobbear.org>"
+    magic_link_minutes: int = Field(default=15, gt=0)
+    # Links one address may request per hour, so the form can't be used to flood an inbox.
+    magic_link_max_per_hour: int = Field(default=5, gt=0)
 
     # Integrations
     # Which AI the email classifier uses. Each provider needs only its own key.

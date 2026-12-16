@@ -23,6 +23,7 @@ import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -113,6 +114,21 @@ def load_credentials(
     return new_credentials
 
 
+def has_saved_login(token_path: Path) -> bool:
+    """A saved token that is valid now or can be refreshed. Reads the file only: no network
+    call, no refresh, no write. An expired Testing-mode login only shows at the next sync
+    (its fetch_error on the status page)."""
+    if not token_path.is_file():
+        return False
+    try:
+        credentials = Credentials.from_authorized_user_file(  # type: ignore[no-untyped-call]
+            str(token_path), GMAIL_SCOPES
+        )
+    except ValueError:
+        return False
+    return bool(credentials.valid or credentials.refresh_token)
+
+
 def build_gmail_service(credentials: Credentials) -> Any:
     """The Gmail API client. cache_discovery=False: the file cache only logs warnings."""
     return build("gmail", "v1", credentials=credentials, cache_discovery=False)
@@ -156,6 +172,10 @@ def parse_message(raw: dict[str, Any]) -> GmailMessage:
     payload = raw.get("payload") or {}
     headers = {h["name"].lower(): h["value"] for h in payload.get("headers") or []}
     text, html = _bodies(payload)
+    if not text and not html:
+        # Large parts come as attachmentId with no inline data; keep Gmail's own snippet
+        # rather than storing an empty body.
+        text = unescape(raw.get("snippet") or "")
     return GmailMessage(
         gmail_id=raw["id"],
         message_id=headers.get("message-id") or f"<gmail-{raw['id']}@jobbear.local>",

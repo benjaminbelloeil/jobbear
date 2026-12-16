@@ -107,7 +107,7 @@ class NoApplicationError(Exception):
         )
 
 
-def list_review_queue(db: Session, threshold: float | None = None) -> list[Email]:
+def list_review_queue(db: Session, user_id: int, threshold: float | None = None) -> list[Email]:
     """Unreviewed emails that are unmatched or below the confidence threshold, newest first,
     minus the settled ones (is_settled)."""
     if threshold is None:
@@ -115,6 +115,7 @@ def list_review_queue(db: Session, threshold: float | None = None) -> list[Email
     stmt = (
         select(Email)
         .where(
+            Email.user_id == user_id,
             Email.reviewed_at.is_(None),
             or_(
                 Email.application_id.is_(None),
@@ -138,10 +139,11 @@ def list_review_queue(db: Session, threshold: float | None = None) -> list[Email
     return [email for email in db.scalars(stmt) if not is_settled(email, threshold)]
 
 
-def _get_open_email(db: Session, email_id: int) -> Email:
-    """Load and lock the email; raise if it doesn't exist or was already reviewed."""
+def _get_open_email(db: Session, user_id: int, email_id: int) -> Email:
+    """Load and lock the user's email; raise if it isn't theirs, doesn't exist, or was
+    already reviewed. Another user's email is reported as not found (see ownership)."""
     email = db.get(Email, email_id, with_for_update=True)
-    if email is None:
+    if email is None or email.user_id != user_id:
         raise EmailNotFoundError(email_id)
     if email.reviewed_at is not None:
         raise AlreadyReviewedError(email_id)
@@ -150,6 +152,7 @@ def _get_open_email(db: Session, email_id: int) -> Email:
 
 def apply_review(
     db: Session,
+    user_id: int,
     email_id: int,
     application_id: int | None = None,
     to_status: ApplicationStatus | None = None,
@@ -162,13 +165,13 @@ def apply_review(
     linked to this email. Everything is saved in one commit, or nothing is: an invalid
     transition raises InvalidTransitionError before anything is written.
     """
-    email = _get_open_email(db, email_id)
+    email = _get_open_email(db, user_id, email_id)
 
     target_id = application_id if application_id is not None else email.application_id
     if target_id is None:
         raise NoApplicationError(email_id)
     application = db.get(Application, target_id)
-    if application is None:
+    if application is None or application.user_id != user_id:
         raise ApplicationNotFoundError(target_id)
 
     if to_status is not None:
@@ -187,9 +190,9 @@ def apply_review(
     return email
 
 
-def dismiss_review(db: Session, email_id: int) -> Email:
+def dismiss_review(db: Session, user_id: int, email_id: int) -> Email:
     """Take the email out of the queue without changing anything else."""
-    email = _get_open_email(db, email_id)
+    email = _get_open_email(db, user_id, email_id)
     email.reviewed_at = datetime.now(UTC)
     db.commit()
     db.refresh(email)

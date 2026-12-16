@@ -1,17 +1,12 @@
-import io
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, UploadFile, status
 
-from app.api.deps import DbSession
-from app.schemas.imports import ImportResult, ImportWarning
-from app.scripts.import_notion_csv import MissingColumnsError, import_rows
+from app.api.deps import CurrentUser, DbSession
+from app.schemas.imports import ImportResult
+from app.services.notion_import import UploadRejectedError, import_upload
 
 router = APIRouter(prefix="/import", tags=["import"])
-
-# A 255-row Notion export is about 100 KB; 2 MB leaves room for years of applications
-# while refusing anything that is clearly not that export.
-MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
 
 @router.post(
@@ -25,6 +20,7 @@ MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 def import_notion(
     file: UploadFile,
     db: DbSession,
+    user: CurrentUser,
     dry_run: Annotated[bool, Query(description="Preview only; change nothing.")] = True,
 ) -> ImportResult:
     """Import a Notion "DB Applications" CSV export, the same way the command line does.
@@ -38,37 +34,12 @@ def import_notion(
     A plain `def`, not `async def`: the import is synchronous database work, so FastAPI
     runs it in a worker thread instead of blocking every other request while it runs.
     """
-    if not (file.filename or "").lower().endswith(".csv"):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Choose the .csv file from your Notion export (Export → Markdown & CSV).",
+    try:
+        return import_upload(db, file.filename, file.file, user.id, dry_run)
+    except UploadRejectedError as e:
+        code = (
+            status.HTTP_413_CONTENT_TOO_LARGE
+            if e.too_large
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
         )
-    # Read one byte past the limit: enough to tell "too big" without reading it all.
-    data = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "The file is larger than 2 MB.")
-    try:
-        # utf-8-sig drops the byte-order mark Notion puts at the start.
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError as e:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "This file isn't UTF-8 text. Export it from Notion again as CSV.",
-        ) from e
-
-    try:
-        # newline="": the csv module handles line endings itself, including line breaks
-        # inside quoted cells (a multi-line note).
-        report = import_rows(db, io.StringIO(text, newline=""), dry_run=dry_run, source="The file")
-    except MissingColumnsError as e:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
-
-    return ImportResult(
-        dry_run=dry_run,
-        created=report.created,
-        companies_created=report.companies_created,
-        duplicates=report.duplicates,
-        filled=report.filled,
-        skipped=report.skipped,
-        warnings=[ImportWarning(row=row, message=message) for row, message in report.warnings],
-    )
+        raise HTTPException(code, str(e)) from e

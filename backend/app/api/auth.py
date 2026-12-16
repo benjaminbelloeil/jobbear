@@ -1,34 +1,52 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, HTTPException, status
 
+from app.api.deps import CurrentUser, DbSession
 from app.config import settings
-from app.schemas.auth import LoginRequest, TokenResponse
-from app.services.auth import authenticate, create_access_token
+from app.integrations.mailer import send_magic_link
+from app.schemas.auth import MagicLinkRequest, MagicLinkSent, Me, TokenResponse, VerifyRequest
+from app.services.auth import create_access_token
+from app.services.magic_link import InvalidLinkError, request_link, verify
 
+# Public: you can't have a token before signing in. main.py mounts it without the JWT check.
 router = APIRouter(prefix="/auth", tags=["auth"])
+# Needs a token like every other route.
+me_router = APIRouter(prefix="/auth", tags=["auth"])
 
-INVALID_CREDENTIALS = "Incorrect email or password"
 
+@router.post("/magic-link", response_model=MagicLinkSent, status_code=status.HTTP_202_ACCEPTED)
+def send_link(payload: MagicLinkRequest, db: DbSession) -> MagicLinkSent:
+    """Email a one-time sign-in link. Always 202 with the same body.
 
-@router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest) -> TokenResponse:
-    """Exchange the admin email + password for a JWT.
-
-    - The email must match `settings.admin_email` and the password must verify against
-      `settings.admin_password_hash` (pwdlib, argon2). An empty or invalid hash never matches.
-    - On success, return a JWT signed with `settings.jwt_secret` whose `sub` is the admin
-      email and whose `exp` is now + `settings.jwt_expire_minutes`.
-    - On failure, return 401 with the same message whether the email or the password was
-      wrong, so the response never confirms which email is the account.
-
-    Request format: JSON (`{"email": ..., "password": ...}`), not OAuth2 form data. The
-    frontend sends JSON like every other endpoint, and `LoginRequest` validates the body
-    (bad or missing fields give 422). Trade-off: the **Authorize** button in `/docs` sends
-    form data, so it won't work here; get a token with curl or the frontend instead.
+    Whether the address may sign in, has asked too often, or the email failed, the answer
+    is identical: a different answer would tell anyone which emails have an account.
     """
-    if not authenticate(payload.email, payload.password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=INVALID_CREDENTIALS,
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    return TokenResponse(access_token=create_access_token(str(settings.admin_email)))
+    request_link(
+        db,
+        settings,
+        str(payload.email),
+        now=datetime.now(UTC),
+        send=lambda to, link: send_magic_link(settings, to, link),
+    )
+    return MagicLinkSent(delivery="log" if settings.email_provider == "log" else "email")
+
+
+@router.post("/magic-link/verify", response_model=TokenResponse)
+def verify_link(payload: VerifyRequest, db: DbSession) -> TokenResponse:
+    """Exchange the token from the link for a session JWT. 400 if invalid, used or expired.
+
+    A POST from the /auth/verify page, not a GET on the link itself: email scanners open
+    links to check them, and a GET would burn the one-time token before you click.
+    """
+    try:
+        user = verify(db, payload.token, now=datetime.now(UTC))
+    except InvalidLinkError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    return TokenResponse(access_token=create_access_token(str(user.id)))
+
+
+@me_router.get("/me", response_model=Me)
+def me(user: CurrentUser) -> Me:
+    """Who is signed in."""
+    return Me(id=user.id, email=user.email)

@@ -46,16 +46,20 @@ Open `.env` and set these. The rest can stay as they are.
 | Variable | What to put |
 |---|---|
 | `JWT_SECRET` | A long random string: `openssl rand -base64 48` |
-| `ADMIN_EMAIL` | The email you'll log in with |
-| `ADMIN_PASSWORD_HASH` | A hash of your password (next step). Keep the single quotes |
+| `ADMIN_EMAIL` | The email you'll sign in with. No password: JobBear signs you in with a link |
 | `ANTHROPIC_API_KEY` | Your Anthropic API key |
 | `SCHEDULER_ENABLED` | `true` to sync email in the background |
 
-Create the password hash (replace `your-password`) and paste the output between the single quotes:
+**Signing in.** Enter your `ADMIN_EMAIL` on the sign-in page. With `EMAIL_PROVIDER=log` (the
+default) JobBear doesn't send an email: it prints the sign-in link in the backend's log. Copy
+it from there:
 
 ```bash
-docker compose run --rm --no-deps backend python -c "from pwdlib import PasswordHash; print(PasswordHash.recommended().hash('your-password'))"
+docker compose logs backend | grep "Sign-in link"
 ```
+
+To get real emails instead, create a free [Resend](https://resend.com) account, verify a
+domain, and set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM`.
 
 ## 2. Start JobBear
 
@@ -165,7 +169,8 @@ Backups hold your personal data. Store them outside the project folder.
 | Problem | Fix |
 |---|---|
 | `port is already allocated` | Something else uses 5432, 8000 or 5173. Stop it, or change the left-hand port in `docker-compose.yml` |
-| Login fails | Check `ADMIN_PASSWORD_HASH` is wrapped in single quotes, then `docker compose restart backend` |
+| No sign-in email | With `EMAIL_PROVIDER=log` the link is in `docker compose logs backend`. With Resend, check the API key and that `EMAIL_FROM` is on a verified domain |
+| "This sign-in link is invalid, used or expired" | Links work once and expire after `MAGIC_LINK_MINUTES` (15). Ask for a new one |
 | `relation ... does not exist` | Run the migrations: `docker compose exec backend alembic upgrade head` |
 | Gmail sync stopped after a week | The test-mode token expired. Repeat step 6 of [Connect Gmail](#3-connect-gmail) |
 | See what the backend is doing | `docker compose logs -f backend` |

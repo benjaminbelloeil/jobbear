@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.integrations.classifier import ClassifierConfigError, make_classifier
-from app.integrations.gmail_client import GmailNotConnectedError, load_credentials
+from app.integrations.gmail_client import has_saved_login
 from app.models import Email, EmailClassification, SyncRun
 from app.schemas.system import StatusCheck, SystemStatus
 from app.services.review_queue import list_review_queue
@@ -86,23 +86,14 @@ def check_ai(settings: Settings) -> StatusCheck:
 def check_email_connection(settings: Settings) -> StatusCheck:
     """How email gets in: Gmail (read-only) if on, else the forwarding endpoint."""
     if settings.gmail_enabled:
-        try:
-            load_credentials(settings.google_client_secrets_path, settings.google_token_path)
-        except GmailNotConnectedError:
+        # Read the saved login only: refreshing it here would call Google on every page view.
+        if not has_saved_login(settings.google_token_path):
             return StatusCheck(
                 id="email",
                 label="Email connection",
                 state="error",
                 message="Gmail is turned on, but its login is missing or expired.",
                 fix=GMAIL_LOGIN_FIX,
-            )
-        except Exception:
-            logger.exception("Status check: Gmail credentials could not be checked")
-            return StatusCheck(
-                id="email",
-                label="Email connection",
-                state="warning",
-                message="Couldn't reach Google to check the Gmail login. Try again shortly.",
             )
         return StatusCheck(
             id="email",
@@ -126,8 +117,8 @@ def check_email_connection(settings: Settings) -> StatusCheck:
     )
 
 
-def check_last_email(db: Session, now: datetime) -> StatusCheck:
-    newest = db.scalar(select(func.max(Email.received_at)))
+def check_last_email(db: Session, user_id: int, now: datetime) -> StatusCheck:
+    newest = db.scalar(select(func.max(Email.received_at)).where(Email.user_id == user_id))
     if newest is None:
         return StatusCheck(
             id="last_email",
@@ -192,8 +183,8 @@ def check_last_sync(db: Session, settings: Settings, now: datetime) -> StatusChe
     return StatusCheck(id="last_sync", label="Last sync", state="ok", message=f"{when}: {counts}.")
 
 
-def check_review_queue(db: Session, settings: Settings) -> StatusCheck:
-    waiting = len(list_review_queue(db, settings.classifier_confidence_threshold))
+def check_review_queue(db: Session, settings: Settings, user_id: int) -> StatusCheck:
+    waiting = len(list_review_queue(db, user_id, settings.classifier_confidence_threshold))
     if waiting == 0:
         return StatusCheck(
             id="review", label="Review queue", state="ok", message="Nothing waiting for you."
@@ -238,14 +229,14 @@ def _safe(check: Callable[[], StatusCheck], check_id: str, label: str) -> Status
         )
 
 
-def get_system_status(db: Session, settings: Settings, now: datetime) -> SystemStatus:
+def get_system_status(db: Session, settings: Settings, now: datetime, user_id: int) -> SystemStatus:
     checks = [
         _safe(lambda: check_database(db), "database", "Database"),
         _safe(lambda: check_ai(settings), "ai", "AI model"),
         _safe(lambda: check_email_connection(settings), "email", "Email connection"),
-        _safe(lambda: check_last_email(db, now), "last_email", "Last email"),
+        _safe(lambda: check_last_email(db, user_id, now), "last_email", "Last email"),
         _safe(lambda: check_last_sync(db, settings, now), "last_sync", "Last sync"),
-        _safe(lambda: check_review_queue(db, settings), "review", "Review queue"),
+        _safe(lambda: check_review_queue(db, settings, user_id), "review", "Review queue"),
         _safe(lambda: check_scheduler(settings), "scheduler", "Automatic sync"),
     ]
     return SystemStatus(checked_at=now, checks=checks)
