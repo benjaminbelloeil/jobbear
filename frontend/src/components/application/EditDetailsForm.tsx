@@ -94,8 +94,10 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
     >
       <form ref={formRef} noValidate onSubmit={handleSubmit}>
         <div className="grid gap-5 sm:grid-cols-2">
-          <label className="block sm:col-span-2">
-            <span className="label">Position</span>
+          <div className="block sm:col-span-2">
+            <label htmlFor="edit-position" className="label">
+              Position
+            </label>
             <span className="field-group mt-1.5">
               <Icon name="briefcase" size={17} className="field-icon" />
               <input
@@ -110,7 +112,7 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
               />
             </span>
             {fieldError('position')}
-          </label>
+          </div>
           <Select
             id="edit-company_id"
             label="Company"
@@ -131,8 +133,10 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
             onChange={(value) => set('applied_at', value)}
             error={errors.applied_at}
           />
-          <label className="block">
-            <span className="label">Location</span>
+          <div className="block">
+            <label htmlFor="edit-location" className="label">
+              Location
+            </label>
             <span className="field-group mt-1.5">
               <Icon name="pin" size={17} className="field-icon" />
               <input
@@ -146,7 +150,7 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
               />
             </span>
             {fieldError('location')}
-          </label>
+          </div>
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 self-end rounded-control border border-birch-300 bg-birch px-3.5 transition-colors hover:border-bark-400 has-checked:border-honey-600 has-checked:bg-honey-50/60">
             <span className="text-sm font-semibold text-bark-700">Remote</span>
             <input
@@ -173,8 +177,10 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
             emptyText="Resume versions are coming soon."
             options={resumes.map((r) => ({ value: String(r.id), label: r.name }))}
           />
-          <label className="block sm:col-span-2">
-            <span className="label">Job posting link</span>
+          <div className="block sm:col-span-2">
+            <label htmlFor="edit-job_url" className="label">
+              Job posting link
+            </label>
             <span className="field-group mt-1.5">
               <Icon name="link" size={17} className="field-icon" />
               <input
@@ -190,7 +196,7 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
               />
             </span>
             {fieldError('job_url')}
-          </label>
+          </div>
         </div>
         <p role="alert" className="mt-4 text-sm font-medium text-berry empty:hidden">
           {otherError}

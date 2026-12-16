@@ -169,8 +169,10 @@ export default function NewApplication() {
         <div className="space-y-6">
           <Panel title="The role" icon="briefcase" description="What you applied to.">
             <div className="grid gap-5 sm:grid-cols-2">
-              <label className="block sm:col-span-2">
-                <span className="label">Job posting link {optional}</span>
+              <div className="block sm:col-span-2">
+                <label htmlFor="job_url" className="label">
+                  Job posting link {optional}
+                </label>
                 <span className="field-group mt-1.5">
                   <Icon name="link" size={17} className="field-icon" />
                   <input
@@ -187,7 +189,7 @@ export default function NewApplication() {
                   />
                 </span>
                 <FieldError id="job_url-error" message={errors.job_url} />
-              </label>
+              </div>
               <div className="flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-end">
                 <Select
                   id="company_id"
@@ -259,8 +261,10 @@ export default function NewApplication() {
                   <FieldError id="new-company-error" message={companyError} />
                 </div>
               )}
-              <label className="block sm:col-span-2">
-                <span className="label">Position</span>
+              <div className="block sm:col-span-2">
+                <label htmlFor="position" className="label">
+                  Position
+                </label>
                 <span className="field-group mt-1.5">
                   <Icon name="briefcase" size={17} className="field-icon" />
                   <input
@@ -277,9 +281,11 @@ export default function NewApplication() {
                   />
                 </span>
                 <FieldError id="position-error" message={errors.position} />
-              </label>
-              <label className="block">
-                <span className="label">Location {optional}</span>
+              </div>
+              <div className="block">
+                <label htmlFor="location" className="label">
+                  Location {optional}
+                </label>
                 <span className="field-group mt-1.5">
                   <Icon name="pin" size={17} className="field-icon" />
                   <input
@@ -295,7 +301,7 @@ export default function NewApplication() {
                   />
                 </span>
                 <FieldError id="location-error" message={errors.location} />
-              </label>
+              </div>
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 self-end rounded-control border border-birch-300 bg-birch px-3.5 transition-colors hover:border-bark-400 has-checked:border-honey-600 has-checked:bg-honey-50/60">
                 <span className="text-sm font-semibold text-bark-700">Remote</span>
                 <input

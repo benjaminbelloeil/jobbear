@@ -1,0 +1,135 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
+
+import { tokenStorage } from '../api/client'
+import { makeApplication } from '../test/fixtures'
+import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
+import NewApplication from './NewApplication'
+
+const companies = {
+  body: [{ id: 3, name: 'Acme Corp', domain: null, website: null, location: null, created_at: '' }],
+}
+
+function renderForm() {
+  return renderWithProviders(
+    <>
+      <Routes>
+        <Route path="/applications/new" element={<NewApplication />} />
+        <Route path="/applications/:id" element={<h1>Detail page</h1>} />
+      </Routes>
+      <LocationProbe />
+    </>,
+    { route: '/applications/new' },
+  )
+}
+
+async function chooseCompany() {
+  fireEvent.click(await screen.findByRole('combobox', { name: /Company/ }))
+  fireEvent.click(await screen.findByRole('option', { name: 'Acme Corp' }))
+}
+
+const save = () => fireEvent.click(screen.getByRole('button', { name: /Save application/ }))
+
+describe('New application', () => {
+  beforeEach(() => tokenStorage.set('t'))
+
+  it('checks the form before sending anything', async () => {
+    const fetchMock = mockFetch({ 'GET /companies': companies })
+    renderForm()
+    save()
+    expect(await screen.findByText('Enter the position you applied for.')).toBeInTheDocument()
+    expect(screen.getByText('Choose the company, or add it.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Position')).toHaveAttribute('aria-invalid', 'true')
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  })
+
+  it('posts the cleaned-up body and opens the new application', async () => {
+    let body: unknown
+    mockFetch({
+      'GET /companies': companies,
+      'POST /applications': (sent) => {
+        body = sent
+        return { status: 201, body: makeApplication({ id: 42 }) }
+      },
+    })
+    renderForm()
+    await chooseCompany()
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: '  Data Engineer ' } })
+    save()
+
+    await screen.findByRole('heading', { name: 'Detail page' })
+    expect(screen.getByTestId('location')).toHaveTextContent('/applications/42')
+    expect(body).toMatchObject({
+      company_id: 3,
+      position: 'Data Engineer',
+      source: 'ATS',
+      job_url: null,
+      remote: false,
+    })
+  })
+
+  it('puts a 422 field error from the server next to its field', async () => {
+    mockFetch({
+      'GET /companies': companies,
+      'POST /applications': {
+        status: 422,
+        body: { detail: [{ loc: ['body', 'location'], msg: 'Location is not valid' }] },
+      },
+    })
+    renderForm()
+    await chooseCompany()
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'Data Engineer' } })
+    save()
+    expect(await screen.findByText('Location is not valid')).toBeInTheDocument()
+    expect(screen.getByLabelText(/Location/)).toHaveAccessibleDescription('Location is not valid')
+  })
+
+  it('sends one request when Save is clicked twice', async () => {
+    let posts = 0
+    let answer: (r: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posts += 1
+          return new Promise<Response>((resolve) => {
+            answer = resolve
+          })
+        }
+        return Promise.resolve(new Response(JSON.stringify(companies.body)))
+      }),
+    )
+    renderForm()
+    await chooseCompany()
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'Data Engineer' } })
+    save()
+    const saving = await screen.findByRole('button', { name: /Saving…/ })
+    fireEvent.click(saving)
+    fireEvent.submit(saving.closest('form')!)
+    expect(posts).toBe(1)
+    answer(new Response(JSON.stringify(makeApplication({ id: 7 })), { status: 201 }))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/applications/7'))
+  })
+
+  it('adds a company inline and selects it', async () => {
+    mockFetch({
+      'GET /companies': companies,
+      'POST /companies': {
+        status: 201,
+        body: {
+          id: 9,
+          name: 'Globex',
+          domain: null,
+          website: null,
+          location: null,
+          created_at: '',
+        },
+      },
+    })
+    renderForm()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a company' }))
+    fireEvent.change(screen.getByLabelText('New company'), { target: { value: 'Globex' } })
+    fireEvent.keyDown(screen.getByLabelText('New company'), { key: 'Enter' })
+    await waitFor(() => expect(screen.queryByLabelText('New company')).not.toBeInTheDocument())
+  })
+})
