@@ -24,6 +24,8 @@ interface SelectProps {
   /** Keep the label for screen readers only. */
   hideLabel?: boolean
   hint?: string
+  /** An error for this field: drawn under it in red and announced with it. */
+  error?: string
   placeholder?: string
   icon?: IconName
   /** Shown inside the menu when there are no options. */
@@ -46,6 +48,7 @@ export default function Select({
   label,
   hideLabel = false,
   hint,
+  error,
   placeholder = 'Choose…',
   icon,
   emptyText = 'Nothing to choose yet',
@@ -162,6 +165,8 @@ export default function Select({
         aria-controls={listId}
         aria-labelledby={`${labelId} ${buttonId}`}
         aria-activedescendant={open && options.length ? optionId(active) : undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${autoId}-error` : undefined}
         onClick={() => (open ? setOpen(false) : openAt(selectedIndex >= 0 ? selectedIndex : 0))}
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
@@ -253,6 +258,11 @@ export default function Select({
 
       {name && <input type="hidden" name={name} value={current} />}
       {hint && <span className="hint">{hint}</span>}
+      {error && (
+        <span id={`${autoId}-error`} className="field-error">
+          {error}
+        </span>
+      )}
     </div>
   )
 }
