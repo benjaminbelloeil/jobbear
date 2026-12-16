@@ -75,6 +75,19 @@ class Settings(BaseSettings):
     # HTTP
     cors_origins: list[str] = ["http://localhost:5173"]
 
+    @field_validator("cors_origins")
+    @classmethod
+    def _exact_origins(cls, origins: list[str]) -> list[str]:
+        """Only exact origins, written the way the browser sends them.
+
+        "*" would let any site call the API with the user's token, so it's refused at
+        startup. A browser's Origin header never ends in "/", so "https://jobbear.org/"
+        would never match: drop the slash instead of failing in a confusing way later.
+        """
+        if "*" in origins:
+            raise ValueError('CORS_ORIGINS must list exact origins, never "*"')
+        return [origin.rstrip("/") for origin in origins]
+
     @field_validator("google_client_secrets_path", "google_token_path")
     @classmethod
     def _resolve_secret_path(cls, path: Path) -> Path:

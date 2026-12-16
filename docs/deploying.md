@@ -103,12 +103,39 @@ gets its own subdomain:
 | `www.jobbear.org` | redirect to `jobbear.org` | nothing of its own |
 | `api.jobbear.org` | Railway API service | FastAPI |
 
-Checklist, in this order:
+### Now: DNS on Cloudflare, demo on jobbear.org
 
-1. **Pages:** project → **Custom domains → Set up a custom domain** → `jobbear.org`. If the
-   domain's DNS is on Cloudflare, Pages creates the record itself; otherwise add the
-   `CNAME` it shows at your registrar. Repeat for `www.jobbear.org`, then add a redirect rule
-   (**Rules → Redirect Rules**) from `www.jobbear.org/*` to `https://jobbear.org/$1`.
+The domain is registered at Vercel. Registration and renewal stay there; only the DNS moves
+to Cloudflare (free). Cloudflare DNS is what lets Pages add its own records and what Email
+Routing needs later for the forwarding inbox.
+
+1. **Add the domain to Cloudflare:** dashboard → **Add a domain** → `jobbear.org` → **Free**
+   plan. Cloudflare scans the records Vercel has now.
+2. **Compare the records:** Vercel → **Domains → jobbear.org → DNS Records**. Anything
+   there that you added yourself (an `MX` for email, a `TXT` for a verification) must also
+   be in Cloudflare's list; add what the scan missed. Records Vercel made for a Vercel
+   project can go.
+3. **DNSSEC:** if it's on at Vercel, turn it off before the switch, or the domain stops
+   resolving for a while. Turn it on again in Cloudflare (**DNS → Settings**) once the
+   domain is active there.
+4. **Switch the nameservers:** copy the two Cloudflare shows (`…ns.cloudflare.com`), then in
+   Vercel → **Domains → jobbear.org → Nameservers → Edit**, replace Vercel's with those two.
+5. **Wait for "Active":** Cloudflare emails you when it sees the change (usually under an
+   hour, up to a day). Nothing breaks meanwhile: the domain doesn't serve anything yet.
+6. **Pages:** project → **Custom domains → Set up a custom domain** → `jobbear.org`. With
+   the DNS on Cloudflare, Pages creates the record itself. Repeat for `www.jobbear.org`,
+   then add a redirect rule (**Rules → Redirect Rules**) from `www.jobbear.org/*` to
+   `https://jobbear.org/$1`.
+7. **Check:** `https://jobbear.org` opens the demo with a valid certificate, and
+   `https://www.jobbear.org/dashboard` redirects to `https://jobbear.org/dashboard`.
+
+### Later: the API on api.jobbear.org
+
+When the hosted backend goes live, in this order:
+
+1. **Pages:** switch the build command back to `npm run build` (the real app instead of the
+   demo). If the demo should stay online too, give it its own Pages project and a
+   subdomain such as `demo.jobbear.org`.
 2. **Railway:** API service → **Settings → Networking → Custom Domain** → `api.jobbear.org`.
    Railway shows a `CNAME` target; add it in DNS. On Cloudflare, set that record to
    **DNS only** (grey cloud) so Railway can issue its own certificate.
