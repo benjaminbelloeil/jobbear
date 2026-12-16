@@ -1,0 +1,13 @@
+# Cloudflare Worker that serves the built frontend (static files only, no server code).
+# Cloudflare's build runs `npm run build:demo` (or `npm run build`) in frontend/, then
+# `npx wrangler deploy`, which reads this file. See docs/deploying.md.
+
+# Must match the Worker's name in the Cloudflare dashboard.
+name = "jobbear"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./dist"
+# Unknown paths like /dashboard get index.html, so React Router can handle them.
+# public/_headers (copied into dist) still applies: security headers and asset caching.
+not_found_handling = "single-page-application"
