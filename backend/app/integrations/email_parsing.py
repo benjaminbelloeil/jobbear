@@ -180,14 +180,25 @@ class Forwarded:
     body: str
 
 
-def unwrap_forward(body: str) -> Forwarded | None:
-    """The original email inside a forward, or None if `body` is not a forward.
+# Subject prefixes mail clients put on a forward (English, Spanish, French, German).
+_FORWARD_SUBJECT = re.compile(r"^\s*(fwd?|rv|tr|wg)\s*:", re.IGNORECASE)
+
+
+def unwrap_forward(body: str, subject: str = "") -> Forwarded | None:
+    """The original email inside a forward, or None if this is not a forward.
+
+    Only real forwards: the subject says so (FW:, Fwd:, RV:, TR:, WG:), or the body *starts*
+    with the marker (an auto-forward). A reply ("RE: …") from Outlook also quotes the thread
+    under a "____ From:" block, a few lines down; unwrapping that would replace the
+    recruiter's reply with your own quoted message.
 
     Reads the header lines right after the marker until the first blank line. Needs a From
     with a real address; without one this is not a forward we can trust.
     """
     marker = _FORWARD_MARKER.search(body)
     if marker is None or marker.start() > _MAX_MARKER_OFFSET:
+        return None
+    if not _FORWARD_SUBJECT.match(subject) and body[: marker.start()].strip():
         return None
     lines = body[marker.end() :].lstrip("\n").split("\n")
     headers: dict[str, str] = {}

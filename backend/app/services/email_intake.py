@@ -67,7 +67,7 @@ def store_inbound_email(db: Session, payload: InboundEmail) -> Email | None:
 
     body = body_text(payload.text, payload.html)
     sender, subject, reply_to = payload.sender, payload.subject, payload.reply_to
-    forwarded = unwrap_forward(body)
+    forwarded = unwrap_forward(body, payload.subject)
     if forwarded is not None:
         sender, reply_to, body = forwarded.sender, forwarded.reply_to, forwarded.body
         subject = forwarded.subject or subject

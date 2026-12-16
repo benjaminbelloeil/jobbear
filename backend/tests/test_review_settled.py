@@ -126,6 +126,15 @@ def test_rematch_links_without_touching_status(db_session: Session) -> None:
         applied_at=date(2026, 9, 1),
         status=ApplicationStatus.REJECTED,
     )
+    rejected_at = NOW - timedelta(days=5)  # the stray email (30 days old) predates it
+    app.status_events.append(
+        StatusEvent(
+            from_status=ApplicationStatus.APPLIED,
+            to_status=ApplicationStatus.REJECTED,
+            source=EventSource.MANUAL,
+            occurred_at=rejected_at,
+        )
+    )
     db_session.add(app)
     stray = email(
         db_session,
@@ -143,7 +152,7 @@ def test_rematch_links_without_touching_status(db_session: Session) -> None:
     assert stray.snippet == "Let's talk"
     assert reviewed.application_id is None  # the human's decision stands
     assert app.status == ApplicationStatus.REJECTED
-    assert app.status_events == []
+    assert [event.occurred_at for event in app.status_events] == [rejected_at]
 
 
 def test_rematch_dry_run_reports_but_keeps_nothing(db_session: Session) -> None:

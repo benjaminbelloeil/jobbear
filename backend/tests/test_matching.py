@@ -1,6 +1,6 @@
 """Matching an email to its application (JOB-50, 4.4)."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -12,7 +12,14 @@ from app.integrations.matching import (
     match_email,
     sender_domain,
 )
-from app.models import Application, ApplicationStatus, Company, Email
+from app.models import (
+    Application,
+    ApplicationStatus,
+    Company,
+    Email,
+    EventSource,
+    StatusEvent,
+)
 
 # --- Pure string functions (no database) ---
 
@@ -208,12 +215,42 @@ def test_ghosted_application_can_come_back(db_session: Session, stripe: Company)
     assert match_application(db_session, "jobs@stripe.com", "Sorry for the delay") == app
 
 
-def test_company_without_open_application_links_the_closed_one(
+def _close(db: Session, app: Application, at: datetime) -> Application:
+    app.status_events.append(
+        StatusEvent(
+            from_status=ApplicationStatus.APPLIED,
+            to_status=app.status,
+            source=EventSource.MANUAL,
+            occurred_at=at,
+        )
+    )
+    db.flush()
+    return app
+
+
+CLOSED_AT = datetime(2026, 11, 1, tzinfo=UTC)
+BEFORE = CLOSED_AT - timedelta(days=20)
+AFTER = CLOSED_AT + timedelta(days=20)
+
+
+def test_old_email_links_the_closed_application(db_session: Session, stripe: Company) -> None:
+    # History: an email from before the closing still belongs to that application.
+    accepted = _close(
+        db_session, _application(db_session, stripe, status=ApplicationStatus.ACCEPTED), CLOSED_AT
+    )
+    match = match_application(db_session, "jobs@stripe.com", "Welcome", received_at=BEFORE)
+    assert match == accepted
+
+
+def test_newer_email_is_not_swallowed_by_a_closed_application(
     db_session: Session, stripe: Company
 ) -> None:
-    # History: an old email for an application that has since closed still belongs to it.
-    accepted = _application(db_session, stripe, status=ApplicationStatus.ACCEPTED)
-    assert match_application(db_session, "jobs@stripe.com", "Welcome aboard") == accepted
+    # After the rejection: maybe a re-application not added yet. Leave it for review.
+    _close(
+        db_session, _application(db_session, stripe, status=ApplicationStatus.REJECTED), CLOSED_AT
+    )
+    assert match_application(db_session, "jobs@stripe.com", "Thanks", received_at=AFTER) is None
+    assert match_application(db_session, "jobs@stripe.com", "Thanks") is None  # no date: no guess
 
 
 def test_an_open_application_wins_over_closed_ones(db_session: Session, stripe: Company) -> None:
@@ -225,10 +262,17 @@ def test_an_open_application_wins_over_closed_ones(db_session: Session, stripe: 
 def test_several_closed_applications_need_the_position_in_the_subject(
     db_session: Session, stripe: Company
 ) -> None:
-    _application(db_session, stripe, position="Backend", status=ApplicationStatus.REJECTED)
-    data = _application(db_session, stripe, position="Data", status=ApplicationStatus.REJECTED)
-    assert match_application(db_session, "jobs@stripe.com", "Update") is None
-    assert match_application(db_session, "jobs@stripe.com", "Your Data application") == data
+    for position in ("Backend", "Data"):
+        _close(
+            db_session,
+            _application(db_session, stripe, position=position, status=ApplicationStatus.REJECTED),
+            CLOSED_AT,
+        )
+    assert match_application(db_session, "jobs@stripe.com", "Update", received_at=BEFORE) is None
+    data = match_application(
+        db_session, "jobs@stripe.com", "Your Data application", received_at=BEFORE
+    )
+    assert data is not None and data.position == "Data"
 
 
 def test_workday_local_part_names_the_company(db_session: Session) -> None:

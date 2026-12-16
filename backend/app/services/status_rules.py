@@ -151,7 +151,10 @@ def change_status(
     application.status = to_status
     application.next_action = default_next_action(to_status)
     when = occurred_at or datetime.now(UTC)
-    application.last_activity_at = when
+    # Never backwards: applying an old email must not make a busy application look stale
+    # to ghosting and "Needs you".
+    previous = application.last_activity_at
+    application.last_activity_at = max(previous, when) if previous else when
 
     status_event = StatusEvent(
         application=application,

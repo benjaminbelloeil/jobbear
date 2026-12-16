@@ -25,14 +25,17 @@ Rules, in order:
        - several: the one whose position appears in the subject, if exactly one does;
        - otherwise None, and the email waits in the review queue.
        If the company has no open application at all, the same rule runs on its CLOSED ones
-       (rejected, withdrawn, accepted). That links history: a confirmation from months ago
-       for an application that was rejected since. It is safe because the status rules
+       (rejected, withdrawn, accepted), but only for an email received before that
+       application's last status change. That links history (a confirmation from months
+       ago for an application rejected since) without swallowing a newer email about a
+       re-application you haven't added yet. It is safe because the status rules
        refuse moving a closed application backwards, and review_queue.is_settled keeps such
        old emails out of the inbox.
 """
 
 import re
 from collections.abc import Sequence
+from datetime import datetime
 from email.utils import parseaddr
 
 from sqlalchemy import func, select
@@ -252,10 +255,21 @@ def _pick(applications: Sequence[Application], subject: str) -> Application | No
     return named[0] if len(named) == 1 else None
 
 
-def _application_for_company(db: Session, company: Company, subject: str) -> Application | None:
+def _closed_before(application: Application, received_at: datetime) -> bool:
+    """True if the email predates the application's last status change: it is history."""
+    if not application.status_events:
+        return False
+    return received_at < max(event.occurred_at for event in application.status_events)
+
+
+def _application_for_company(
+    db: Session, company: Company, subject: str, received_at: datetime | None = None
+) -> Application | None:
     """Rule 3: the company's one open application, or the one named in the subject.
 
-    With no open application, the same choice among its closed ones (see the docstring).
+    With no open application, the same choice among its closed ones, but only for an email
+    that predates the closing (history). A newer email is about something new, maybe a
+    re-application you haven't added yet, so it stays unmatched for the review queue.
     """
     applications = db.scalars(
         select(Application)
@@ -265,11 +279,17 @@ def _application_for_company(db: Session, company: Company, subject: str) -> App
     open_ones = [app for app in applications if app.status in OPEN_STATUSES]
     if open_ones:
         return _pick(open_ones, subject)
-    return _pick(applications, subject)
+    if received_at is None:
+        return None
+    return _pick([app for app in applications if _closed_before(app, received_at)], subject)
 
 
 def match_application(
-    db: Session, sender: str, subject: str, reply_to: str | None = None
+    db: Session,
+    sender: str,
+    subject: str,
+    reply_to: str | None = None,
+    received_at: datetime | None = None,
 ) -> Application | None:
     """Find the application an email is about (see the module docstring), or None."""
     company = None
@@ -290,9 +310,11 @@ def match_application(
 
     if company is None:
         return None
-    return _application_for_company(db, company, subject)
+    return _application_for_company(db, company, subject, received_at)
 
 
 def match_email(db: Session, email: Email) -> Application | None:
     """Match a stored Email row (for the intake -> match -> classify chain in 5.2)."""
-    return match_application(db, email.sender, email.subject, email.reply_to)
+    return match_application(
+        db, email.sender, email.subject, email.reply_to, received_at=email.received_at
+    )

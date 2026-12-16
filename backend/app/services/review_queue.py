@@ -70,10 +70,19 @@ def is_settled(email: Email, threshold: float) -> bool:
     if implied is not None and implied == application.status:
         return True
 
-    if application.status in CLOSED_STATUSES and application.status_events:
-        latest = max(event.occurred_at for event in application.status_events)
-        return email.received_at < latest
-    return False
+    return is_history(email, application)
+
+
+def is_history(email: Email, application: Application) -> bool:
+    """The application is closed and the email arrived before its last status change.
+
+    Such an email is a record of the past: it is linked, never asked about, and never
+    changes the status (the sync checks this too: REJECTED -> OA is an allowed late reply,
+    so without the check an old OA email would reopen a rejected application today).
+    """
+    if application.status not in CLOSED_STATUSES or not application.status_events:
+        return False
+    return email.received_at < max(event.occurred_at for event in application.status_events)
 
 
 class EmailNotFoundError(Exception):

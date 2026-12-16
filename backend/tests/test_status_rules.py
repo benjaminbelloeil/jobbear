@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -62,3 +64,21 @@ def test_change_status_blocked_move_raises_and_changes_nothing(
         )
     assert application.status == ApplicationStatus.APPLIED
     assert len(application.status_events) == 0
+
+
+def test_an_older_event_never_moves_last_activity_back(
+    db_session: Session, application: Application
+) -> None:
+    recent = datetime(2026, 12, 10, tzinfo=UTC)
+    application.last_activity_at = recent
+
+    event = change_status(
+        db_session,
+        application,
+        ApplicationStatus.INTERVIEWING,
+        EventSource.EMAIL,
+        occurred_at=datetime(2026, 10, 1, tzinfo=UTC),  # an old email applied today
+    )
+
+    assert event.occurred_at == datetime(2026, 10, 1, tzinfo=UTC)
+    assert application.last_activity_at == recent

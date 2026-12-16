@@ -41,7 +41,7 @@ from app.integrations.classifier import (
 from app.integrations.matching import match_email
 from app.models import Application, Email, EventSource
 from app.schemas.email import EmailSyncResult
-from app.services.review_queue import is_settled
+from app.services.review_queue import is_history, is_settled
 from app.services.status_rules import InvalidTransitionError, change_status
 
 logger = logging.getLogger(__name__)
@@ -104,7 +104,11 @@ def process_email(
     email.confidence = result.confidence
 
     auto_updated = False
-    if application is not None and should_auto_update(result, threshold):
+    if (
+        application is not None
+        and should_auto_update(result, threshold)
+        and not is_history(email, application)
+    ):
         auto_updated = _apply_status(db, email, application, result)
 
     email.processed_at = now

@@ -198,21 +198,18 @@ def test_confirmation_and_other_never_change_status(
 def test_invalid_transition_is_left_for_review_not_an_error(
     db_session: Session, company: Company
 ) -> None:
-    # ACCEPTED -> REJECTED is not in ALLOWED_TRANSITIONS: a confident rejection for an
-    # accepted job contradicts the status, so a human decides. (A second OFFER email for an
-    # OFFER application is not asked about: the status already says it, see is_settled.)
+    # OFFER -> OA is not in ALLOWED_TRANSITIONS: an assessment invite for an application
+    # that already has an offer contradicts the status, so a human decides.
     application = Application(
         company=company,
         position="Backend Engineer",
-        status=ApplicationStatus.ACCEPTED,
-        next_action=NextAction.NONE,
+        status=ApplicationStatus.OFFER,
+        next_action=NextAction.DECIDE,
         applied_at=NOW.date(),
     )
     db_session.add(application)
-    email = make_email(db_session, "Update on your application")
-    classify, _ = fake_classifier(
-        {"Update on your application": (EmailClassification.REJECTION, 0.99)}
-    )
+    email = make_email(db_session, "Your coding assessment")
+    classify, _ = fake_classifier({"Your coding assessment": (EmailClassification.OA_INVITE, 0.99)})
 
     result = run(db_session, classify)
 
@@ -222,7 +219,7 @@ def test_invalid_transition_is_left_for_review_not_an_error(
         1,
         0,
     )
-    assert application.status == ApplicationStatus.ACCEPTED
+    assert application.status == ApplicationStatus.OFFER
     assert events_for(db_session, application) == []
     assert email.application_id == application.id
     assert email.processed_at == NOW
@@ -393,3 +390,32 @@ def test_run_email_sync_uses_the_given_classifier_and_clock(
 
     assert result.auto_updated == 1
     assert email.processed_at == NOW
+
+
+def test_old_email_never_reopens_a_closed_application(
+    db_session: Session, company: Company
+) -> None:
+    # REJECTED -> OA is allowed (a late reply), but this OA email predates the rejection.
+    application = Application(
+        company=company,
+        position="Backend Engineer",
+        status=ApplicationStatus.REJECTED,
+        next_action=NextAction.NONE,
+        applied_at=(NOW - timedelta(days=90)).date(),
+    )
+    application.status_events.append(
+        StatusEvent(
+            from_status=ApplicationStatus.APPLIED,
+            to_status=ApplicationStatus.REJECTED,
+            source=EventSource.MANUAL,
+            occurred_at=NOW - timedelta(days=10),
+        )
+    )
+    db_session.add(application)
+    make_email(db_session, "Your coding assessment", received_at=NOW - timedelta(days=60))
+    classify, _ = fake_classifier({"Your coding assessment": (EmailClassification.OA_INVITE, 0.99)})
+
+    result = run(db_session, classify)
+
+    assert (result.matched, result.auto_updated, result.needs_review) == (1, 0, 0)
+    assert application.status == ApplicationStatus.REJECTED
