@@ -23,7 +23,7 @@ describe('VerifySignIn', () => {
     renderVerify('?token=abc')
 
     expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
-    const [, init] = fetchMock.mock.calls[0]
+    const init = fetchMock.mock.calls[0]?.[1]
     expect(JSON.parse(String(init?.body))).toEqual({ token: 'abc' })
     // Not ticked on /login: the session ends with the browser tab.
     expect(sessionStorage.getItem('jobbear.token')).toBe('jwt-123')

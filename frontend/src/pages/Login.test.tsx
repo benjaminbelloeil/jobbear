@@ -35,7 +35,7 @@ describe('Login', () => {
 
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
     expect(screen.getByText('me@example.com')).toBeInTheDocument()
-    const [, init] = fetchMock.mock.calls[0]
+    const init = fetchMock.mock.calls[0]?.[1]
     expect(JSON.parse(String(init?.body))).toEqual({ email: 'me@example.com' })
     // No token yet: you only get one by opening the link.
     expect(tokenStorage.get()).toBeNull()
