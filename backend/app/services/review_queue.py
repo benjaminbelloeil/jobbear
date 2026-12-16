@@ -4,7 +4,9 @@ An email lands in the queue when the pipeline could not act on it alone:
     - it is unmatched (no application_id), or
     - it is matched but the classifier was unsure (confidence below the threshold, or no
       confidence at all yet: NULL must count as unsure, because `NULL < 0.8` is NULL in SQL
-      and would silently drop the row).
+      and would silently drop the row), or
+    - it is matched and confident, its label implies a status, but no status event is linked
+      to it: the sync tried and the transition was refused, so the user should decide.
 Once the user applies or dismisses it, `reviewed_at` is set and it leaves the queue for good.
 
 Idempotency: a reviewed email is closed. Applying or dismissing it again raises
@@ -20,12 +22,24 @@ instead of both passing the check and writing two status events.
 
 from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.models import Application, ApplicationStatus, Email, EventSource
+from app.integrations.classifier import status_for_classification
+from app.models import (
+    Application,
+    ApplicationStatus,
+    Email,
+    EmailClassification,
+    EventSource,
+    StatusEvent,
+)
 from app.services.status_rules import change_status
+
+# Labels that imply a status change (OA_INVITE, INTERVIEW_INVITE, REJECTION, OFFER), taken
+# from the classifier's own mapping so the two can't drift apart.
+STATUS_LABELS = [c for c in EmailClassification if status_for_classification(c) is not None]
 
 
 class EmailNotFoundError(Exception):
@@ -62,6 +76,13 @@ def list_review_queue(db: Session, threshold: float | None = None) -> list[Email
                 Email.application_id.is_(None),
                 Email.confidence.is_(None),
                 Email.confidence < threshold,
+                # Confident and matched, but the sync wrote no event: the transition was
+                # refused (e.g. OFFER -> OFFER, or a REJECTION on an ACCEPTED application).
+                # The email still claims something the status doesn't show, so ask.
+                and_(
+                    Email.classification.in_(STATUS_LABELS),
+                    ~select(StatusEvent.id).where(StatusEvent.email_id == Email.id).exists(),
+                ),
             ),
         )
         # id breaks ties so two emails with the same received_at keep a stable order.

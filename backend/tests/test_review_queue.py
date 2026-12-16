@@ -17,6 +17,7 @@ from app.models import (
     EventSource,
     StatusEvent,
 )
+from app.services.status_rules import change_status
 
 THRESHOLD = settings.classifier_confidence_threshold
 BASE_TIME = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -88,6 +89,49 @@ def test_confident_matched_email_is_not_in_the_queue(
 ) -> None:
     # Exactly at the threshold counts as confident, like should_auto_update.
     make_email(db_session, application=application, confidence=confidence)
+    assert queue_ids(client) == []
+
+
+def test_confident_email_whose_status_change_was_refused_is_in_the_queue(
+    client: TestClient, db_session: Session, application: Application
+) -> None:
+    # The sync saw a confident OFFER but wrote no event (the transition was refused).
+    email = make_email(
+        db_session,
+        application=application,
+        confidence=0.95,
+        classification=EmailClassification.OFFER,
+    )
+    assert queue_ids(client) == [email.id]
+
+
+def test_confident_email_with_its_status_event_is_not_in_the_queue(
+    client: TestClient, db_session: Session, application: Application
+) -> None:
+    # The sync auto-applied it: the event linked to the email proves it acted.
+    email = make_email(
+        db_session,
+        application=application,
+        confidence=0.95,
+        classification=EmailClassification.OA_INVITE,
+    )
+    event = change_status(db_session, application, ApplicationStatus.OA, EventSource.EMAIL)
+    event.email_id = email.id
+    db_session.flush()
+    assert queue_ids(client) == []
+
+
+@pytest.mark.parametrize(
+    "classification", [EmailClassification.CONFIRMATION, EmailClassification.OTHER]
+)
+def test_confident_email_without_a_status_label_is_not_in_the_queue(
+    client: TestClient,
+    db_session: Session,
+    application: Application,
+    classification: EmailClassification,
+) -> None:
+    # Nothing to change, so no event is expected and nothing to ask about.
+    make_email(db_session, application=application, confidence=0.95, classification=classification)
     assert queue_ids(client) == []
 
 
