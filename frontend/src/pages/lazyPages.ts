@@ -18,6 +18,7 @@ const loaders = {
   profile: () => import('./Profile'),
   settings: () => import('./Settings'),
   login: () => import('./Login'),
+  welcome: () => import('./Welcome'),
 }
 
 export const Dashboard = lazy(loaders.dashboard)
@@ -28,6 +29,7 @@ export const Calendar = lazy(loaders.calendar)
 export const Resumes = lazy(loaders.resumes)
 export const Inbox = lazy(loaders.inbox)
 export const Profile = lazy(loaders.profile)
+export const Welcome = lazy(loaders.welcome)
 export const Settings = lazy(loaders.settings)
 export const Login = lazy(loaders.login)
 

@@ -11,7 +11,16 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api import applications, auth, companies, emails, events, stats, system
+from app.api import (
+    applications,
+    auth,
+    companies,
+    emails,
+    events,
+    preferences,
+    stats,
+    system,
+)
 from app.api.deps import get_current_user
 from app.config import settings
 from app.db import get_db
@@ -72,6 +81,7 @@ def create_app() -> FastAPI:
         stats.router,
         emails.router,
         system.router,
+        preferences.router,
     ):
         app.include_router(router, dependencies=protected)
 

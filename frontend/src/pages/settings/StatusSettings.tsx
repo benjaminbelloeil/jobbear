@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import Icon, { type IconName } from '../../components/Icon'
 import ErrorPanel from '../../components/states/ErrorPanel'
@@ -182,6 +183,13 @@ export default function StatusSettings() {
           <CheckRow key={check.id} check={check} />
         ))}
       </ul>
+
+      <p className="mt-2 border-t border-birch-200 pt-5 text-sm text-bark-500">
+        Setting JobBear up for the first time, or after a change?{' '}
+        <Link to="/welcome" className="font-semibold text-bark underline underline-offset-4">
+          Open the setup checklist
+        </Link>
+      </p>
     </section>
   )
 }

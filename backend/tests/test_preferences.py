@@ -1,0 +1,125 @@
+"""Tests for /preferences, /onboarding and the weekly goal they feed into /stats/weekly.
+
+Settings come from model_copy, so nothing here depends on your .env; Gmail stays off
+(conftest), so the email check reads the forwarding secret.
+"""
+
+from datetime import UTC, date, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models import Application, Company, Email
+from app.schemas.preferences import PreferencesUpdate
+from app.services.preferences import (
+    effective_weekly_goal,
+    onboarding_status,
+    update_preferences,
+)
+
+NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def known_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "weekly_goal", 35)
+    monkeypatch.setattr(settings, "inbound_email_secret", "secret")
+    monkeypatch.setattr(settings, "ai_provider", "gemini")
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+
+
+def items(db: Session) -> dict[str, bool]:
+    return {item.id: item.done for item in onboarding_status(db, settings).items}
+
+
+def test_fresh_install_has_nothing_done_but_the_ai_key(db_session: Session) -> None:
+    status = onboarding_status(db_session, settings)
+    assert status.completed_at is None
+    assert items(db_session) == {"email": False, "ai": True, "applications": False, "goal": False}
+
+
+def test_checklist_follows_real_state(db_session: Session) -> None:
+    company = Company(name="Nimbus")
+    db_session.add_all(
+        [
+            Application(company=company, position="Engineer", applied_at=date(2026, 12, 1)),
+            Email(message_id="<a@x>", sender="a@nimbus.example", subject="Hi", received_at=NOW),
+        ]
+    )
+    db_session.flush()
+    update_preferences(db_session, settings, PreferencesUpdate(weekly_goal=20), NOW)
+
+    assert items(db_session) == {"email": True, "ai": True, "applications": True, "goal": True}
+    details = {item.id: item.detail for item in onboarding_status(db_session, settings).items}
+    assert details["applications"] == "1 application tracked."
+    assert details["goal"] == "20 applications a week."
+
+
+def test_email_not_done_while_no_way_in(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "inbound_email_secret", "")
+    db_session.add(Email(message_id="<a@x>", sender="a@b.example", subject="Hi", received_at=NOW))
+    db_session.flush()
+
+    email = onboarding_status(db_session, settings).items[0]
+
+    assert email.done is False
+    assert "INBOUND_EMAIL_SECRET" in email.detail  # the fix, not just the problem
+
+
+def test_goal_falls_back_to_env_until_chosen(db_session: Session) -> None:
+    assert effective_weekly_goal(db_session, settings) == 35
+    update_preferences(db_session, settings, PreferencesUpdate(weekly_goal=12), NOW)
+    assert effective_weekly_goal(db_session, settings) == 12
+
+
+def test_finishing_keeps_the_first_time_and_false_reopens(db_session: Session) -> None:
+    first = update_preferences(
+        db_session, settings, PreferencesUpdate(onboarding_completed=True), NOW
+    )
+    later = datetime(2026, 12, 17, tzinfo=UTC)
+    again = update_preferences(
+        db_session, settings, PreferencesUpdate(onboarding_completed=True), later
+    )
+    assert first.onboarding_completed_at == again.onboarding_completed_at == NOW
+
+    reopened = update_preferences(
+        db_session, settings, PreferencesUpdate(onboarding_completed=False), later
+    )
+    assert reopened.onboarding_completed_at is None
+
+
+def test_preferences_endpoints(client: TestClient) -> None:
+    fresh = client.get("/preferences").json()
+    assert fresh == {
+        "weekly_goal": 35,
+        "weekly_goal_chosen": False,
+        "onboarding_completed_at": None,
+    }
+
+    saved = client.patch("/preferences", json={"weekly_goal": 15, "onboarding_completed": True})
+    assert saved.status_code == 200
+    assert saved.json()["weekly_goal"] == 15
+    assert saved.json()["weekly_goal_chosen"] is True
+    assert saved.json()["onboarding_completed_at"] is not None
+
+    assert client.get("/stats/weekly", params={"weeks": 1}).json()["goal"] == 15
+
+
+@pytest.mark.parametrize("goal", [0, 201, -3])
+def test_goal_out_of_range_is_422(client: TestClient, goal: int) -> None:
+    assert client.patch("/preferences", json={"weekly_goal": goal}).status_code == 422
+
+
+def test_onboarding_endpoint(client: TestClient) -> None:
+    body = client.get("/onboarding").json()
+    assert [item["id"] for item in body["items"]] == ["email", "ai", "applications", "goal"]
+
+
+def test_new_endpoints_need_login(anon_client: TestClient) -> None:
+    assert anon_client.get("/preferences").status_code == 401
+    assert anon_client.patch("/preferences", json={}).status_code == 401
+    assert anon_client.get("/onboarding").status_code == 401

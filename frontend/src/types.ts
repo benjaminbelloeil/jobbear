@@ -191,3 +191,31 @@ export interface ReviewApplyRequest {
   application_id?: number | null
   to_status?: ApplicationStatus | null
 }
+
+/** GET/PATCH /preferences: the user's in-app choices. */
+export interface Preferences {
+  /** The goal in effect: the user's choice, or the server default. */
+  weekly_goal: number
+  /** False while weekly_goal is only the server default. */
+  weekly_goal_chosen: boolean
+  onboarding_completed_at: string | null
+}
+
+export interface PreferencesUpdate {
+  weekly_goal?: number
+  /** true = finished or skipped setup; false = run it again. */
+  onboarding_completed?: boolean
+}
+
+/** One row of the setup checklist, computed from real state on the server. */
+export interface OnboardingItem {
+  id: 'email' | 'ai' | 'applications' | 'goal'
+  label: string
+  done: boolean
+  detail: string
+}
+
+export interface OnboardingStatus {
+  completed_at: string | null
+  items: OnboardingItem[]
+}

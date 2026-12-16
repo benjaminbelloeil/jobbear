@@ -13,6 +13,9 @@ import type {
   Company,
   Email,
   EmailSyncResult,
+  OnboardingStatus,
+  Preferences,
+  PreferencesUpdate,
   ReviewApplyRequest,
   SourceStat,
   StatsSummary,
@@ -38,6 +41,12 @@ import {
  * show up on every page, and vanish on reload. Visitors can try every button safely.
  */
 const db = {
+  // The demo starts set up, so it opens on the dashboard; /welcome still works.
+  preferences: {
+    weekly_goal: sampleWeekly.goal,
+    weekly_goal_chosen: true,
+    onboarding_completed_at: '2026-10-01T09:00:00Z' as string | null,
+  },
   applications: [...sampleApplications],
   events: [...sampleEvents],
   emails: [...sampleEmails],
@@ -139,7 +148,9 @@ export const demoApi = {
   },
 
   weekly(): WeeklyStats {
-    return sampleWeekly
+    // The goal line follows the goal saved in onboarding or settings, like the API.
+    const goal = db.preferences.weekly_goal
+    return { ...sampleWeekly, goal, weeks: sampleWeekly.weeks.map((week) => ({ ...week, goal })) }
   },
 
   sources(): SourceStat[] {
@@ -315,6 +326,60 @@ export const demoApi = {
           state: 'ok',
           message: 'On, every 60 minutes.',
         }),
+      ],
+    }
+  },
+
+  preferences(): Preferences {
+    return { ...db.preferences }
+  },
+
+  updatePreferences(body: PreferencesUpdate): Preferences {
+    if (body.weekly_goal !== undefined) {
+      db.preferences.weekly_goal = body.weekly_goal
+      db.preferences.weekly_goal_chosen = true
+    }
+    if (body.onboarding_completed === true) {
+      db.preferences.onboarding_completed_at ??= nowIso()
+    } else if (body.onboarding_completed === false) {
+      db.preferences.onboarding_completed_at = null
+    }
+    return demoApi.preferences()
+  },
+
+  onboarding(): OnboardingStatus {
+    const apps = db.applications.length
+    const emails = db.emails.length
+    const goal = db.preferences.weekly_goal_chosen ? db.preferences.weekly_goal : null
+    return {
+      completed_at: db.preferences.onboarding_completed_at,
+      items: [
+        {
+          id: 'email',
+          label: 'Connect your email',
+          done: emails > 0,
+          detail: `${emails} ${emails === 1 ? 'email' : 'emails'} received.`,
+        },
+        {
+          id: 'ai',
+          label: 'AI can sort your emails',
+          done: true,
+          detail: 'Gemini key is set. Use “Test AI” to make one real call.',
+        },
+        {
+          id: 'applications',
+          label: 'Add your applications',
+          done: apps > 0,
+          detail: apps
+            ? `${apps} ${apps === 1 ? 'application' : 'applications'} tracked.`
+            : 'None yet.',
+        },
+        {
+          id: 'goal',
+          label: 'Set a weekly goal',
+          done: goal !== null,
+          detail: goal !== null ? `${goal} applications a week.` : 'Not set yet.',
+        },
       ],
     }
   },
