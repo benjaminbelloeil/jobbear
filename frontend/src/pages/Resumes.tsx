@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import RateTable from '../components/charts/RateTable'
+import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
@@ -13,6 +14,7 @@ import {
   sampleResumes,
   type SampleResume,
 } from '../sample/data'
+import { isDemo } from '../mode'
 
 const plainDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 const percent = (rate: number) => `${Math.round(rate * 100)}%`
@@ -365,7 +367,30 @@ function VersionDetail({
   )
 }
 
+/**
+ * Resume versions are a v2 feature with no backend yet. The demo shows the finished idea on
+ * sample data; a real build must not, because sample numbers there read as your own.
+ */
 export default function Resumes() {
+  return isDemo() ? <ResumesDemo /> : <ResumesComingSoon />
+}
+
+function ResumesComingSoon() {
+  return (
+    <>
+      <PageHeader
+        title="Resumes"
+        description="Every version you've sent, and which one gets replies."
+      />
+      <EmptyState title="Resume versions are on the way">
+        You'll upload each version you send and see which one gets replies, the same way the
+        dashboard compares sources. Nothing is tracked here yet.
+      </EmptyState>
+    </>
+  )
+}
+
+function ResumesDemo() {
   // TODO(me): replace the sample list with a query for the user's resume versions and their
   //   per-version response and interview rates. "Upload a version" opens a file picker and
   //   uploads the PDF; "Download" fetches the stored file.

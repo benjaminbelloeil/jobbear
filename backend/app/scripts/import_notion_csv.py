@@ -147,6 +147,54 @@ def parse_notion_date(raw: str) -> date | None:
     return None
 
 
+def applied_moment(applied_at: date) -> datetime:
+    """The timestamp for "applied on this day": noon UTC, not midnight.
+
+    Notion only has a date. Midnight UTC is the evening before anywhere west of UTC, so
+    the timeline showed every imported application a day early. Noon UTC lands on the same
+    calendar day from UTC-11 to UTC+11.
+    """
+    return datetime.combine(applied_at, time(12), tzinfo=UTC)
+
+
+def repair_imported_dates(db: Session, dry_run: bool = False) -> tuple[int, int]:
+    """Fix applications imported before the date fixes above. Returns (apps, events) fixed.
+
+    Only touches applications whose whole history came from the import (every event has
+    the import note), so anything you changed by hand since the import is left alone.
+    For those it sets last_activity_at, and the creation event's occurred_at, to
+    applied_moment(applied_at). Safe to run twice: the second run changes nothing.
+    """
+    apps_fixed = 0
+    events_fixed = 0
+    imported = db.scalars(
+        select(Application).where(
+            Application.status_events.any(
+                (StatusEvent.from_status.is_(None)) & (StatusEvent.note == IMPORT_NOTE)
+            )
+        )
+    ).all()
+    for application in imported:
+        if any(event.note != IMPORT_NOTE for event in application.status_events):
+            continue
+        moment = applied_moment(application.applied_at)
+        changed = False
+        if application.last_activity_at != moment:
+            application.last_activity_at = moment
+            changed = True
+        for event in application.status_events:
+            if event.from_status is None and event.occurred_at != moment:
+                event.occurred_at = moment
+                events_fixed += 1
+                changed = True
+        apps_fixed += int(changed)
+    if dry_run:
+        db.rollback()
+    else:
+        db.commit()
+    return apps_fixed, events_fixed
+
+
 def status_path(target: ApplicationStatus) -> list[ApplicationStatus]:
     """Shortest list of allowed steps from APPLIED to `target` (APPLIED itself excluded).
 
@@ -253,7 +301,7 @@ def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportRepo
                 report.duplicates += 1
                 continue
 
-            applied_dt = datetime.combine(applied_at, time.min, tzinfo=UTC)
+            applied_dt = applied_moment(applied_at)
             application = Application(
                 company=company,
                 position=position,
@@ -276,6 +324,9 @@ def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportRepo
             db.add(application)
             for step in status_path(status):
                 change_status(db, application, step, EventSource.SYSTEM, note=IMPORT_NOTE)
+            # change_status stamps last_activity_at with "now" (the import run). Notion has no
+            # date for the later steps, so the applied date is the last activity we know of.
+            application.last_activity_at = applied_dt
             if next_action is not None:
                 application.next_action = next_action
             # Flush per row so the duplicate check sees rows created earlier in this file
@@ -292,15 +343,32 @@ def import_csv(db: Session, csv_path: Path, dry_run: bool = False) -> ImportRepo
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    parser.add_argument("csv_path", type=Path)
+    parser.add_argument("csv_path", type=Path, nargs="?")
     parser.add_argument("--dry-run", action="store_true", help="Parse and report; write nothing.")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--repair-dates",
+        action="store_true",
+        help="Fix the dates of applications imported before the date fix (no CSV needed).",
+    )
+    args = parser.parse_args(argv)
+    if not args.repair_dates and args.csv_path is None:
+        parser.error("csv_path is required unless --repair-dates is given")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     from app.db import SessionLocal
 
     args = parse_args(argv)
+    if args.repair_dates:
+        db = SessionLocal()
+        try:
+            apps, events = repair_imported_dates(db, dry_run=args.dry_run)
+        finally:
+            db.close()
+        verb = "Would fix" if args.dry_run else "Fixed"
+        print(f"{verb} {apps} application(s) and {events} applied event(s).")
+        return 0
     if not args.csv_path.is_file():
         print(f"error: {args.csv_path} is not a file", file=sys.stderr)
         return 2

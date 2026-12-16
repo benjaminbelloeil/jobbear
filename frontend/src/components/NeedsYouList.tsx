@@ -42,7 +42,9 @@ function Row({ item, index }: { item: NeedsYouItem; index: number }) {
         <span className="min-w-0 flex-1">
           <span className="block font-medium">{item.action}</span>
           <span className="block truncate text-sm text-bark-500">
-            {item.who}, {item.what.charAt(0).toLowerCase() + item.what.slice(1)}
+            {/* Shown as given: `what` is either a phrase its producer already writes in
+                lowercase ("no reply in 9 days") or a position title, which must keep its case. */}
+            {item.who}, {item.what}
           </span>
           {/* Small screens: the date sits under the text instead of beside it. */}
           <span

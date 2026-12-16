@@ -92,7 +92,23 @@ describe('needsYouFrom', () => {
       NOW,
     )
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ applicationId: 2, when: 'Today', what: 'No reply in 14 days' })
+    expect(items[0]).toMatchObject({ applicationId: 2, when: 'Today', what: 'no reply in 14 days' })
+  })
+
+  it('keeps the position title exactly as typed (no lowercasing)', () => {
+    const items = needsYouFrom(
+      [
+        makeApplication({
+          id: 3,
+          position: 'AI Native Software Engineer',
+          next_action: 'PREPARE_INTERVIEW',
+          status: 'INTERVIEWING',
+          last_activity_at: '2026-12-14T09:00:00Z',
+        }),
+      ],
+      NOW,
+    )
+    expect(items[0]?.what).toBe('AI Native Software Engineer')
   })
 })
 
