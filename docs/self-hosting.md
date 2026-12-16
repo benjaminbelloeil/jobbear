@@ -71,7 +71,9 @@ docker compose exec backend alembic upgrade head
 The first command builds and starts the containers. The second creates the database tables;
 run it again after every update.
 
-- App: http://localhost:5173 (log in with `ADMIN_EMAIL` and your password)
+- App: http://localhost:5173. Sign in with `ADMIN_EMAIL`: with `EMAIL_PROVIDER=log` the
+  sign-in link is printed in the backend's log (`docker compose logs backend`, look for
+  "Sign-in link"), so you don't need an email service.
 - API docs: http://localhost:8000/docs
 
 ## 3. Connect Gmail
