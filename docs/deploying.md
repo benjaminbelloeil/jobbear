@@ -39,8 +39,10 @@ Railway Postgres
    |---|---|
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (reference variable; `config.py` switches it to psycopg 3) |
    | `JWT_SECRET` | a fresh one: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
-   | `ADMIN_EMAIL` | your login email |
-   | `ADMIN_PASSWORD_HASH` | a fresh argon2 hash (see `.env.example`). Paste it raw, no quotes |
+   | `ADMIN_EMAIL` | your sign-in email (the owner's account) |
+   | `APP_URL` | the frontend's address, e.g. `https://app.jobbear.org`: sign-in links point there |
+   | `EMAIL_PROVIDER` / `RESEND_API_KEY` / `EMAIL_FROM` | `resend`, your Resend key, a sender on your verified domain |
+   | `SIGNUP_OPEN` | `false` until passes are on sale; then `true` |
    | `CORS_ORIGINS` | `["https://<your-project>.pages.dev"]`, plus any custom domain |
    | `ANTHROPIC_API_KEY` | your key |
    | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true` |

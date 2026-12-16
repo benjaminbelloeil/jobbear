@@ -2,24 +2,27 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import DbSession
+from app.api.deps import CurrentUser, DbSession
 from app.models.company import Company
 from app.schemas.company import CompanyCreate, CompanyRead, CompanyUpdate
+from app.services.ownership import get_owned
 
 router = APIRouter(prefix="/companies", tags=["companies"])
 
 
 @router.get("", response_model=list[CompanyRead])
-def list_companies(db: DbSession) -> list[CompanyRead]:
+def list_companies(db: DbSession, user: CurrentUser) -> list[CompanyRead]:
     """Return all companies ordered by name."""
-    db_companies = db.scalars(select(Company).order_by(Company.name)).all()
+    db_companies = db.scalars(
+        select(Company).where(Company.user_id == user.id).order_by(Company.name)
+    ).all()
     return [CompanyRead.model_validate(db_company) for db_company in db_companies]
 
 
 @router.post("", response_model=CompanyRead, status_code=status.HTTP_201_CREATED)
-def create_company(payload: CompanyCreate, db: DbSession) -> CompanyRead:
+def create_company(payload: CompanyCreate, db: DbSession, user: CurrentUser) -> CompanyRead:
     """Create a company. Return 409 if the name already exists."""
-    db_company = Company(**payload.model_dump())
+    db_company = Company(**payload.model_dump(), user_id=user.id)
     db.add(db_company)
     try:
         db.commit()
@@ -34,9 +37,9 @@ def create_company(payload: CompanyCreate, db: DbSession) -> CompanyRead:
 
 
 @router.get("/{company_id}", response_model=CompanyRead)
-def get_company(company_id: int, db: DbSession) -> CompanyRead:
+def get_company(company_id: int, db: DbSession, user: CurrentUser) -> CompanyRead:
     """Return one company or 404."""
-    db_company = db.get(Company, company_id)
+    db_company = get_owned(db, Company, company_id, user.id)
     if db_company is None:
         raise HTTPException(
             status_code=404,
@@ -46,9 +49,11 @@ def get_company(company_id: int, db: DbSession) -> CompanyRead:
 
 
 @router.patch("/{company_id}", response_model=CompanyRead)
-def update_company(company_id: int, payload: CompanyUpdate, db: DbSession) -> CompanyRead:
+def update_company(
+    company_id: int, payload: CompanyUpdate, db: DbSession, user: CurrentUser
+) -> CompanyRead:
     """Apply only the fields that were sent (`payload.model_dump(exclude_unset=True)`)."""
-    db_company = db.get(Company, company_id)
+    db_company = get_owned(db, Company, company_id, user.id)
     if db_company is None:
         raise HTTPException(
             status_code=404,
@@ -77,9 +82,9 @@ def update_company(company_id: int, payload: CompanyUpdate, db: DbSession) -> Co
 
 
 @router.delete("/{company_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_company(company_id: int, db: DbSession) -> None:
+def delete_company(company_id: int, db: DbSession, user: CurrentUser) -> None:
     """Delete a company. Decide: block (409) if it still has applications, or cascade?"""
-    db_company = db.get(Company, company_id)
+    db_company = get_owned(db, Company, company_id, user.id)
     if db_company is None:
         raise HTTPException(
             status_code=404,

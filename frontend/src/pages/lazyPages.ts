@@ -18,6 +18,7 @@ const loaders = {
   profile: () => import('./Profile'),
   settings: () => import('./Settings'),
   login: () => import('./Login'),
+  verifySignIn: () => import('./VerifySignIn'),
   welcome: () => import('./Welcome'),
 }
 
@@ -32,6 +33,7 @@ export const Profile = lazy(loaders.profile)
 export const Welcome = lazy(loaders.welcome)
 export const Settings = lazy(loaders.settings)
 export const Login = lazy(loaders.login)
+export const VerifySignIn = lazy(loaders.verifySignIn)
 
 let prefetched = false
 

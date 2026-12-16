@@ -9,10 +9,11 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy.orm import Session
 
-from app.models import Application, ApplicationStatus, Company, EventSource, NextAction
+from app.models import Application, ApplicationStatus, Company, EventSource, NextAction, User
 from app.models.enums import ApplicationSource
 from app.services.stats import get_by_source, get_summary, get_weekly
 from app.services.status_rules import change_status
+from tests.conftest import default_user
 
 # --- helpers ---------------------------------------------------------------
 
@@ -25,6 +26,7 @@ def _make_application(
 ) -> Application:
     """Create, add and flush one APPLIED application with the given applied_at."""
     app = Application(
+        user_id=company.user_id,
         company=company,
         position="Backend Engineer",
         status=ApplicationStatus.APPLIED,
@@ -65,7 +67,7 @@ APPLIED_ON = date(2026, 10, 1)
 
 def test_summary_empty_db_rates_are_zero_and_avg_is_none(db_session: Session) -> None:
     """No applications: every rate is 0.0, avg is None, nothing divides by zero."""
-    summary = get_summary(db_session)
+    summary = get_summary(db_session, default_user(db_session).id)
 
     assert summary.total == 0
     assert summary.response_rate == 0.0
@@ -78,7 +80,7 @@ def test_summary_by_status_has_all_8_keys_with_zeros(db_session: Session, compan
     """by_status always has every ApplicationStatus; unused ones are 0."""
     _make_application(db_session, company, APPLIED_ON)
 
-    by_status = get_summary(db_session).by_status
+    by_status = get_summary(db_session, default_user(db_session).id).by_status
 
     assert set(by_status) == set(ApplicationStatus)
     assert by_status[ApplicationStatus.APPLIED] == 1
@@ -90,7 +92,7 @@ def test_summary_ghosted_is_not_a_response(db_session: Session, company: Company
     app = _make_application(db_session, company, APPLIED_ON)
     _move(db_session, app, ApplicationStatus.GHOSTED, EventSource.SYSTEM)
 
-    assert get_summary(db_session).response_rate == 0.0
+    assert get_summary(db_session, default_user(db_session).id).response_rate == 0.0
 
 
 def test_summary_withdrawn_is_not_a_response(db_session: Session, company: Company) -> None:
@@ -98,7 +100,7 @@ def test_summary_withdrawn_is_not_a_response(db_session: Session, company: Compa
     app = _make_application(db_session, company, APPLIED_ON)
     _move(db_session, app, ApplicationStatus.WITHDRAWN)
 
-    assert get_summary(db_session).response_rate == 0.0
+    assert get_summary(db_session, default_user(db_session).id).response_rate == 0.0
 
 
 def test_summary_applied_oa_rejected_still_counts_as_reached_oa(
@@ -109,7 +111,7 @@ def test_summary_applied_oa_rejected_still_counts_as_reached_oa(
     _move(db_session, app, ApplicationStatus.OA)
     _move(db_session, app, ApplicationStatus.REJECTED)
 
-    assert get_summary(db_session).oa_rate == 1.0
+    assert get_summary(db_session, default_user(db_session).id).oa_rate == 1.0
 
 
 def test_summary_applied_oa_rejected_counts_as_response(
@@ -120,7 +122,7 @@ def test_summary_applied_oa_rejected_counts_as_response(
     _move(db_session, app, ApplicationStatus.OA)
     _move(db_session, app, ApplicationStatus.REJECTED)
 
-    assert get_summary(db_session).response_rate == 1.0
+    assert get_summary(db_session, default_user(db_session).id).response_rate == 1.0
 
 
 def test_summary_late_reply_after_ghosted_counts_from_the_reply_not_the_ghosting(
@@ -142,7 +144,7 @@ def test_summary_late_reply_after_ghosted_counts_from_the_reply_not_the_ghosting
         at=datetime(2026, 10, 6, 12, tzinfo=UTC),
     )
 
-    summary = get_summary(db_session)
+    summary = get_summary(db_session, default_user(db_session).id)
 
     assert summary.response_rate == 1.0
     # 1 Oct -> 6 Oct is 5 days. Measured to the GHOSTED event it would be 2.
@@ -165,7 +167,7 @@ def test_summary_imported_replies_count_for_rates_but_not_for_days_to_reply(
     real = _make_application(db_session, company, APPLIED_ON)
     _move(db_session, real, ApplicationStatus.OA, at=datetime(2026, 10, 4, 12, tzinfo=UTC))
 
-    summary = get_summary(db_session)
+    summary = get_summary(db_session, default_user(db_session).id)
 
     assert summary.response_rate == 1.0  # both companies answered
     assert summary.avg_days_to_first_response == pytest.approx(3.0)  # only the real reply
@@ -178,7 +180,7 @@ def test_summary_avg_is_none_when_only_imported_replies_exist(
     app = _make_application(db_session, company, APPLIED_ON)
     _move(db_session, app, ApplicationStatus.REJECTED, EventSource.SYSTEM)
 
-    assert get_summary(db_session).avg_days_to_first_response is None
+    assert get_summary(db_session, default_user(db_session).id).avg_days_to_first_response is None
 
 
 def test_summary_avg_is_none_when_applications_have_no_replies(
@@ -188,7 +190,7 @@ def test_summary_avg_is_none_when_applications_have_no_replies(
     _make_application(db_session, company, APPLIED_ON)
     _make_application(db_session, company, APPLIED_ON)
 
-    summary = get_summary(db_session)
+    summary = get_summary(db_session, default_user(db_session).id)
 
     assert summary.total == 2
     assert summary.avg_days_to_first_response is None
@@ -203,14 +205,14 @@ def test_weekly_empty_week_shows_zero(db_session: Session, company: Company) -> 
     _make_application(db_session, company, monday)
     _make_application(db_session, company, monday - timedelta(weeks=2))
 
-    weeks = get_weekly(db_session, weeks=3, goal=5).weeks
+    weeks = get_weekly(db_session, default_user(db_session).id, weeks=3, goal=5).weeks
 
     assert [w.applications for w in weeks] == [1, 0, 1]
 
 
 def test_weekly_oldest_week_comes_first(db_session: Session) -> None:
     """weeks[0] is the oldest Monday, weeks[-1] is this week's Monday."""
-    weeks = get_weekly(db_session, weeks=6, goal=5).weeks
+    weeks = get_weekly(db_session, default_user(db_session).id, weeks=6, goal=5).weeks
 
     assert weeks[0].week_start == _this_monday() - timedelta(weeks=5)
     assert weeks[-1].week_start == _this_monday()
@@ -225,14 +227,14 @@ def test_weekly_sunday_and_next_monday_are_different_weeks(
     _make_application(db_session, company, monday - timedelta(days=1))  # last Sunday
     _make_application(db_session, company, monday)
 
-    weeks = get_weekly(db_session, weeks=2, goal=5).weeks
+    weeks = get_weekly(db_session, default_user(db_session).id, weeks=2, goal=5).weeks
 
     assert [w.applications for w in weeks] == [1, 1]
 
 
 def test_weekly_returns_exactly_n_weeks_including_this_one(db_session: Session) -> None:
     """get_weekly(weeks=n) returns n rows, and the last one is the current week."""
-    result = get_weekly(db_session, weeks=4, goal=7)
+    result = get_weekly(db_session, default_user(db_session).id, weeks=4, goal=7)
 
     assert len(result.weeks) == 4
     assert result.weeks[-1].week_start == _this_monday()
@@ -248,7 +250,7 @@ def test_sources_rates_are_per_source_not_overall(db_session: Session, company: 
     _make_application(db_session, company, APPLIED_ON, ApplicationSource.REFERRAL)
     _move(db_session, ats, ApplicationStatus.INTERVIEWING)
 
-    rows = {r.source: r for r in get_by_source(db_session)}
+    rows = {r.source: r for r in get_by_source(db_session, default_user(db_session).id)}
 
     assert rows[ApplicationSource.ATS].response_rate == 1.0
     assert rows[ApplicationSource.ATS].interview_rate == 1.0
@@ -262,7 +264,7 @@ def test_sources_lists_every_source_even_with_zero_applications(
     """All 5 sources come back; the empty ones have 0 applications and 0.0 rates."""
     _make_application(db_session, company, APPLIED_ON, ApplicationSource.ATS)
 
-    rows = get_by_source(db_session)
+    rows = get_by_source(db_session, default_user(db_session).id)
 
     assert [r.source for r in rows] == list(ApplicationSource)
     other = next(r for r in rows if r.source == ApplicationSource.OTHER)
@@ -279,7 +281,26 @@ def test_sources_one_app_with_many_reply_events_counts_once(
     _move(db_session, app, ApplicationStatus.INTERVIEWING)
     _move(db_session, app, ApplicationStatus.OFFER)
 
-    ats = next(r for r in get_by_source(db_session) if r.source == ApplicationSource.ATS)
+    ats = next(
+        r
+        for r in get_by_source(db_session, default_user(db_session).id)
+        if r.source == ApplicationSource.ATS
+    )
 
     assert ats.response_rate == 1.0
     assert ats.interview_rate == 1.0
+
+
+def test_stats_count_only_the_users_own_applications(
+    db_session: Session, company: Company, other_user: User
+) -> None:
+    _make_application(db_session, company, date(2026, 10, 1))
+    theirs = Company(name="Elsewhere", user_id=other_user.id)
+    db_session.add(theirs)
+    for _ in range(3):
+        _make_application(db_session, theirs, date(2026, 10, 1))
+
+    mine = get_summary(db_session, company.user_id)
+    others = get_summary(db_session, other_user.id)
+
+    assert (mine.total, others.total) == (1, 3)

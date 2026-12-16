@@ -18,6 +18,7 @@ from app.services.preferences import (
     onboarding_status,
     update_preferences,
 )
+from tests.conftest import default_user
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 
@@ -31,28 +32,46 @@ def known_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def items(db: Session) -> dict[str, bool]:
-    return {item.id: item.done for item in onboarding_status(db, settings).items}
+    return {
+        item.id: item.done for item in onboarding_status(db, settings, default_user(db).id).items
+    }
 
 
 def test_fresh_install_has_nothing_done_but_the_ai_key(db_session: Session) -> None:
-    status = onboarding_status(db_session, settings)
+    status = onboarding_status(db_session, settings, default_user(db_session).id)
     assert status.completed_at is None
     assert items(db_session) == {"email": False, "ai": True, "applications": False, "goal": False}
 
 
 def test_checklist_follows_real_state(db_session: Session) -> None:
-    company = Company(name="Nimbus")
+    company = Company(name="Nimbus", user_id=default_user(db_session).id)
     db_session.add_all(
         [
-            Application(company=company, position="Engineer", applied_at=date(2026, 12, 1)),
-            Email(message_id="<a@x>", sender="a@nimbus.example", subject="Hi", received_at=NOW),
+            Application(
+                user_id=company.user_id,
+                company=company,
+                position="Engineer",
+                applied_at=date(2026, 12, 1),
+            ),
+            Email(
+                user_id=company.user_id,
+                message_id="<a@x>",
+                sender="a@nimbus.example",
+                subject="Hi",
+                received_at=NOW,
+            ),
         ]
     )
     db_session.flush()
-    update_preferences(db_session, settings, PreferencesUpdate(weekly_goal=20), NOW)
+    update_preferences(
+        db_session, settings, default_user(db_session).id, PreferencesUpdate(weekly_goal=20), NOW
+    )
 
     assert items(db_session) == {"email": True, "ai": True, "applications": True, "goal": True}
-    details = {item.id: item.detail for item in onboarding_status(db_session, settings).items}
+    details = {
+        item.id: item.detail
+        for item in onboarding_status(db_session, settings, default_user(db_session).id).items
+    }
     assert details["applications"] == "1 application tracked."
     assert details["goal"] == "20 applications a week."
 
@@ -61,33 +80,55 @@ def test_email_not_done_while_no_way_in(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "inbound_email_secret", "")
-    db_session.add(Email(message_id="<a@x>", sender="a@b.example", subject="Hi", received_at=NOW))
+    db_session.add(
+        Email(
+            user_id=default_user(db_session).id,
+            message_id="<a@x>",
+            sender="a@b.example",
+            subject="Hi",
+            received_at=NOW,
+        )
+    )
     db_session.flush()
 
-    email = onboarding_status(db_session, settings).items[0]
+    email = onboarding_status(db_session, settings, default_user(db_session).id).items[0]
 
     assert email.done is False
     assert "INBOUND_EMAIL_SECRET" in email.detail  # the fix, not just the problem
 
 
 def test_goal_falls_back_to_env_until_chosen(db_session: Session) -> None:
-    assert effective_weekly_goal(db_session, settings) == 35
-    update_preferences(db_session, settings, PreferencesUpdate(weekly_goal=12), NOW)
-    assert effective_weekly_goal(db_session, settings) == 12
+    assert effective_weekly_goal(db_session, settings, default_user(db_session).id) == 35
+    update_preferences(
+        db_session, settings, default_user(db_session).id, PreferencesUpdate(weekly_goal=12), NOW
+    )
+    assert effective_weekly_goal(db_session, settings, default_user(db_session).id) == 12
 
 
 def test_finishing_keeps_the_first_time_and_false_reopens(db_session: Session) -> None:
     first = update_preferences(
-        db_session, settings, PreferencesUpdate(onboarding_completed=True), NOW
+        db_session,
+        settings,
+        default_user(db_session).id,
+        PreferencesUpdate(onboarding_completed=True),
+        NOW,
     )
     later = datetime(2026, 12, 17, tzinfo=UTC)
     again = update_preferences(
-        db_session, settings, PreferencesUpdate(onboarding_completed=True), later
+        db_session,
+        settings,
+        default_user(db_session).id,
+        PreferencesUpdate(onboarding_completed=True),
+        later,
     )
     assert first.onboarding_completed_at == again.onboarding_completed_at == NOW
 
     reopened = update_preferences(
-        db_session, settings, PreferencesUpdate(onboarding_completed=False), later
+        db_session,
+        settings,
+        default_user(db_session).id,
+        PreferencesUpdate(onboarding_completed=False),
+        later,
     )
     assert reopened.onboarding_completed_at is None
 

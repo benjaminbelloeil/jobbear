@@ -18,6 +18,7 @@ from app.models import (
     StatusEvent,
 )
 from app.services.status_rules import change_status
+from tests.conftest import default_user
 
 THRESHOLD = settings.classifier_confidence_threshold
 BASE_TIME = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
@@ -35,6 +36,7 @@ def make_email(
 ) -> Email:
     """Save an email received `hours` after BASE_TIME, with a unique Message-ID."""
     email = Email(
+        user_id=default_user(db).id,
         application=application,
         message_id=f"<review-{next(_message_numbers)}@test>",
         sender="Recruiter <jobs@acme.com>",
@@ -216,6 +218,7 @@ def test_apply_can_correct_a_wrong_match(
     client: TestClient, db_session: Session, application: Application
 ) -> None:
     other = Application(
+        user_id=application.user_id,
         company=application.company,
         position="Data Engineer",
         status=ApplicationStatus.APPLIED,

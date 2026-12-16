@@ -18,6 +18,7 @@ from app.models import (
 from app.scripts.rematch_emails import rematch_emails
 from app.services.email_intake import make_snippet
 from app.services.review_queue import list_review_queue
+from tests.conftest import default_user
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 THRESHOLD = 0.8
@@ -25,6 +26,7 @@ THRESHOLD = 0.8
 
 def email(db: Session, **fields: Any) -> Email:
     defaults: dict[str, Any] = {
+        "user_id": default_user(db).id,
         "message_id": f"<{len(db.new)}-{datetime.now().timestamp()}@test>",
         "sender": "jobs@nimbus.example",
         "subject": "Update",
@@ -41,9 +43,13 @@ def email(db: Session, **fields: Any) -> Email:
 def application(
     db: Session, status: ApplicationStatus, closed_at: datetime | None = None
 ) -> Application:
-    company = Company(name=f"Nimbus {status.value}", domain=None)
+    company = Company(name=f"Nimbus {status.value}", domain=None, user_id=default_user(db).id)
     app = Application(
-        company=company, position="Engineer", applied_at=date(2026, 9, 1), status=status
+        user_id=company.user_id,
+        company=company,
+        position="Engineer",
+        applied_at=date(2026, 9, 1),
+        status=status,
     )
     if closed_at is not None:
         app.status_events.append(
@@ -60,7 +66,7 @@ def application(
 
 
 def queue_ids(db: Session) -> set[int]:
-    return {row.id for row in list_review_queue(db, THRESHOLD)}
+    return {row.id for row in list_review_queue(db, default_user(db).id, THRESHOLD)}
 
 
 def test_sure_not_about_a_job_and_unmatched_leaves_the_inbox(db_session: Session) -> None:
@@ -119,8 +125,9 @@ def test_snippet_drops_links() -> None:
 
 
 def test_rematch_links_without_touching_status(db_session: Session) -> None:
-    company = Company(name="Quartz", domain="quartz.example")
+    company = Company(name="Quartz", domain="quartz.example", user_id=default_user(db_session).id)
     app = Application(
+        user_id=company.user_id,
         company=company,
         position="Engineer",
         applied_at=date(2026, 9, 1),
@@ -156,8 +163,15 @@ def test_rematch_links_without_touching_status(db_session: Session) -> None:
 
 
 def test_rematch_dry_run_reports_but_keeps_nothing(db_session: Session) -> None:
-    company = Company(name="Quartz", domain="quartz.example")
-    db_session.add(Application(company=company, position="Engineer", applied_at=date(2026, 9, 1)))
+    company = Company(name="Quartz", domain="quartz.example", user_id=default_user(db_session).id)
+    db_session.add(
+        Application(
+            user_id=company.user_id,
+            company=company,
+            position="Engineer",
+            applied_at=date(2026, 9, 1),
+        )
+    )
     email(db_session, sender="jobs@quartz.example")
 
     report = rematch_emails(db_session, dry_run=True)

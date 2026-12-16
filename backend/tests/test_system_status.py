@@ -5,6 +5,7 @@ AI or Google call is made: make_classifier and load_credentials are replaced wit
 """
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,7 +14,6 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings, settings
 from app.integrations.classifier import ClassificationResult, ClassifierConfigError
-from app.integrations.gmail_client import GmailNotConnectedError
 from app.models import Email, EmailClassification, SyncRun
 from app.services import system_status
 from app.services.system_status import (
@@ -26,6 +26,7 @@ from app.services.system_status import (
     get_system_status,
     run_ai_test,
 )
+from tests.conftest import default_user
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 
@@ -46,6 +47,7 @@ def cfg(**changes: Any) -> Settings:
 
 def email(db: Session, received_at: datetime, **fields: Any) -> Email:
     row = Email(
+        user_id=default_user(db).id,
         message_id=f"<{received_at.timestamp()}-{len(fields)}@test>",
         sender="jobs@nimbus.example",
         subject="Hello",
@@ -92,11 +94,8 @@ def test_no_way_in_is_an_error() -> None:
     assert check.fix is not None
 
 
-def test_expired_gmail_login_says_how_to_sign_in_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    def expired(*_a: object, **_k: object) -> None:
-        raise GmailNotConnectedError("expired")
-
-    monkeypatch.setattr(system_status, "load_credentials", expired)
+def test_missing_gmail_login_says_how_to_sign_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(system_status, "has_saved_login", lambda _path: False)
 
     check = check_email_connection(cfg(gmail_enabled=True))
 
@@ -104,24 +103,42 @@ def test_expired_gmail_login_says_how_to_sign_in_again(monkeypatch: pytest.Monke
     assert check.fix is not None and "gmail_login" in check.fix
 
 
-def test_connected_gmail_is_ok(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(system_status, "load_credentials", lambda *a, **k: object())
+def test_saved_gmail_login_is_ok(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(system_status, "has_saved_login", lambda _path: True)
     assert check_email_connection(cfg(gmail_enabled=True)).state == "ok"
+
+
+def test_status_check_never_calls_google(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from app.integrations import gmail_client
+
+    def boom(*_a: object, **_k: object) -> None:
+        raise AssertionError("the status page must not refresh the Gmail login")
+
+    monkeypatch.setattr(gmail_client, "load_credentials", boom)
+    check = check_email_connection(
+        cfg(gmail_enabled=True, google_token_path=tmp_path / "none.json")
+    )
+    assert check.state == "error"
 
 
 # --- Last email --------------------------------------------------------------------------
 
 
 def test_last_email(db_session: Session) -> None:
-    assert check_last_email(db_session, NOW).state == "warning"  # none yet
+    assert (
+        check_last_email(db_session, default_user(db_session).id, NOW).state == "warning"
+    )  # none yet
 
     email(db_session, NOW - timedelta(days=10))
-    old = check_last_email(db_session, NOW)
+    old = check_last_email(db_session, default_user(db_session).id, NOW)
     assert (old.state, old.message) == ("warning", "Newest email arrived 10 days ago.")
 
     email(db_session, NOW - timedelta(hours=2))
-    assert check_last_email(db_session, NOW).message == "Newest email arrived 2 hours ago."
-    assert check_last_email(db_session, NOW).state == "ok"
+    assert (
+        check_last_email(db_session, default_user(db_session).id, NOW).message
+        == "Newest email arrived 2 hours ago."
+    )
+    assert check_last_email(db_session, default_user(db_session).id, NOW).state == "ok"
 
 
 # --- Last sync ---------------------------------------------------------------------------
@@ -164,9 +181,9 @@ def test_stale_sync_with_scheduler_on_is_a_warning(db_session: Session) -> None:
 
 
 def test_review_queue_counts_waiting_emails(db_session: Session) -> None:
-    assert check_review_queue(db_session, cfg()).state == "ok"
+    assert check_review_queue(db_session, cfg(), default_user(db_session).id).state == "ok"
     email(db_session, NOW, processed_at=NOW)  # unmatched: waits for review
-    check = check_review_queue(db_session, cfg())
+    check = check_review_queue(db_session, cfg(), default_user(db_session).id)
     assert (check.state, check.message) == ("warning", "1 email waits for a decision.")
 
 
@@ -179,7 +196,7 @@ def test_scheduler_off_is_off_not_an_error() -> None:
 
 
 def test_status_lists_every_check_in_order(db_session: Session) -> None:
-    status = get_system_status(db_session, cfg(), NOW)
+    status = get_system_status(db_session, cfg(), NOW, default_user(db_session).id)
     assert [check.id for check in status.checks] == [
         "database",
         "ai",
@@ -200,7 +217,7 @@ def test_a_crashing_check_reports_itself_and_the_rest_still_run(
 
     monkeypatch.setattr(system_status, "check_scheduler", boom)
 
-    status = get_system_status(db_session, cfg(), NOW)
+    status = get_system_status(db_session, cfg(), NOW, default_user(db_session).id)
 
     scheduler = next(check for check in status.checks if check.id == "scheduler")
     assert scheduler.state == "error"

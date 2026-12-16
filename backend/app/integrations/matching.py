@@ -191,13 +191,15 @@ def _contains_word(text: str, phrase: str) -> bool:
     return re.search(pattern, text, flags=re.IGNORECASE) is not None
 
 
-def _company_by_domain(db: Session, domain: str) -> Company | None:
+def _company_by_domain(db: Session, user_id: int, domain: str) -> Company | None:
     """Rule 1: the company whose domain is the most specific match for the sender's domain."""
     candidates = candidate_domains(domain)
     # Also accept a stored "www." prefix or trailing dot; Python normalises the rest below.
     lookup = candidates + [f"www.{c}" for c in candidates] + [f"{c}." for c in candidates]
     companies = db.scalars(
-        select(Company).where(func.lower(func.trim(Company.domain)).in_(lookup))
+        select(Company).where(
+            Company.user_id == user_id, func.lower(func.trim(Company.domain)).in_(lookup)
+        )
     ).all()
     if not companies:
         return None
@@ -212,7 +214,7 @@ def _company_by_domain(db: Session, domain: str) -> Company | None:
     return winners[0] if len(winners) == 1 else None
 
 
-def _company_by_name(db: Session, text: str) -> Company | None:
+def _company_by_name(db: Session, user_id: int, text: str) -> Company | None:
     """Rule 2: the single company whose name appears in `text` as a whole word.
 
     Fine to load every company: one user has a few hundred rows at most.
@@ -221,7 +223,7 @@ def _company_by_name(db: Session, text: str) -> Company | None:
     """
     hits = [
         company
-        for company in db.scalars(select(Company)).all()
+        for company in db.scalars(select(Company).where(Company.user_id == user_id)).all()
         if company.name.strip() and _contains_word(text, company.name)
     ]
     longest = [
@@ -237,13 +239,14 @@ def _company_by_name(db: Session, text: str) -> Company | None:
     return longest[0] if len(longest) == 1 else None
 
 
-def _company_by_local_part(db: Session, sender: str) -> Company | None:
+def _company_by_local_part(db: Session, user_id: int, sender: str) -> Company | None:
     """Rule 2 for ATS senders: `salesforce@myworkday.com` names Salesforce."""
     address = email_address(sender)
     local = _squash(address.split("@", 1)[0]) if "@" in address else ""
     if len(local) < 2 or local in GENERIC_LOCAL_PARTS:
         return None
-    hits = [c for c in db.scalars(select(Company)).all() if _squash(c.name) == local]
+    companies = db.scalars(select(Company).where(Company.user_id == user_id)).all()
+    hits = [c for c in companies if _squash(c.name) == local]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -286,27 +289,32 @@ def _application_for_company(
 
 def match_application(
     db: Session,
+    user_id: int,
     sender: str,
     subject: str,
     reply_to: str | None = None,
     received_at: datetime | None = None,
 ) -> Application | None:
-    """Find the application an email is about (see the module docstring), or None."""
+    """Find the application an email is about (see the module docstring), or None.
+
+    Only `user_id`'s companies and applications are searched (6.8d): an email in one
+    user's inbox can never be linked to another user's application.
+    """
     company = None
     for header in (sender, reply_to):
         domain = sender_domain(header) if header else None
         if domain is not None and not is_ats(domain):
-            company = _company_by_domain(db, domain)
+            company = _company_by_domain(db, user_id, domain)
             if company is not None:
                 break
 
     if company is None:
         display_name, _ = parseaddr(sender)
-        company = _company_by_name(db, f"{subject}\n{display_name}")
+        company = _company_by_name(db, user_id, f"{subject}\n{display_name}")
 
     own_domain = sender_domain(sender)  # `domain` above may be the Reply-To's by now
     if company is None and own_domain is not None and is_ats(own_domain):
-        company = _company_by_local_part(db, sender)
+        company = _company_by_local_part(db, user_id, sender)
 
     if company is None:
         return None
@@ -316,5 +324,10 @@ def match_application(
 def match_email(db: Session, email: Email) -> Application | None:
     """Match a stored Email row (for the intake -> match -> classify chain in 5.2)."""
     return match_application(
-        db, email.sender, email.subject, email.reply_to, received_at=email.received_at
+        db,
+        email.user_id,
+        email.sender,
+        email.subject,
+        email.reply_to,
+        received_at=email.received_at,
     )

@@ -20,6 +20,9 @@ per 100 ids) and fetches from the old end. The next pass continues after the new
 stored, so a big first backlog drains over a few runs instead of its older half being
 skipped forever.
 
+The Gmail account is the server owner's (one OAuth login per install), so `user_id` is the
+owner's account; per-user inboxes come with forwarding (6.8e).
+
 Matching, classifying and status changes are not done here: email_sync does those on
 whatever is stored, the same way for both intakes.
 """
@@ -39,7 +42,9 @@ from app.services.email_intake import store_inbound_email
 
 logger = logging.getLogger(__name__)
 
-OVERLAP = timedelta(days=1)
+# Re-ask for a short window so a message that arrived during the last pass isn't missed.
+# Short on purpose: every re-asked message costs a full messages.get before it's skipped.
+OVERLAP = timedelta(minutes=10)
 CHECKPOINT = "gmail"
 
 # Upper bound on ids listed per pass. Listing is cheap; this only guards against a query
@@ -122,6 +127,7 @@ def fetch_gmail(
     db: Session,
     service: Any,
     *,
+    user_id: int,
     now: datetime,
     query: str,
     initial_lookback_days: int,
@@ -140,7 +146,7 @@ def fetch_gmail(
         )
     for gmail_id in batch:
         message = get_message(service, gmail_id)
-        email = store_inbound_email(db, _to_inbound(message))
+        email = store_inbound_email(db, _to_inbound(message), user_id)
         if email is None:
             result.duplicates += 1
         else:

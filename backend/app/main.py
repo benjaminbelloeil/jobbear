@@ -68,7 +68,8 @@ def create_app() -> FastAPI:
 
     # Public routes. Each one is an explicit exception, and tests/test_auth.py lists the
     # same three (with /health above), so adding a fourth means changing that test too.
-    app.include_router(auth.router)  # POST /auth/login: you can't have a token before it
+    # POST /auth/magic-link and /auth/magic-link/verify: you can't have a token before them.
+    app.include_router(auth.router)
     app.include_router(emails.inbound_router)  # POST /emails/inbound: X-Inbound-Secret
 
     # Everything else needs a valid JWT. The check sits here, on include_router, rather than
@@ -84,6 +85,7 @@ def create_app() -> FastAPI:
         system.router,
         preferences.router,
         imports.router,
+        auth.me_router,
     ):
         app.include_router(router, dependencies=protected)
 

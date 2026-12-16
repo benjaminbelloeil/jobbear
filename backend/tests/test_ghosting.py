@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.services.ghosting import mark_ghosted
 from app.services.stats import get_summary
+from tests.conftest import default_user
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 DAYS = 21
@@ -33,6 +34,7 @@ def _make(
     last_activity_at: datetime | None = None,
 ) -> Application:
     app = Application(
+        user_id=company.user_id,
         company=company,
         position="Backend Engineer",
         status=status,
@@ -154,6 +156,6 @@ def test_ghosted_application_is_not_a_reply_in_stats(db_session: Session, compan
 
     mark_ghosted(db_session, NOW, DAYS)
 
-    summary = get_summary(db_session)
+    summary = get_summary(db_session, default_user(db_session).id)
     assert summary.response_rate == 0.0
     assert summary.avg_days_to_first_response is None

@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
-from app.api.deps import DbSession
+from app.api.deps import CurrentUser, DbSession
 from app.config import settings
 from app.integrations.classifier import ClassifierConfigError
 from app.jobs.scheduler import SyncAlreadyRunningError, run_email_sync
@@ -15,6 +15,7 @@ from app.schemas.email import (
     ReviewApplyRequest,
 )
 from app.services.email_intake import store_inbound_email
+from app.services.magic_link import get_owner
 from app.services.review_queue import (
     AlreadyReviewedError,
     ApplicationNotFoundError,
@@ -66,7 +67,8 @@ def receive_inbound_email(
 
     A duplicate counts as success so the receiver stops retrying.
     """
-    email = store_inbound_email(db, payload)
+    # Forwarded email lands in the owner's account until per-user addresses (6.8e).
+    email = store_inbound_email(db, payload, get_owner(db, settings).id)
     if email is None:
         response.status_code = status.HTTP_200_OK
         return InboundEmailResult(stored=False)
@@ -106,11 +108,11 @@ def sync_emails_now() -> EmailSyncResult:
 
 
 @router.get("/review", response_model=list[EmailRead])
-def review_queue(db: DbSession) -> list[EmailRead]:
+def review_queue(db: DbSession, user: CurrentUser) -> list[EmailRead]:
     """Emails waiting for the user: unreviewed and either unmatched or below the confidence
     threshold, newest first. Replaces the old `/emails/unmatched`, which missed matched
     emails the classifier was unsure about."""
-    return [EmailRead.model_validate(email) for email in list_review_queue(db)]
+    return [EmailRead.model_validate(email) for email in list_review_queue(db, user.id)]
 
 
 @router.post(
@@ -122,14 +124,16 @@ def review_queue(db: DbSession) -> list[EmailRead]:
         422: {"description": "No application to link, or the status change is not allowed."},
     },
 )
-def apply_email(email_id: int, payload: ReviewApplyRequest, db: DbSession) -> EmailRead:
+def apply_email(
+    email_id: int, payload: ReviewApplyRequest, db: DbSession, user: CurrentUser
+) -> EmailRead:
     """Confirm an email: link it to an application and, with `to_status`, change the status.
 
     The status change is logged as an EMAIL event linked to this email. Already reviewed
     emails get 409 (see `services.review_queue` for why).
     """
     try:
-        email = apply_review(db, email_id, payload.application_id, payload.to_status)
+        email = apply_review(db, user.id, email_id, payload.application_id, payload.to_status)
     except (EmailNotFoundError, ApplicationNotFoundError) as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except AlreadyReviewedError as e:
@@ -148,10 +152,10 @@ def apply_email(email_id: int, payload: ReviewApplyRequest, db: DbSession) -> Em
         409: {"description": "Email already reviewed; nothing changed."},
     },
 )
-def dismiss_email(email_id: int, db: DbSession) -> EmailRead:
+def dismiss_email(email_id: int, db: DbSession, user: CurrentUser) -> EmailRead:
     """Take an email out of the review queue. Sets `reviewed_at` and changes nothing else."""
     try:
-        email = dismiss_review(db, email_id)
+        email = dismiss_review(db, user.id, email_id)
     except EmailNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except AlreadyReviewedError as e:

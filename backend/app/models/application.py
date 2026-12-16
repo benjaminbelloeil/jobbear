@@ -17,6 +17,8 @@ class Application(Base):
     __tablename__ = "applications"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Whose application this is (6.8d). Status events belong to it through the application.
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     company_id: Mapped[int] = mapped_column(
         ForeignKey("companies.id"),
         # serves: list filter ?company_id=, and the "company has applications?" check on delete

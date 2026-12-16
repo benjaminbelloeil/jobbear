@@ -13,7 +13,7 @@ TEST_JWT_ALGORITHM = "HS256"
 
 def make_token(
     *,
-    sub: str | None = TEST_ADMIN_EMAIL,
+    sub: str | None = "1",
     expires_in: timedelta | None = timedelta(minutes=5),
     secret: str = TEST_JWT_SECRET,
     algorithm: str = TEST_JWT_ALGORITHM,
