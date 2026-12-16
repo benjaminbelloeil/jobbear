@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, tokenStorage } from '../api/client'
 import BearMark from '../components/BearMark'
 import Icon from '../components/Icon'
+import { isDemo } from '../mode'
 import type { TokenResponse } from '../types'
 import { REMEMBER_KEY } from './Login'
 
@@ -47,7 +48,7 @@ export default function VerifySignIn() {
   // Read once on the first render: the effect below wipes it from the address bar.
   const [token] = useState(() => params.get('token') ?? '')
   // No token at all is the same as a bad link, so there is nothing to wait for.
-  const [outcome, setOutcome] = useState<Outcome>(token ? 'working' : 'invalid')
+  const [outcome, setOutcome] = useState<Outcome>(token || isDemo() ? 'working' : 'invalid')
   // The link works once. React runs effects twice in development, so without this guard
   // the second run would find the token already used and show "expired".
   const started = useRef(false)
@@ -57,6 +58,11 @@ export default function VerifySignIn() {
     started.current = true
     // Take the token out of the address bar and history right away.
     window.history.replaceState(null, '', '/auth/verify')
+    // The demo has no accounts and no API: any sign-in link just opens the app.
+    if (isDemo()) {
+      navigate('/dashboard', { replace: true })
+      return
+    }
     if (!token) return
     api
       .post<TokenResponse>('/auth/magic-link/verify', { token })

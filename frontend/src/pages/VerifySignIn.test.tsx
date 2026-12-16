@@ -62,6 +62,15 @@ describe('VerifySignIn', () => {
     expect(await screen.findByRole('heading', { name: 'Can’t reach JobBear' })).toBeVisible()
   })
 
+  it('opens the app without calling the API in a demo build', async () => {
+    vi.stubEnv('VITE_DEMO', 'true')
+    const fetchMock = mockFetch({})
+    renderVerify('?token=anything')
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('removes the token from the address bar', async () => {
     mockFetch({ 'POST /auth/magic-link/verify': { status: 400, body: { detail: 'bad' } } })
     renderVerify('?token=secret')

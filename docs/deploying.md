@@ -20,9 +20,10 @@ Railway service "api" (FastAPI in backend/Dockerfile, one process, runs APSchedu
 Railway Postgres
 ```
 
-> **Status:** login isn't implemented yet, so a deployed API boots but `/auth/login` returns
-> 500. Deploy once login works end to end locally. To run it on your own machine instead, see
-> [Self-hosting](self-hosting.md).
+> **Order:** the public demo goes up first. It's a static build with sample data and no
+> backend, so it costs nothing: follow **2. Cloudflare Pages** with the demo build command and
+> skip the rest. Steps 1 and 3 are for when the hosted app goes live. To run JobBear on your
+> own machine instead, see [Self-hosting](self-hosting.md).
 
 ## 1. Railway: database and API
 
@@ -44,7 +45,7 @@ Railway Postgres
    | `EMAIL_PROVIDER` / `RESEND_API_KEY` / `EMAIL_FROM` | `resend`, your Resend key, a sender on your verified domain |
    | `SIGNUP_OPEN` | `false` until passes are on sale; then `true` |
    | `CORS_ORIGINS` | `["https://<your-project>.pages.dev"]`, plus any custom domain |
-   | `ANTHROPIC_API_KEY` | your key |
+   | `AI_PROVIDER` + key | `gemini` with `GEMINI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`. Hosted users' emails must not go through a free tier that trains on prompts |
    | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true` |
 
    Don't reuse your local secrets.
