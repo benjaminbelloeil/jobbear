@@ -1,6 +1,6 @@
 """Tests for the Notion CSV import script. Fixture data uses made-up companies only."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -19,10 +19,13 @@ from app.models import (
 from app.scripts import import_notion_csv
 from app.scripts.import_notion_csv import (
     MissingColumnsError,
+    applied_moment,
     import_csv,
     parse_notion_date,
+    repair_imported_dates,
     status_path,
 )
+from app.services.status_rules import change_status
 
 FIXTURE = Path(__file__).parent / "fixtures" / "notion_export.csv"
 HEADER = "Company,Position,Status,Next Action,Application Date\n"
@@ -225,3 +228,82 @@ def test_status_path_reaches_every_status() -> None:
     for status in ApplicationStatus:
         path = status_path(status)
         assert (path[-1] if path else ApplicationStatus.APPLIED) == status
+
+
+# --- dates (click-through bugs: "Last activity" was the import day, "Applied" a day early) ---
+
+
+def test_non_applied_import_keeps_last_activity_at_the_applied_date(db_session: Session) -> None:
+    """change_status stamps "now"; the import must put the known date back."""
+    import_csv(db_session, FIXTURE)
+
+    rejected = _app(db_session, "Data Engineer")
+
+    assert rejected.status == ApplicationStatus.REJECTED
+    assert rejected.last_activity_at == applied_moment(rejected.applied_at)
+
+
+def test_creation_event_is_at_noon_utc_on_the_applied_day(db_session: Session) -> None:
+    """Midnight UTC showed the evening before west of UTC; noon stays on the same day."""
+    import_csv(db_session, FIXTURE)
+
+    app = _app(db_session, "Backend Engineer")
+    (created,) = [e for e in app.status_events if e.from_status is None]
+
+    assert created.occurred_at == datetime(2026, 9, 3, 12, tzinfo=UTC)
+
+
+def _break_dates_like_the_old_import(db: Session, app: Application) -> None:
+    """Recreate what the old import wrote: last activity = import time, applied at 00:00 UTC."""
+    app.last_activity_at = datetime(2026, 12, 15, 17, 39, tzinfo=UTC)
+    for event in app.status_events:
+        if event.from_status is None:
+            event.occurred_at = datetime.combine(app.applied_at, datetime.min.time(), tzinfo=UTC)
+    db.flush()
+
+
+def test_repair_fixes_old_imports_and_second_run_changes_nothing(db_session: Session) -> None:
+    import_csv(db_session, FIXTURE)
+    app = _app(db_session, "Data Engineer")
+    _break_dates_like_the_old_import(db_session, app)
+
+    first = repair_imported_dates(db_session)
+    second = repair_imported_dates(db_session)
+
+    assert first == (1, 1)
+    assert second == (0, 0)
+    db_session.refresh(app)
+    assert app.last_activity_at == applied_moment(app.applied_at)
+
+
+def test_repair_dry_run_reports_but_writes_nothing(db_session: Session) -> None:
+    import_csv(db_session, FIXTURE)
+    app = _app(db_session, "Data Engineer")
+    _break_dates_like_the_old_import(db_session, app)
+    db_session.commit()
+
+    assert repair_imported_dates(db_session, dry_run=True) == (1, 1)
+    db_session.refresh(app)
+    assert app.last_activity_at == datetime(2026, 12, 15, 17, 39, tzinfo=UTC)
+
+
+def test_repair_skips_applications_changed_by_hand_after_the_import(db_session: Session) -> None:
+    import_csv(db_session, FIXTURE)
+    app = _app(db_session, "Platform Engineer")  # INTERVIEWING
+    change_status(db_session, app, ApplicationStatus.OFFER, EventSource.MANUAL)
+    _break_dates_like_the_old_import(db_session, app)
+    by_hand = app.last_activity_at
+
+    repair_imported_dates(db_session)
+
+    db_session.refresh(app)
+    assert app.last_activity_at == by_hand
+
+
+def test_main_repair_dates_needs_no_csv(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("app.db.SessionLocal", lambda: db_session)
+
+    assert import_notion_csv.main(["--repair-dates", "--dry-run"]) == 0
+    assert "Would fix 0 application(s)" in capsys.readouterr().out
