@@ -61,6 +61,19 @@ docs/               Guides and the brand kit
 .claude/skills/     Impeccable design skill used for all UI work (Apache-2.0)
 ```
 
+## Demo mode
+
+The frontend builds two ways, chosen by one build-time variable (`frontend/src/mode.ts`):
+
+| Build | Command | Data | Login |
+|---|---|---|---|
+| Real app | `npm run dev` / `npm run build` | The API at `VITE_API_URL` | Required (`/login`) |
+| Public demo | `npm run dev:demo` / `npm run build:demo` | `src/sample/data.ts` | None |
+
+Code that differs between the two asks `isDemo()`. The route guard (`src/auth/RequireAuth.tsx`)
+lets everyone in on a demo build; in a real build it sends you to `/login` without a token, and
+any 401 from the API clears the token and sends you back there.
+
 ## Run it locally
 
 You need Docker, [uv](https://docs.astral.sh/uv/) and Node 24+.

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 
+import RequireAuth from './auth/RequireAuth'
 import ErrorBoundary from './components/ErrorBoundary'
 import Layout from './components/Layout'
 import LoadingScreen, { RouteLoading } from './components/LoadingScreen'
@@ -41,24 +42,26 @@ const queryClient = new QueryClient({
 function AppRoutes() {
   const { pathname } = useLocation()
 
-  // TODO(me): add a route guard that redirects to /login when there is no token.
+  // Every app page sits behind RequireAuth: no token → /login (a demo build skips it).
   return (
     <ErrorBoundary resetKey={pathname}>
       <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route index element={<Landing />} />
           <Route path="/login" element={<Login />} />
-          <Route element={<Layout />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/applications" element={<Applications />} />
-            <Route path="/applications/new" element={<NewApplication />} />
-            <Route path="/applications/:id" element={<ApplicationDetail />} />
-            <Route path="/calendar" element={<Calendar />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/resumes" element={<Resumes />} />
-            <Route path="/inbox" element={<Inbox />} />
-            <Route path="/settings" element={<Settings />} />
-            {Styleguide && <Route path="/styleguide" element={<Styleguide />} />}
+          <Route element={<RequireAuth />}>
+            <Route element={<Layout />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/applications" element={<Applications />} />
+              <Route path="/applications/new" element={<NewApplication />} />
+              <Route path="/applications/:id" element={<ApplicationDetail />} />
+              <Route path="/calendar" element={<Calendar />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/resumes" element={<Resumes />} />
+              <Route path="/inbox" element={<Inbox />} />
+              <Route path="/settings" element={<Settings />} />
+              {Styleguide && <Route path="/styleguide" element={<Styleguide />} />}
+            </Route>
           </Route>
           {import.meta.env.DEV && <Route path="/__error" element={<Crash />} />}
           <Route path="*" element={<NotFound />} />

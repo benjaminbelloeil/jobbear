@@ -15,19 +15,69 @@ export class ApiError extends Error {
   }
 }
 
+/*
+ * Where the login token lives.
+ *
+ * - "Keep me signed in" ticked → localStorage (survives closing the browser).
+ * - Not ticked → sessionStorage (gone when the browser closes).
+ * Both use the key `jobbear.token`; get() checks both, clear() empties both.
+ *
+ * Anything can subscribe() to hear when the token appears or disappears. The route guard
+ * uses it: when a request answers 401, request() below clears the token, the guard
+ * re-renders, and the user lands on /login wherever they were. The browser's `storage` event
+ * also fires it, so logging out in one tab logs out the others.
+ */
+type Listener = () => void
+const listeners = new Set<Listener>()
+const notify = () => listeners.forEach((listener) => listener())
+
+function readStore(store: () => Storage): string | null {
+  try {
+    return store().getItem(TOKEN_KEY)
+  } catch {
+    // Storage can be blocked (privacy settings); treat it as logged out.
+    return null
+  }
+}
+
 export const tokenStorage = {
   get(): string | null {
-    try {
-      return localStorage.getItem(TOKEN_KEY)
-    } catch {
-      return null
-    }
+    return readStore(() => localStorage) ?? readStore(() => sessionStorage)
   },
-  set(token: string): void {
-    localStorage.setItem(TOKEN_KEY, token)
+  /** Store the token. Returns false if the browser refused (storage blocked or full). */
+  set(token: string, { remember = true }: { remember?: boolean } = {}): boolean {
+    try {
+      // Only one copy at a time, so clear() and get() never disagree.
+      sessionStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem(TOKEN_KEY)
+      const store = remember ? localStorage : sessionStorage
+      store.setItem(TOKEN_KEY, token)
+    } catch {
+      return false
+    }
+    notify()
+    return true
   },
   clear(): void {
-    localStorage.removeItem(TOKEN_KEY)
+    const had = tokenStorage.get() !== null
+    try {
+      localStorage.removeItem(TOKEN_KEY)
+      sessionStorage.removeItem(TOKEN_KEY)
+    } catch {
+      // Blocked storage: nothing was stored.
+    }
+    if (had) notify()
+  },
+  subscribe(listener: Listener): () => void {
+    listeners.add(listener)
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === TOKEN_KEY || event.key === null) listener()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => {
+      listeners.delete(listener)
+      window.removeEventListener('storage', onStorage)
+    }
   },
 }
 
@@ -51,6 +101,7 @@ function buildUrl(path: string, query?: Query): string {
 
 async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
+  // Remember which token this request carried (see the 401 check below).
   const token = tokenStorage.get()
   if (token) headers.Authorization = `Bearer ${token}`
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
@@ -62,7 +113,13 @@ async function request<T>(method: string, path: string, options: RequestOptions 
     signal: options.signal,
   })
 
-  if (response.status === 401) tokenStorage.clear()
+  // The token expired or was revoked: drop it. Subscribers (the route guard) send the user
+  // to /login. The wrong-password 401 from /auth/login has no token, so nothing happens.
+  // Only clear the token this request sent: a slow request from an old session that answers
+  // 401 after you signed in again must not log the new session out.
+  if (response.status === 401 && token !== null && tokenStorage.get() === token) {
+    tokenStorage.clear()
+  }
 
   if (!response.ok) {
     let detail: unknown = response.statusText

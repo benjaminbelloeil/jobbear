@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:demo": "VITE_DEMO=true vite",
     "build": "tsc -b && vite build",
+    "build:demo": "VITE_DEMO=true npm run build",
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",

@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Suspense, useEffect } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
+import { isDemo } from '../mode'
 import { sampleEmails, sampleGoals } from '../sample/data'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
 import { prefetchPages } from '../pages/lazyPages'
@@ -20,17 +22,19 @@ import {
 import Sidebar, { RAIL_PADDING } from './Sidebar'
 
 export default function Layout() {
-  const navigate = useNavigate()
   const location = useLocation()
   const [collapsed, toggleCollapsed] = useSidebarCollapsed()
+  const queryClient = useQueryClient()
 
   // Once the first page is up, quietly load the others so tab switches are instant.
   useEffect(() => prefetchPages(), [])
 
+  // Dropping the token is the whole logout: the route guard (RequireAuth) sees it go and
+  // sends you to /login, the same path a 401 takes, and signing in again brings you back to
+  // this page. Clearing the query cache means the next session never sees this one's data.
   const handleLogout = () => {
     tokenStorage.clear()
-    // TODO(me): also clear cached queries (queryClient.clear()) so the next login starts fresh.
-    navigate('/login')
+    queryClient.clear()
   }
 
   // TODO(me): replace the sample count with the length of your review-queue query.
@@ -69,7 +73,8 @@ export default function Layout() {
       </a>
       <Sidebar
         items={items}
-        onLogout={handleLogout}
+        // The demo has no session, so no log out button.
+        onLogout={isDemo() ? undefined : handleLogout}
         goals={goals}
         collapsed={collapsed}
         onToggleCollapsed={toggleCollapsed}

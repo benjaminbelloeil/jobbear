@@ -1,6 +1,12 @@
-import { type CSSProperties, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { type CSSProperties, type FormEvent, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
+import { api, ApiError, tokenStorage } from '../api/client'
+import type { LoginRedirectState } from '../auth/RequireAuth'
+import useToken from '../auth/useToken'
+import { isDemo } from '../mode'
+import type { TokenResponse } from '../types'
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import LoginShowcase from '../components/LoginShowcase'
 import BearMark from '../components/BearMark'
@@ -31,25 +37,106 @@ const REPO_URL = 'https://github.com/benjaminbelloeil/jobbear'
 
 const order = (i: number) => ({ '--i': i }) as CSSProperties
 
+/** Optional link to the hosted public demo, for the "Try the demo" button in a real build. */
+const DEMO_URL = import.meta.env.VITE_DEMO_URL
+
+type SignInError = 'credentials' | 'email' | 'network' | 'server' | 'storage'
+
+// Short on purpose: the message replaces the one-line subtitle, which never wraps.
+const ERROR_TEXT: Record<SignInError, string> = {
+  credentials: 'Wrong email or password.',
+  email: 'Check the email address.',
+  network: "Can't reach the server.",
+  server: 'Server error. Try again.',
+  storage: 'Allow site storage to sign in.',
+}
+
+const ERROR_ID = 'login-error'
+
+/** What went wrong, from what api.post threw. */
+function toSignInError(error: unknown): SignInError {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return 'credentials'
+    // 422: the backend's EmailStr is stricter than the browser's type="email" (e.g. "a@b").
+    if (error.status === 422) return 'email'
+    return 'server'
+  }
+  // fetch() itself failed or timed out: offline, wrong VITE_API_URL, API down, CORS.
+  return 'network'
+}
+
+/**
+ * Where to go after signing in: the page the guard bounced you from, or /dashboard.
+ * Only same-site paths count ("//evil.com" is another site), and never /login itself.
+ */
+function destinationFrom(state: unknown): string {
+  const from = (state as LoginRedirectState | null)?.from
+  if (!from || !from.pathname.startsWith('/') || from.pathname.startsWith('//')) {
+    return '/dashboard'
+  }
+  if (from.pathname.replace(/\/+$/, '') === '/login') return '/dashboard'
+  return `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
+}
+
 export default function Login() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const token = useToken()
+  const destination = destinationFrom(location.state)
+
+  // The form's own state (controlled inputs).
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
+
   // Presentation only: the bear naps until you start signing in, watches the email field,
   // covers its eyes for the password (peeks when it's shown) and waves at the button.
   const [field, setField] = useState<'email' | 'password' | null>(null)
   const [atButton, setAtButton] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  // A wrong sign-in turns both fields red, swaps the subtitle for a short warning (same
-  // line, so nothing moves) and gives the card a quick shake. Dev preview: /login?error=signin
-  const [signInFailed, setSignInFailed] = useState(
-    () =>
-      import.meta.env.DEV && new URLSearchParams(window.location.search).get('error') === 'signin',
+  // A failed sign-in swaps the subtitle for a short warning (same line, so nothing moves)
+  // and gives the card a quick shake; wrong credentials also turn both fields red.
+  // Dev preview: /login?error=signin
+  const [error, setError] = useState<SignInError | null>(() =>
+    import.meta.env.DEV && new URLSearchParams(window.location.search).get('error') === 'signin'
+      ? 'credentials'
+      : null,
   )
-  const [shaking, setShaking] = useState(signInFailed)
-  // TODO(me): call this when POST /auth/login answers 401 (email and password don't match).
-  const failSignIn = () => {
-    setSignInFailed(true)
-    setShaking(true)
+  const [shaking, setShaking] = useState(error !== null)
+
+  const login = useMutation({
+    // Give up after 15 s, so a server that never answers shows "Can't reach the server"
+    // instead of "Signing in…" forever.
+    mutationFn: (credentials: { email: string; password: string }) =>
+      api.post<TokenResponse>('/auth/login', credentials, { signal: AbortSignal.timeout(15_000) }),
+    onSuccess: ({ access_token }) => {
+      // A fresh session never sees cached data from the last one.
+      queryClient.clear()
+      // Storing the token re-renders this page through useToken(), and the <Navigate>
+      // below sends the user on. One path for "just signed in" and "already signed in".
+      if (!tokenStorage.set(access_token, { remember })) {
+        setError('storage')
+        setShaking(true)
+      }
+    },
+    onError: (failure) => {
+      setError(toSignInError(failure))
+      setShaking(true)
+    },
+  })
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    // The demo has no accounts and no API: signing in just opens the app.
+    if (isDemo()) {
+      navigate(destination, { replace: true })
+      return
+    }
+    // While a request is in flight, a second click or Enter does nothing.
+    if (login.isPending) return
+    login.mutate({ email: email.trim(), password })
   }
-  void failSignIn
   // How far along the email you've typed (0–1), so the bear's eyes follow the text.
   const [look, setLook] = useState(0)
   const mood: LoginBearPose = atButton
@@ -62,8 +149,13 @@ export default function Login() {
         ? 'watching'
         : 'sleeping'
 
-  // TODO(me): controlled form state, submit with api.post<TokenResponse>('/auth/login', ...),
-  //           store the token with tokenStorage.set, show errors, navigate to /dashboard.
+  // Signed in (just now, or from an earlier visit): go where the user was heading.
+  if (token && !isDemo()) return <Navigate to={destination} replace />
+
+  const credentialsWrong = error === 'credentials'
+  // While an error shows, both inputs point at it, so a screen reader reads it with the field.
+  const describedBy = error ? ERROR_ID : undefined
+
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.35fr_1fr]">
       <div className="relative hidden overflow-hidden bg-bark p-12 text-birch-50 lg:flex lg:flex-col">
@@ -172,17 +264,22 @@ export default function Login() {
                   Welcome back
                 </h1>
                 {/* One line either way, so the card never moves when the warning appears. */}
+                {/* Screen readers: an always-present live region announces each new error
+                    (a region that appears together with its text is often missed). */}
+                <p id={ERROR_ID} role="alert" className="sr-only">
+                  {error ? ERROR_TEXT[error] : ''}
+                </p>
                 <p
-                  role={signInFailed ? 'alert' : undefined}
+                  aria-hidden={error ? true : undefined}
                   className={`mt-1.5 flex items-center justify-center gap-1.5 text-center whitespace-nowrap ${
-                    signInFailed ? 'font-medium text-berry' : 'text-bark-500'
+                    error ? 'font-medium text-berry' : 'text-bark-500'
                   }`}
                   style={order(1)}
                 >
-                  {signInFailed ? (
+                  {error ? (
                     <>
                       <Icon name="alert" size={16} />
-                      Wrong email or password.
+                      {ERROR_TEXT[error]}
                     </>
                   ) : (
                     'Sign in to your den.'
@@ -192,8 +289,8 @@ export default function Login() {
                 <form
                   className="form-in mt-7 space-y-5"
                   style={order(2)}
-                  // Until login is wired, Enter must not do a native GET with the password in the URL.
-                  onSubmit={(event) => event.preventDefault()}
+                  // preventDefault inside: Enter must never do a native GET with the password in the URL.
+                  onSubmit={handleSubmit}
                   // The browser checks the fields (required, a real email) before submit. Instead
                   // of its bubble: the field's border turns red (index.css, .field:user-invalid),
                   // the card shakes once, and focus goes to the first field that needs fixing.
@@ -205,8 +302,8 @@ export default function Login() {
                       setShaking(true)
                     }
                   }}
-                  // Typing again clears a wrong sign-in.
-                  onInput={() => setSignInFailed(false)}
+                  // Typing again clears the last error.
+                  onInput={() => setError(null)}
                   onBlur={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
                   }}
@@ -221,13 +318,16 @@ export default function Login() {
                         autoComplete="email"
                         placeholder="you@example.com"
                         required
-                        aria-invalid={signInFailed || undefined}
+                        value={email}
+                        onChange={(event) => {
+                          setEmail(event.target.value)
+                          // How far along the email you are, for the bear's eyes.
+                          setLook(Math.min(1, event.target.value.length / 28))
+                        }}
+                        aria-invalid={credentialsWrong || error === 'email' || undefined}
+                        aria-describedby={describedBy}
                         className="field"
                         onFocus={() => setField('email')}
-                        // For the bear's eyes only; the form's own state is still yours to add.
-                        onInput={(event) =>
-                          setLook(Math.min(1, event.currentTarget.value.length / 28))
-                        }
                       />
                     </span>
                   </label>
@@ -245,7 +345,10 @@ export default function Login() {
                         autoComplete="current-password"
                         placeholder="••••••••"
                         required
-                        aria-invalid={signInFailed || undefined}
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        aria-invalid={credentialsWrong || undefined}
+                        aria-describedby={describedBy}
                         className="field pr-12"
                         onFocus={() => setField('password')}
                       />
@@ -273,24 +376,35 @@ export default function Login() {
                       Forgot it?
                     </a>
                   </div>
-                  {/* TODO(me): keep the session longer when this is ticked (read `remember`). */}
+                  {/* Ticked: the token goes in localStorage and survives closing the browser.
+                      Unticked: sessionStorage, so closing the browser signs you out. */}
                   <label
                     className="flex items-center gap-2.5 text-sm text-bark-700"
                     style={order(2)}
                   >
-                    <input type="checkbox" name="remember" className="checkbox mt-0" />
+                    <input
+                      type="checkbox"
+                      name="remember"
+                      checked={remember}
+                      onChange={(event) => setRemember(event.target.checked)}
+                      className="checkbox mt-0"
+                    />
                     Keep me signed in on this device
                   </label>
                   <button
                     type="submit"
-                    className="btn-sheen group btn-primary w-full py-3"
+                    // aria-disabled, not disabled: a disabled button drops keyboard focus to
+                    // the page. handleSubmit ignores presses while the request is pending.
+                    aria-disabled={login.isPending || undefined}
+                    aria-busy={login.isPending || undefined}
+                    className="btn-sheen group btn-primary w-full py-3 aria-disabled:cursor-wait aria-disabled:opacity-70"
                     style={order(3)}
                     onMouseEnter={() => setAtButton(true)}
                     onMouseLeave={() => setAtButton(false)}
                     onFocus={() => setAtButton(true)}
                     onBlur={() => setAtButton(false)}
                   >
-                    Sign in
+                    {login.isPending ? 'Signing in…' : 'Sign in'}
                     <Icon
                       name="arrowRight"
                       size={16}
@@ -308,12 +422,25 @@ export default function Login() {
                   <span className="h-px flex-1 bg-birch-200" />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3" style={order(4)}>
-                  {/* TODO(me): once the route guard exists, point this at the public demo route. */}
-                  <Link to="/dashboard" className="group btn-soft py-3">
-                    <Icon name="laptop" size={16} className="text-honey-800" />
-                    Try the demo
-                  </Link>
+                <div
+                  className={`grid gap-3 ${isDemo() || DEMO_URL ? 'grid-cols-2' : 'grid-cols-1'}`}
+                  style={order(4)}
+                >
+                  {/* The demo is its own build. Inside it, this opens the app; in a real build it
+                      links to the hosted demo when VITE_DEMO_URL is set, and is hidden if not. */}
+                  {isDemo() ? (
+                    <Link to="/dashboard" className="group btn-soft py-3">
+                      <Icon name="laptop" size={16} className="text-honey-800" />
+                      Try the demo
+                    </Link>
+                  ) : (
+                    DEMO_URL && (
+                      <a href={DEMO_URL} className="group btn-soft py-3">
+                        <Icon name="laptop" size={16} className="text-honey-800" />
+                        Try the demo
+                      </a>
+                    )
+                  )}
                   {/* No public sign-up yet (one account per self-hosted JobBear); for now this is
                     the founding-pass reservation on the landing page. */}
                   <Link to="/#reserve" className="group btn-outline-dark py-3">
