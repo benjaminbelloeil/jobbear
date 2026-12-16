@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import applications, auth, companies, emails, events, stats
+from app.api.deps import get_current_user
 from app.config import settings
 from app.db import get_db
 
@@ -55,12 +56,23 @@ def create_app() -> FastAPI:
             return HealthResponse(status="degraded", database="unreachable")
         return HealthResponse(status="ok", database="ok")
 
-    app.include_router(auth.router)
-    app.include_router(companies.router)
-    app.include_router(applications.router)
-    app.include_router(events.router)
-    app.include_router(stats.router)
-    app.include_router(emails.router)
+    # Public routes. Each one is an explicit exception, and tests/test_auth.py lists the
+    # same three (with /health above), so adding a fourth means changing that test too.
+    app.include_router(auth.router)  # POST /auth/login: you can't have a token before it
+    app.include_router(emails.inbound_router)  # POST /emails/inbound: X-Inbound-Secret
+
+    # Everything else needs a valid JWT. The check sits here, on include_router, rather than
+    # on each APIRouter: one place to read, and a new route added to any of these routers
+    # is protected without anyone remembering to add it.
+    protected = [Depends(get_current_user)]
+    for router in (
+        companies.router,
+        applications.router,
+        events.router,
+        stats.router,
+        emails.router,
+    ):
+        app.include_router(router, dependencies=protected)
 
     return app
 

@@ -10,6 +10,11 @@ from app.services.email_intake import store_inbound_email
 
 router = APIRouter(prefix="/emails", tags=["emails"])
 
+# The email receiver is a machine with a shared secret, not a logged-in user, so its one
+# route lives on a separate router that `main.py` mounts without the JWT check. Every
+# other email route goes on `router` above and is protected.
+inbound_router = APIRouter(prefix="/emails", tags=["emails"])
+
 
 def require_inbound_secret(
     x_inbound_secret: Annotated[str | None, Header()] = None,
@@ -29,7 +34,7 @@ def require_inbound_secret(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid secret.")
 
 
-@router.post(
+@inbound_router.post(
     "/inbound",
     response_model=InboundEmailResult,
     status_code=status.HTTP_201_CREATED,
