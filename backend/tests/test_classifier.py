@@ -26,6 +26,7 @@ from app.integrations.classifier import (
     classify_email,
     classify_email_gemini,
     make_classifier,
+    paced,
     parse_classification,
     should_auto_update,
     status_for_classification,
@@ -343,3 +344,103 @@ def test_make_classifier_gemini_calls_gemini_with_the_configured_model(
 
     assert result.classification == EmailClassification.REJECTION
     assert models.calls[0]["model"] == "gemini-x"
+
+
+# --- Rate limits: Gemini 429 retry and pacing ------------------------------------------
+
+
+def rate_limited(delay: str | None = "21s") -> genai_errors.ClientError:
+    details = [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": delay}]
+    body: dict[str, Any] = {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota"}
+    if delay is not None:
+        body["details"] = details
+    return genai_errors.ClientError(429, {"error": body})
+
+
+class SequenceModels:
+    """generate_content answers from a list: an exception is raised, a response returned."""
+
+    def __init__(self, outcomes: list[Any]) -> None:
+        self.outcomes = outcomes
+        self.calls = 0
+
+    def generate_content(self, **_kwargs: Any) -> Any:
+        outcome = self.outcomes[self.calls]
+        self.calls += 1
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+OK = gemini_response(json.dumps({"classification": "OTHER", "confidence": 1.0}))
+
+
+def test_gemini_429_waits_googles_delay_and_retries() -> None:
+    models = SequenceModels([rate_limited("21s"), rate_limited("4s"), OK])
+    client = cast(genai.Client, FakeGeminiClient(models))  # type: ignore[arg-type]
+    waits: list[float] = []
+
+    result = classify_email_gemini(client, GEMINI_MODEL, "Hi", "...", sleep=waits.append)
+
+    assert result.classification == EmailClassification.OTHER
+    assert waits == [22.0, 5.0]  # Google's delay plus a second of margin
+    assert models.calls == 3
+
+
+def test_gemini_429_without_a_delay_waits_30s_and_long_delays_are_capped() -> None:
+    models = SequenceModels([rate_limited(None), rate_limited("600s"), OK])
+    client = cast(genai.Client, FakeGeminiClient(models))  # type: ignore[arg-type]
+    waits: list[float] = []
+
+    classify_email_gemini(client, GEMINI_MODEL, "Hi", "...", sleep=waits.append)
+
+    assert waits == [30.0, 60.0]
+
+
+def test_gemini_429_that_never_ends_propagates() -> None:
+    models = SequenceModels([rate_limited()] * 10)
+    client = cast(genai.Client, FakeGeminiClient(models))  # type: ignore[arg-type]
+
+    with pytest.raises(genai_errors.ClientError):
+        classify_email_gemini(client, GEMINI_MODEL, "Hi", "...", sleep=lambda _s: None)
+    assert models.calls == 4  # one try + RATE_LIMIT_RETRIES
+
+
+def test_gemini_other_client_errors_are_not_retried() -> None:
+    bad_key = genai_errors.ClientError(400, {"error": {"code": 400, "message": "bad key"}})
+    models = SequenceModels([bad_key, OK])
+    client = cast(genai.Client, FakeGeminiClient(models))  # type: ignore[arg-type]
+
+    with pytest.raises(genai_errors.ClientError):
+        classify_email_gemini(client, GEMINI_MODEL, "Hi", "...", sleep=lambda _s: None)
+    assert models.calls == 1
+
+
+def test_paced_spaces_calls_to_the_rate() -> None:
+    now = [100.0]
+    waits: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        now[0] += seconds
+
+    calls: list[str] = []
+
+    def classify(subject: str, _snippet: str) -> ClassificationResult:
+        calls.append(subject)
+        now[0] += 1.0  # each call takes a second
+        return UNSURE
+
+    paced_classify = paced(classify, 15, clock=lambda: now[0], sleep=sleep)
+    for subject in ("a", "b", "c"):
+        paced_classify(subject, "")
+
+    assert calls == ["a", "b", "c"]
+    assert waits == [3.0, 3.0]  # 60/15 = 4 s apart, minus the 1 s each call took
+
+
+def test_paced_zero_means_no_wrapper() -> None:
+    def classify(_subject: str, _snippet: str) -> ClassificationResult:
+        return UNSURE
+
+    assert paced(classify, 0) is classify

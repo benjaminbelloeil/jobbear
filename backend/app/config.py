@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-haiku-5-5"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
+    # Space classifier calls to stay under a free tier's per-minute cap (Gemini free: 15).
+    # 0 = no pacing (paid tiers).
+    ai_requests_per_minute: int = Field(default=0, ge=0)
     classifier_confidence_threshold: float = Field(default=0.8, ge=0, le=1)
     google_client_secrets_path: Path = Path("./secrets/client_secret.json")
     google_token_path: Path = Path("./secrets/gmail_token.json")

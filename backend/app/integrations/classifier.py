@@ -31,11 +31,15 @@ Docs: https://docs.claude.com/en/api/messages  (and "structured outputs")
 """
 
 import logging
+import re
+import threading
+import time
 from collections.abc import Callable
 from typing import Any, assert_never
 
 from anthropic import Anthropic
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel, Field, ValidationError
 
@@ -197,7 +201,45 @@ def build_gemini_client(api_key: str) -> genai.Client:
     return genai.Client(api_key=api_key)
 
 
+# Gemini's free tier answers 429 RESOURCE_EXHAUSTED past 15 requests a minute, with a
+# suggested wait ("retryDelay": "21s"). Waiting that long and trying again is cheaper than
+# failing the email: three failures in a row stop the whole sync.
+RATE_LIMIT_RETRIES = 3
+MAX_RETRY_DELAY_SECONDS = 60.0
+_RETRY_DELAY = re.compile(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s")
+
+
+def _retry_delay_seconds(error: genai_errors.ClientError) -> float:
+    """The wait Google suggests in a 429, capped; 30 s if it names none."""
+    match = _RETRY_DELAY.search(str(error.details))
+    delay = float(match.group(1)) + 1 if match else 30.0
+    return min(delay, MAX_RETRY_DELAY_SECONDS)
+
+
 def classify_email_gemini(
+    client: genai.Client,
+    model: str,
+    subject: str,
+    snippet: str,
+    sleep: Callable[[float], None] = time.sleep,
+) -> ClassificationResult:
+    """classify_email_gemini_once, retrying rate limits (429) after Google's suggested wait.
+
+    Any other API error, or a 429 that outlasts RATE_LIMIT_RETRIES, propagates as before.
+    """
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            return classify_email_gemini_once(client, model, subject, snippet)
+        except genai_errors.ClientError as error:
+            if error.code != 429 or attempt == RATE_LIMIT_RETRIES:
+                raise
+            delay = _retry_delay_seconds(error)
+            logger.info("Gemini rate limit; retrying in %.0f s", delay)
+            sleep(delay)
+    raise AssertionError("unreachable")  # the loop always returns or raises
+
+
+def classify_email_gemini_once(
     client: genai.Client, model: str, subject: str, snippet: str
 ) -> ClassificationResult:
     """Same contract as classify_email, using Gemini's generate_content.
@@ -234,20 +276,59 @@ def classify_email_gemini(
 Classifier = Callable[[str, str], ClassificationResult]
 
 
+def paced(
+    classify: Classifier,
+    requests_per_minute: int,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> Classifier:
+    """Wrap `classify` so calls start at least 60/requests_per_minute seconds apart.
+
+    Free tiers cap requests per minute (Gemini: 15). Spacing the calls keeps a big first
+    sync under the cap instead of bursting into it and living on retries. 0 = no pacing.
+    The lock keeps the spacing right if two threads ever share one classifier.
+    """
+    if requests_per_minute <= 0:
+        return classify
+    interval = 60.0 / requests_per_minute
+    lock = threading.Lock()
+    next_start = 0.0
+
+    def wrapper(subject: str, snippet: str) -> ClassificationResult:
+        nonlocal next_start
+        with lock:
+            wait = next_start - clock()
+            if wait > 0:
+                sleep(wait)
+            next_start = max(clock(), next_start) + interval
+        return classify(subject, snippet)
+
+    return wrapper
+
+
 def make_classifier(settings: Settings) -> Classifier:
-    """Build the classifier for settings.ai_provider, checking its key up front."""
+    """Build the classifier for settings.ai_provider, checking its key up front.
+
+    Paced to settings.ai_requests_per_minute (see `paced`).
+    """
+    classify: Classifier
     match settings.ai_provider:
         case "anthropic":
             claude = build_client(settings.anthropic_api_key)
             model = settings.anthropic_model
-            return lambda subject, snippet: classify_email(claude, model, subject, snippet)
+            classify = lambda subject, snippet: classify_email(  # noqa: E731
+                claude, model, subject, snippet
+            )
         case "gemini":
             gemini = build_gemini_client(settings.gemini_api_key)
             gemini_model = settings.gemini_model
-            return lambda subject, snippet: classify_email_gemini(
+            classify = lambda subject, snippet: classify_email_gemini(  # noqa: E731
                 gemini, gemini_model, subject, snippet
             )
-    assert_never(settings.ai_provider)
+        case _:
+            assert_never(settings.ai_provider)
+    return paced(classify, settings.ai_requests_per_minute)
 
 
 def status_for_classification(classification: EmailClassification) -> ApplicationStatus | None:
