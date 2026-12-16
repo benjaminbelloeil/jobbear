@@ -5,8 +5,24 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
 from app.api.deps import DbSession
 from app.config import settings
-from app.schemas.email import EmailRead, EmailSyncResult, InboundEmail, InboundEmailResult
+from app.schemas.email import (
+    EmailRead,
+    EmailSyncResult,
+    InboundEmail,
+    InboundEmailResult,
+    ReviewApplyRequest,
+)
 from app.services.email_intake import store_inbound_email
+from app.services.review_queue import (
+    AlreadyReviewedError,
+    ApplicationNotFoundError,
+    EmailNotFoundError,
+    NoApplicationError,
+    apply_review,
+    dismiss_review,
+    list_review_queue,
+)
+from app.services.status_rules import InvalidTransitionError
 
 router = APIRouter(prefix="/emails", tags=["emails"])
 
@@ -63,8 +79,55 @@ def sync_emails(db: DbSession) -> EmailSyncResult:
     raise NotImplementedError
 
 
-@router.get("/unmatched", response_model=list[EmailRead])
-def unmatched_emails(db: DbSession) -> list[EmailRead]:
-    """Emails with no application_id, newest first, for manual review."""
-    # TODO(me): query emails where application_id is null.
-    raise NotImplementedError
+@router.get("/review", response_model=list[EmailRead])
+def review_queue(db: DbSession) -> list[EmailRead]:
+    """Emails waiting for the user: unreviewed and either unmatched or below the confidence
+    threshold, newest first. Replaces the old `/emails/unmatched`, which missed matched
+    emails the classifier was unsure about."""
+    return [EmailRead.model_validate(email) for email in list_review_queue(db)]
+
+
+@router.post(
+    "/{email_id}/apply",
+    response_model=EmailRead,
+    responses={
+        404: {"description": "Email or application not found."},
+        409: {"description": "Email already reviewed; nothing changed."},
+        422: {"description": "No application to link, or the status change is not allowed."},
+    },
+)
+def apply_email(email_id: int, payload: ReviewApplyRequest, db: DbSession) -> EmailRead:
+    """Confirm an email: link it to an application and, with `to_status`, change the status.
+
+    The status change is logged as an EMAIL event linked to this email. Already reviewed
+    emails get 409 (see `services.review_queue` for why).
+    """
+    try:
+        email = apply_review(db, email_id, payload.application_id, payload.to_status)
+    except (EmailNotFoundError, ApplicationNotFoundError) as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except AlreadyReviewedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except (NoApplicationError, InvalidTransitionError) as e:
+        # 422 like POST /applications/{id}/status, so the frontend handles both the same way.
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
+    return EmailRead.model_validate(email)
+
+
+@router.post(
+    "/{email_id}/dismiss",
+    response_model=EmailRead,
+    responses={
+        404: {"description": "Email not found."},
+        409: {"description": "Email already reviewed; nothing changed."},
+    },
+)
+def dismiss_email(email_id: int, db: DbSession) -> EmailRead:
+    """Take an email out of the review queue. Sets `reviewed_at` and changes nothing else."""
+    try:
+        email = dismiss_review(db, email_id)
+    except EmailNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except AlreadyReviewedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    return EmailRead.model_validate(email)

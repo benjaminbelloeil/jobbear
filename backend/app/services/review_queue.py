@@ -1,0 +1,146 @@
+"""The email review queue: where "the AI asks before it acts" (4.5).
+
+An email lands in the queue when the pipeline could not act on it alone:
+    - it is unmatched (no application_id), or
+    - it is matched but the classifier was unsure (confidence below the threshold, or no
+      confidence at all yet: NULL must count as unsure, because `NULL < 0.8` is NULL in SQL
+      and would silently drop the row), or
+    - it is matched and confident, its label implies a status, but no status event is linked
+      to it: the sync tried and the transition was refused, so the user should decide.
+Once the user applies or dismisses it, `reviewed_at` is set and it leaves the queue for good.
+
+Idempotency: a reviewed email is closed. Applying or dismissing it again raises
+AlreadyReviewedError (409) and changes nothing. We chose 409 over "return the current state"
+because a second request may differ from the first (double-click on a different status), and
+quietly answering 200 would hide that the second choice was ignored. A double-click on the
+same button just gets a harmless 409 the frontend can ignore.
+
+Concurrency: the email row is read with SELECT ... FOR UPDATE, so two simultaneous applies on
+the same email run one after the other. The second one then sees `reviewed_at` and gets 409,
+instead of both passing the check and writing two status events.
+"""
+
+from datetime import UTC, datetime
+
+from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.integrations.classifier import status_for_classification
+from app.models import (
+    Application,
+    ApplicationStatus,
+    Email,
+    EmailClassification,
+    EventSource,
+    StatusEvent,
+)
+from app.services.status_rules import change_status
+
+# Labels that imply a status change (OA_INVITE, INTERVIEW_INVITE, REJECTION, OFFER), taken
+# from the classifier's own mapping so the two can't drift apart.
+STATUS_LABELS = [c for c in EmailClassification if status_for_classification(c) is not None]
+
+
+class EmailNotFoundError(Exception):
+    def __init__(self, email_id: int) -> None:
+        super().__init__(f"Email with id '{email_id}' not found.")
+
+
+class ApplicationNotFoundError(Exception):
+    def __init__(self, application_id: int) -> None:
+        super().__init__(f"Application with id '{application_id}' not found.")
+
+
+class AlreadyReviewedError(Exception):
+    def __init__(self, email_id: int) -> None:
+        super().__init__(f"Email with id '{email_id}' was already reviewed.")
+
+
+class NoApplicationError(Exception):
+    def __init__(self, email_id: int) -> None:
+        super().__init__(
+            f"Email with id '{email_id}' is not matched to an application; send application_id."
+        )
+
+
+def list_review_queue(db: Session, threshold: float | None = None) -> list[Email]:
+    """Unreviewed emails that are unmatched or below the confidence threshold, newest first."""
+    if threshold is None:
+        threshold = settings.classifier_confidence_threshold
+    stmt = (
+        select(Email)
+        .where(
+            Email.reviewed_at.is_(None),
+            or_(
+                Email.application_id.is_(None),
+                Email.confidence.is_(None),
+                Email.confidence < threshold,
+                # Confident and matched, but the sync wrote no event: the transition was
+                # refused (e.g. OFFER -> OFFER, or a REJECTION on an ACCEPTED application).
+                # The email still claims something the status doesn't show, so ask.
+                and_(
+                    Email.classification.in_(STATUS_LABELS),
+                    ~select(StatusEvent.id).where(StatusEvent.email_id == Email.id).exists(),
+                ),
+            ),
+        )
+        # id breaks ties so two emails with the same received_at keep a stable order.
+        .order_by(Email.received_at.desc(), Email.id.desc())
+    )
+    return list(db.scalars(stmt))
+
+
+def _get_open_email(db: Session, email_id: int) -> Email:
+    """Load and lock the email; raise if it doesn't exist or was already reviewed."""
+    email = db.get(Email, email_id, with_for_update=True)
+    if email is None:
+        raise EmailNotFoundError(email_id)
+    if email.reviewed_at is not None:
+        raise AlreadyReviewedError(email_id)
+    return email
+
+
+def apply_review(
+    db: Session,
+    email_id: int,
+    application_id: int | None = None,
+    to_status: ApplicationStatus | None = None,
+) -> Email:
+    """Confirm what an email means: link it to an application and optionally change status.
+
+    `application_id` defaults to the email's current match, so a matched email only needs
+    `to_status`. Passing a different id re-links the email (the user corrects a wrong match).
+    With `to_status`, the change goes through `change_status` (source EMAIL) and the event is
+    linked to this email. Everything is saved in one commit, or nothing is: an invalid
+    transition raises InvalidTransitionError before anything is written.
+    """
+    email = _get_open_email(db, email_id)
+
+    target_id = application_id if application_id is not None else email.application_id
+    if target_id is None:
+        raise NoApplicationError(email_id)
+    application = db.get(Application, target_id)
+    if application is None:
+        raise ApplicationNotFoundError(target_id)
+
+    if to_status is not None:
+        # Raises InvalidTransitionError before touching anything, so a bad status leaves
+        # the email in the queue unchanged.
+        event = change_status(db, application, to_status, source=EventSource.EMAIL)
+        event.email_id = email.id
+
+    email.application = application
+    email.reviewed_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(email)
+    return email
+
+
+def dismiss_review(db: Session, email_id: int) -> Email:
+    """Take the email out of the queue without changing anything else."""
+    email = _get_open_email(db, email_id)
+    email.reviewed_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(email)
+    return email

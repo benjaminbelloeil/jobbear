@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
-from app.models.enums import EmailClassification
+from app.models.enums import ApplicationStatus, EmailClassification
 
 
 class EmailRead(BaseModel):
@@ -62,3 +62,15 @@ class InboundEmail(BaseModel):
 class InboundEmailResult(BaseModel):
     stored: bool
     id: int | None = None
+
+
+class ReviewApplyRequest(BaseModel):
+    """Body of POST /emails/{id}/apply.
+
+    `application_id` may be left out when the email is already matched; send it to link an
+    unmatched email or to correct a wrong match. Leave out `to_status` to only link the email
+    (e.g. a confirmation that needs no status change).
+    """
+
+    application_id: int | None = None
+    to_status: ApplicationStatus | None = None
