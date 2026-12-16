@@ -7,14 +7,20 @@ Jobs:
     - ghosting: once a day. Calls services.ghosting.mark_ghosted.
 
 Each job opens its own session with SessionLocal() (not get_db: there is no request)
-and must close it. Prevent overlapping runs (max_instances=1, coalesce=True).
-Enabled only when settings.scheduler_enabled is true (see main.py lifespan).
-Note: with several uvicorn workers each process would run its own scheduler.
+and must close it. Enabled only when settings.scheduler_enabled is true (see main.py
+lifespan).
+
+One sync at a time: the scheduled job and POST /emails/sync (the "Sync now" button) both
+go through run_email_sync, which holds `_sync_lock` while it works. See run_email_sync.
 """
 
+import logging
+import threading
 from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
 
 from app.config import settings
 from app.db import SessionLocal
@@ -23,25 +29,69 @@ from app.schemas.email import EmailSyncResult
 from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
 
+logger = logging.getLogger(__name__)
+
+# Stable ids: they name the jobs in logs, and replace_existing=True uses them to swap a job
+# instead of adding a second copy if create_scheduler's jobs are ever added again.
+EMAIL_SYNC_JOB_ID = "email_sync"
+GHOSTING_JOB_ID = "ghosting"
+
+# Ghosting runs once a day at this UTC hour. 06:00 UTC is early morning in Europe and the
+# middle of the night in the Americas, so the dashboard is fresh before the user opens it.
+GHOSTING_HOUR_UTC = 6
+
+# How late (in seconds) a run may start and still count, e.g. after the laptop slept or a
+# long sync held the thread. Past this, APScheduler skips that run instead of firing it
+# late. A daily job gets a wide window: missing a day's ghosting is worse than running late.
+EMAIL_SYNC_MISFIRE_GRACE_SECONDS = 5 * 60
+GHOSTING_MISFIRE_GRACE_SECONDS = 6 * 60 * 60
+
+# Held for the whole of one email sync. Shared by the scheduled job and POST /emails/sync.
+_sync_lock = threading.Lock()
+
+
+class SyncAlreadyRunningError(Exception):
+    """Raised by run_email_sync when another sync holds the lock. Nothing was done."""
+
 
 def run_email_sync(
     classify: Classifier | None = None, now: datetime | None = None
 ) -> EmailSyncResult:
-    """One email sync pass. Also called by POST /emails/sync (5.3).
+    """One email sync pass. Called by the scheduled job and by POST /emails/sync (5.3).
+
+    Only one sync runs at a time. The button and the scheduler (or two quick clicks) could
+    otherwise pick up the same unprocessed emails, classify them twice (paying the AI twice)
+    and race to change the same application's status. So the pass holds `_sync_lock`, a
+    module-level `threading.Lock`, taken with a non-blocking acquire: if it's already held,
+    this raises SyncAlreadyRunningError at once instead of waiting. The endpoint turns that
+    into 409 and the scheduled job skips quietly.
+
+    Limit: a threading.Lock lives in one process. With two uvicorn workers (or two app
+    instances) each process has its own lock and its own scheduler, so two syncs could
+    run at once. JobBear runs one process, so that's fine today. Going multi-process
+    would mean a Postgres advisory lock (`pg_try_advisory_lock`), which every process
+    sees, and running the scheduler in only one of them.
 
     `classify` and `now` exist for tests (a fake classifier, a fixed clock); the scheduler
     passes neither. The real classifier is built here, per run, so a missing API key fails
     this run loudly (ClassifierConfigError) instead of at app startup.
     """
-    if classify is None:
-        classify = make_classifier(settings)
-    with SessionLocal() as db:
-        return sync_emails(
-            db,
-            classify,
-            threshold=settings.classifier_confidence_threshold,
-            now=now or datetime.now(UTC),
-        )
+    if not _sync_lock.acquire(blocking=False):
+        raise SyncAlreadyRunningError("An email sync is already running.")
+    try:
+        if classify is None:
+            classify = make_classifier(settings)
+        with SessionLocal() as db:
+            return sync_emails(
+                db,
+                classify,
+                threshold=settings.classifier_confidence_threshold,
+                now=now or datetime.now(UTC),
+            )
+    finally:
+        # `finally` runs on success and on any exception, so a failed sync never leaves
+        # the lock held (which would make every later sync answer 409 until a restart).
+        _sync_lock.release()
 
 
 def run_ghosting() -> int:
@@ -52,7 +102,64 @@ def run_ghosting() -> int:
         )
 
 
+def scheduled_email_sync() -> None:
+    """The scheduler's email sync job: run_email_sync, with every error logged and swallowed.
+
+    An exception escaping a job doesn't stop APScheduler, but it only gets a generic log
+    line, and the next run happens anyway. Catching here gives one clear message per case.
+    Never email text in the log: the traceback names the error, and the engine is built
+    with hide_parameters=True (app/db.py) so a database error doesn't print row values.
+    """
+    try:
+        run_email_sync()
+    except SyncAlreadyRunningError:
+        logger.info("Scheduled email sync skipped: a sync is already running")
+    except Exception:
+        logger.exception("Scheduled email sync failed; the next run will retry")
+
+
+def scheduled_ghosting() -> None:
+    """The scheduler's ghosting job: run_ghosting, with every error logged and swallowed."""
+    try:
+        ghosted = run_ghosting()
+    except Exception:
+        logger.exception("Scheduled ghosting failed; the next run will retry")
+        return
+    logger.info("Ghosting: %d application(s) marked ghosted", ghosted)
+
+
 def create_scheduler() -> BackgroundScheduler:
-    """Create a BackgroundScheduler with the email_sync and ghosting jobs registered."""
-    # TODO(me): add both jobs (interval + cron triggers) with stable ids.
-    raise NotImplementedError
+    """Create a BackgroundScheduler (UTC) with the email_sync and ghosting jobs registered.
+
+    Not started: main.py's lifespan calls start() and shutdown().
+
+    Options on both jobs:
+        max_instances=1: never two copies of the same job at once. If a sync is still
+            running when the next one is due, APScheduler skips the new one.
+        coalesce=True: if several runs were missed (the process was asleep), run once
+            when it wakes up, not once per missed run.
+        misfire_grace_time: how late a run may still start (see the constants above).
+        replace_existing=True: adding a job with an existing id replaces it.
+    """
+    scheduler = BackgroundScheduler(timezone=UTC)
+    scheduler.add_job(
+        scheduled_email_sync,
+        trigger=IntervalTrigger(minutes=settings.gmail_sync_interval_minutes, timezone=UTC),
+        id=EMAIL_SYNC_JOB_ID,
+        name="Email sync",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=EMAIL_SYNC_MISFIRE_GRACE_SECONDS,
+    )
+    scheduler.add_job(
+        scheduled_ghosting,
+        trigger=CronTrigger(hour=GHOSTING_HOUR_UTC, minute=0, timezone=UTC),
+        id=GHOSTING_JOB_ID,
+        name="Ghosting",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=GHOSTING_MISFIRE_GRACE_SECONDS,
+    )
+    return scheduler

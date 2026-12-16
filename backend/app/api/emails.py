@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
 from app.api.deps import DbSession
 from app.config import settings
+from app.integrations.classifier import ClassifierConfigError
+from app.jobs.scheduler import SyncAlreadyRunningError, run_email_sync
 from app.schemas.email import (
     EmailRead,
     EmailSyncResult,
@@ -71,12 +73,36 @@ def receive_inbound_email(
     return InboundEmailResult(stored=True, id=email.id)
 
 
-@router.post("/sync", response_model=EmailSyncResult)
-def sync_emails(db: DbSession) -> EmailSyncResult:
-    """Run an email sync now (same code path as the scheduled job)."""
-    # TODO(me): call the same function the scheduler uses (jobs.scheduler.run_email_sync).
-    #           Think about what happens if this runs while the scheduled sync is running.
-    raise NotImplementedError
+@router.post(
+    "/sync",
+    response_model=EmailSyncResult,
+    responses={
+        409: {"description": "A sync is already running; nothing was done. Try again later."},
+        503: {"description": "The classifier isn't configured (e.g. missing API key)."},
+    },
+)
+def sync_emails_now() -> EmailSyncResult:
+    """Run an email sync now: the Inbox page's "Sync now" button.
+
+    Calls `jobs.scheduler.run_email_sync`, the same function the scheduled job runs, so
+    the two can never drift apart. That function holds a lock for the whole pass: if the
+    scheduler (or an earlier click) is already syncing, this answers 409 at once instead
+    of waiting or running a second copy. See its docstring for the lock and its limit.
+
+    No `db` parameter: the sync opens and closes its own session (the scheduler has no
+    request to borrow one from), so a request session here would sit unused.
+
+    A plain `def` (not `async def`): FastAPI runs it in a worker thread, so a long sync
+    doesn't block the event loop and other requests keep being served.
+    """
+    try:
+        return run_email_sync()
+    except SyncAlreadyRunningError as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Sync already running."
+        ) from e
+    except ClassifierConfigError as e:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
 
 
 @router.get("/review", response_model=list[EmailRead])
