@@ -52,9 +52,17 @@ To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
 2. **Add a database:** in the project, **+ New → Database → PostgreSQL**.
 3. **API service settings** (the service created from the repo):
    - **Root Directory:** `/backend`
-   - **Config-as-code file path:** `/backend/railway.json`. Railway does *not* look inside the
-     root directory for this file, so the absolute path is required.
-   - **Networking → Generate Domain** to get the public `https://…up.railway.app` URL.
+   - **Watch Paths:** `/backend/**`
+   - **Deploy → Add pre-deploy step:** `alembic upgrade head`
+   - **Deploy → Healthcheck:** path `/health`
+   - Leave **Custom Start Command** empty: the Dockerfile's `CMD` starts uvicorn on `$PORT`.
+   - **Networking → Generate Domain**, target port **8080** (the `PORT` Railway gives the
+     container), to get the public `https://…up.railway.app` URL.
+
+   Railway closed config-as-code to services that never used it (from 2026-08-28), so a new
+   service may ignore `backend/railway.json`. Setting the four values above by hand gives the
+   same result; `railway.json` stays in the repo as the record of what they should be.
+   Railway batches these as **staged changes**: nothing happens until you press **Deploy**.
 4. **Variables** on the API service:
 
    | Variable | Value |
@@ -73,9 +81,11 @@ To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
    | `AI_PROVIDER` + key | `gemini` with `GEMINI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`. Hosted users' emails must not go through a free tier that trains on prompts |
    | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true` |
 
-   Don't reuse your local secrets.
+   Don't reuse your local secrets. Add secrets one by one with **New Variable**: the
+   **Raw Editor** shows every value in clear text, and the **Suggested Variables** list is
+   copied from `.env.example` placeholders (`localhost`, `you@example.com`), so don't accept it.
 
-What `railway.json` does on every deploy:
+What those settings (and `railway.json`) do on every deploy:
 - builds `backend/Dockerfile` (which already listens on Railway's `$PORT`)
 - runs `alembic upgrade head` before the new version takes traffic; a failed migration
   stops the deploy
@@ -178,9 +188,11 @@ When the hosted backend goes live, in this order:
 
 1. **Worker:** switch the build command back to `npm run build` (the real app instead of the
    demo). To keep the demo online, give it its own Worker first (section 7).
-2. **Railway:** API service → **Settings → Networking → Custom Domain** → `api.jobbear.org`.
-   Railway shows a `CNAME` target; add it in DNS. On Cloudflare, set that record to
-   **DNS only** (grey cloud) so Railway can issue its own certificate.
+2. **Railway:** API service → **Settings → Networking → Custom Domain** → `api.jobbear.org`,
+   port **8080**. Railway shows two records: a `CNAME` for `api` and a `TXT` for
+   `_railway-verify.api`. Add both in Cloudflare DNS, the `CNAME` as **DNS only** (grey cloud)
+   so Railway can issue its own certificate. Skip Railway's "Connect Cloudflare" button: adding
+   two records by hand gives Railway no access to your DNS.
 3. **Wait for HTTPS:** both dashboards show the certificate as active (minutes, sometimes an
    hour). Then open `https://jobbear.org` and `https://api.jobbear.org/health`.
 4. **Point them at each other:**
@@ -201,9 +213,13 @@ the API's log (`EMAIL_PROVIDER=log`); hosted users need it in their inbox.
 
 1. Create a [Resend](https://resend.com) account.
 2. **Domains → Add domain** → `jobbear.org`.
-3. Resend lists a few DNS records (DKIM `TXT`, plus `MX` and `TXT` for its bounce subdomain).
-   Add each one in Cloudflare → **DNS → Records**, set to **DNS only** (grey cloud). They don't
-   touch `support@` or the forwarding inbox: those use other names.
+3. Choose **Manual setup** (not "Auto configure", which asks for access to your Cloudflare
+   account). Resend lists: a `TXT` for `resend._domainkey` (DKIM), two `CNAME`s (`send` and
+   `rsend`) and a `TXT` for `_dmarc`. Add each in Cloudflare → **DNS → Records**, every one
+   **DNS only** (grey cloud; Cloudflare turns the proxy on by default for some `CNAME`s, so
+   check). **Leave "Enable receiving" off:** its `MX` record on `jobbear.org` would take mail
+   away from Cloudflare Email Routing and break `support@`. The page shortens long values
+   with "[…]"; use its copy buttons to get the full value.
 4. Wait for **Verified** in Resend (usually minutes).
 5. **API Keys → Create** with **Sending access** only, for `jobbear.org`. Put it in Railway as
    `RESEND_API_KEY`, with `EMAIL_PROVIDER=resend`.
