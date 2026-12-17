@@ -55,7 +55,7 @@ htmlcov/
 *.egg-info/
 
 # Node
-node_modules/
+node_modules
 dist/
 coverage/
 # Wrangler's local state (wrangler dev, local D1 copy)
