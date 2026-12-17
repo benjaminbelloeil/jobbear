@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_DEMO?: string
   /** Optional: where the hosted demo lives, for "Try the demo" on a real build's login page. */
   readonly VITE_DEMO_URL?: string
+  /** Optional: Sentry DSN for crash reports. Unset = Sentry is never loaded (errorTracking.ts). */
+  readonly VITE_SENTRY_DSN?: string
 }
 
 interface ImportMeta {

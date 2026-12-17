@@ -1,0 +1,52 @@
+name: Self-hosting help
+description: JobBear won't start, sign in, sync or classify on your own machine.
+labels: ["self-hosting", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you post: open **Settings → Status** in your JobBear. It runs every check
+        (database, AI key, email, last sync) and says how to fix what's red. The
+        [self-hosting guide](https://github.com/benjaminbelloeil/jobbear/blob/main/docs/self-hosting.md)
+        has a troubleshooting section too.
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where are you stuck?
+      options:
+        - Installing / docker compose up
+        - Database migrations
+        - Signing in (no sign-in link)
+        - Gmail connection
+        - Email forwarding
+        - AI classification (Gemini / Claude)
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: The command you ran or the page you were on, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: What does the Status page say?
+      description: Copy the red or amber checks, if JobBear runs at all.
+  - type: input
+    id: env
+    attributes:
+      label: Your setup
+      placeholder: "Ubuntu 24.04, Docker 28, JobBear main from 2026-12-17"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        `docker compose logs backend --tail 100`. Remove email addresses, API keys, tokens
+        and sign-in links before pasting: this issue is public.
+      render: shell

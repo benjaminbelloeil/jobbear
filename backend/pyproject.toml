@@ -21,6 +21,7 @@ dependencies = [
     "google-genai>=3.10.0",
     "python-multipart>=0.0.34",
     "httpx>=0.28",
+    "sentry-sdk[fastapi]>=2",
 ]
 
 [dependency-groups]

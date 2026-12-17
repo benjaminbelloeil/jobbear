@@ -20,6 +20,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@sentry/react": "^11.27.0",
     "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.89.0",
     "motion": "^15.0.2",
