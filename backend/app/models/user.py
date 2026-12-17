@@ -67,3 +67,19 @@ class LoginToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NoAccountNotice(Base):
+    """A "there's no account for this email" notice that was sent.
+
+    Only there to rate-limit those notices per address, like LoginToken does for links:
+    otherwise anyone could type a stranger's address into the sign-in form over and over and
+    flood their inbox. A separate table instead of a fake LoginToken, so no row in
+    login_tokens is ever a link that can't be used.
+    """
+
+    __tablename__ = "no_account_notices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

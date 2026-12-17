@@ -1,4 +1,4 @@
-"""Send the magic sign-in email.
+"""Send the emails of the sign-in form: the magic link, or the "no account" notice.
 
 Two providers (settings.email_provider):
     - "log": write the link to the server log instead of sending anything. For local
@@ -13,7 +13,11 @@ import logging
 import httpx
 
 from app.config import Settings
-from app.integrations.sign_in_email import build_sign_in_email
+from app.integrations.sign_in_email import (
+    SignInEmail,
+    build_no_account_email,
+    build_sign_in_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +33,24 @@ def send_magic_link(settings: Settings, to: str, link: str) -> None:
     if settings.email_provider == "log":
         logger.warning("Sign-in link for %s (EMAIL_PROVIDER=log): %s", to, link)
         return
+    _send(settings, to, build_sign_in_email(link, settings.magic_link_minutes, settings.app_url))
 
+
+def send_no_account_notice(settings: Settings, to: str, signup_url: str) -> None:
+    """Tell `to` there's no account for it and where to get one. Raises EmailNotSentError.
+
+    In "log" mode the address is left out: unlike a sign-in link, nobody needs to copy
+    anything from this log line, so there's no reason to write an address to the log.
+    """
+    if settings.email_provider == "log":
+        logger.warning("No-account notice (EMAIL_PROVIDER=log), would point to %s", signup_url)
+        return
+    _send(settings, to, build_no_account_email(signup_url, settings.app_url))
+
+
+def _send(settings: Settings, to: str, email: SignInEmail) -> None:
     if not settings.resend_api_key:
         raise EmailNotSentError("EMAIL_PROVIDER=resend but RESEND_API_KEY is not set")
-    email = build_sign_in_email(link, settings.magic_link_minutes, settings.app_url)
     try:
         response = httpx.post(
             RESEND_URL,

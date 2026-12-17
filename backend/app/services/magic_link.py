@@ -3,8 +3,10 @@
 Flow:
     1. request_link(email): if this address may sign in (see may_sign_in), create a random
        token, store only its SHA-256, and email the link `{APP_URL}/auth/verify?token=...`.
-       The answer to the browser is the same whether or not an email went out, so the form
-       can't be used to find out who has an account.
+       If it may not (no account, sign-up closed), email a short "there's no account for
+       this email" notice instead, with where to get one and no link.
+       The answer to the browser is the same either way, so the form can't be used to find
+       out who has an account: only the owner of the inbox learns which case it was.
     2. verify(token): atomically mark the token used (only if unused and not expired),
        create the account on first sign-in, and return the User. The router turns it into
        a JWT.
@@ -29,11 +31,12 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.integrations.mailer import EmailNotSentError
-from app.models import LoginToken, User
+from app.models import LoginToken, NoAccountNotice, User
 
 logger = logging.getLogger(__name__)
 
 Sender = Callable[[str, str], None]  # (to, link) -> None
+NoAccountSender = Callable[[str, str], None]  # (to, signup_url) -> None
 
 
 class InvalidLinkError(Exception):
@@ -65,6 +68,23 @@ def get_owner(db: Session, settings: Settings) -> User:
     return get_or_create_user(db, owner_email(settings))
 
 
+def signup_url(settings: Settings) -> str:
+    """Where someone without an account goes to get one (SIGNUP_URL, else the pricing section)."""
+    return settings.signup_url or f"{settings.app_url.rstrip('/')}/#pricing"
+
+
+def _sent_this_hour(
+    db: Session, model: type[LoginToken] | type[NoAccountNotice], email: str, now: datetime
+) -> int:
+    """How many emails of this kind went to `email` in the last hour (for the rate limit)."""
+    count = db.scalar(
+        select(func.count())
+        .select_from(model)
+        .where(model.email == email, model.created_at > now - timedelta(hours=1))
+    )
+    return count or 0
+
+
 def may_sign_in(db: Session, settings: Settings, email: str) -> bool:
     """The owner always; existing accounts always; anyone else only when sign-up is open."""
     if settings.signup_open or email == owner_email(settings):
@@ -72,23 +92,25 @@ def may_sign_in(db: Session, settings: Settings, email: str) -> bool:
     return db.scalar(select(User.id).where(User.email == email)) is not None
 
 
-def request_link(db: Session, settings: Settings, email: str, now: datetime, send: Sender) -> None:
-    """Send a sign-in link if this address may sign in and hasn't asked too often.
+def request_link(
+    db: Session,
+    settings: Settings,
+    email: str,
+    now: datetime,
+    send: Sender,
+    send_no_account: NoAccountSender,
+) -> None:
+    """Send a sign-in link, or the "no account" notice, unless this address asked too often.
 
     Never raises for "not allowed" or "too many": the caller answers the same either way.
     A failed send is logged, not raised, for the same reason.
     """
     email = normalize_email(email)
     if not may_sign_in(db, settings, email):
-        logger.info("Sign-in link refused: sign-up is closed for this address")
+        _notify_no_account(db, settings, email, now, send_no_account)
         return
 
-    recent = db.scalar(
-        select(func.count())
-        .select_from(LoginToken)
-        .where(LoginToken.email == email, LoginToken.created_at > now - timedelta(hours=1))
-    )
-    if (recent or 0) >= settings.magic_link_max_per_hour:
+    if _sent_this_hour(db, LoginToken, email, now) >= settings.magic_link_max_per_hour:
         logger.warning("Sign-in link refused: too many requests for one address this hour")
         return
 
@@ -107,6 +129,27 @@ def request_link(db: Session, settings: Settings, email: str, now: datetime, sen
         send(email, link)
     except EmailNotSentError:
         logger.exception("Sign-in email could not be sent")
+
+
+def _notify_no_account(
+    db: Session, settings: Settings, email: str, now: datetime, send: NoAccountSender
+) -> None:
+    """Tell an address without an account where to get one, at most so often per hour.
+
+    Same limit as sign-in links: each notice is recorded in no_account_notices, because
+    nothing is written to login_tokens on this path (there is no link to count).
+    """
+    if _sent_this_hour(db, NoAccountNotice, email, now) >= settings.magic_link_max_per_hour:
+        logger.warning("No-account notice refused: too many requests for one address this hour")
+        return
+    db.add(NoAccountNotice(email=email, created_at=now))
+    db.commit()
+    try:
+        send(email, signup_url(settings))
+    except EmailNotSentError:
+        logger.exception("No-account notice could not be sent")
+    else:
+        logger.info("No-account notice sent: sign-up is closed for this address")
 
 
 def verify(db: Session, token: str, now: datetime) -> User:

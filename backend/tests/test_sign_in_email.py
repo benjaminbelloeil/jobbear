@@ -2,7 +2,12 @@
 
 from html.parser import HTMLParser
 
-from app.integrations.sign_in_email import SUBJECT, build_sign_in_email
+from app.integrations.sign_in_email import (
+    NO_ACCOUNT_SUBJECT,
+    SUBJECT,
+    build_no_account_email,
+    build_sign_in_email,
+)
 
 LINK = "https://jobbear.org/auth/verify?token=abc_DEF-123"
 
@@ -78,3 +83,37 @@ def test_html_special_characters_in_the_link_are_escaped() -> None:
     assert "token=a&amp;b=&quot;c&quot;" in html
     assert 'token=a&b="c"' not in html
     assert _parse(html).hrefs[0] == tricky  # an email app decodes it back to the real link
+
+
+# --- The "no account for this email" notice ---
+
+SIGNUP = "https://jobbear.org/#pricing"
+
+
+def test_no_account_email_points_to_signup_in_both_parts() -> None:
+    email = build_no_account_email(SIGNUP, "https://jobbear.org")
+    assert email.subject == NO_ACCOUNT_SUBJECT
+    assert SIGNUP in email.text
+    assert _parse(email.html).hrefs[0] == SIGNUP  # the button
+    assert f'<v:roundrect href="{SIGNUP}"' in email.html  # and its Outlook twin
+
+
+def test_no_account_email_has_the_ignore_line() -> None:
+    email = build_no_account_email(SIGNUP, "https://jobbear.org")
+    assert "Didn't ask for this? Ignore this email" in email.text
+    assert "Didn't ask for this? Ignore this email" in email.html
+
+
+def test_no_account_email_never_contains_a_sign_in_link() -> None:
+    email = build_no_account_email(SIGNUP, "https://jobbear.org")
+    assert "auth/verify" not in email.text + email.html
+    assert "token" not in email.text + email.html
+    assert "expires" not in email.text  # nothing to expire
+
+
+def test_no_account_email_shares_the_sign_in_look() -> None:
+    notice = build_no_account_email(SIGNUP, "https://jobbear.org").html
+    sign_in = build_sign_in_email(LINK, 15, "https://jobbear.org").html
+    # Same layout: same bear, same honey button style.
+    assert _parse(notice).images == _parse(sign_in).images
+    assert "background-color:#E9A825" in notice
