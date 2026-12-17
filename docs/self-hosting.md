@@ -144,7 +144,7 @@ on anything missed. To run it 24/7:
 | Option | Cost (approx.) | Effort |
 |---|---|---|
 | Your own computer | Free | Lowest. Sync pauses while it's off |
-| [Railway + Cloudflare Pages](deploying.md) | ~$5 / month | Low. Managed Postgres and HTTPS |
+| [Railway + Cloudflare Workers](deploying.md) | ~$5 / month | Low. Managed Postgres and HTTPS |
 | A VPS (Hetzner, DigitalOcean) | ~$4–6 / month | Highest. *(planned)* production compose file. Never expose the dev database port |
 
 ## Updates and backups

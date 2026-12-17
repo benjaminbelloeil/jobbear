@@ -22,15 +22,15 @@
 
 <br>
 
-JobBear pulls job emails from Gmail, classifies them with the Claude API and moves each
-application along on its own. You see your real pipeline: response rate, OA rate and time to
+JobBear pulls job emails from Gmail, has an AI model (Gemini or Claude, on your own key)
+classify them, and moves each application along on its own. You see your real pipeline: response rate, OA rate and time to
 first reply.
 
 > Built to replace my Notion + manual tracking while I apply to 5+ software engineering roles a day.
 
-> [!NOTE]
-> **In active development.** The interface runs on sample data today; the API, Gmail sync
-> and AI classification are being built. See the [roadmap](#roadmap).
+> [!TIP]
+> **[Try the live demo](https://jobbear.benjaminbelloeil.workers.dev)**: the full interface on sample data, no sign-up. To use it
+> with your own email, [self-host it](docs/self-hosting.md) for free.
 
 ## See it
 
@@ -56,10 +56,11 @@ first reply.
 | Feature | Details |
 |---|---|
 | **Tracks the whole story** | Applications, companies and a full status history: Applied → OA → Interviewing → Offer |
-| **Reads your inbox** | Read-only Gmail sync. The Claude API sorts each email: rejection, OA invite, interview invite, offer |
+| **Reads your inbox** | Read-only Gmail sync, or forward emails in. An AI model (Gemini or Claude) sorts each email: rejection, OA invite, interview invite, offer |
 | **Notices the silence** | Marks an application "Ghosted" after 21 days without a reply (configurable) |
 | **Shows what works** | Response, OA and interview rates, days to first reply, weekly volume against your goal |
-| **Moves in with you** | Imports your existing applications from a Notion CSV export |
+| **Moves in with you** | Imports your existing applications from a Notion CSV export, with a preview before anything is saved |
+| **Tells you if it's working** | A setup checklist on first run and a status page: database, AI key, email, last sync |
 | **Stays yours** | Open source. Self-host it for free, on your own AI key |
 
 ## How it works
@@ -67,7 +68,7 @@ first reply.
 ```mermaid
 flowchart LR
     A[Job email arrives] --> B[Match it to an application]
-    B --> C[Claude classifies it]
+    B --> C[AI classifies it]
     C -->|confident| D[Status updates itself]
     C -->|not sure| E[Review inbox: you decide]
     D --> F[Dashboard stats]
@@ -81,7 +82,7 @@ what actually happened and when.
 
 | | What you get | Cost |
 |---|---|---|
-| **Demo** | The full interface on sample data, no sign-up | Free |
+| **[Demo](https://jobbear.benjaminbelloeil.workers.dev)** | The full interface on sample data, no sign-up | Free |
 | **[Self-hosted](docs/self-hosting.md)** | Everything, on your own machine, with your own AI key | Free, forever |
 | **JobBear Cloud** *(planned)* | Hosted for you, AI included. 30- or 90-day passes, no auto-renew | One-time pass |
 
@@ -96,7 +97,9 @@ docker compose up -d --build
 docker compose exec backend alembic upgrade head
 ```
 
-Open http://localhost:5173. The full walkthrough, including Gmail, is in
+Open http://localhost:5173 and sign in with the `ADMIN_EMAIL` you set. There are no passwords:
+JobBear sends a sign-in link, and with the default `EMAIL_PROVIDER=log` the link is printed in
+`docker compose logs backend`. The full walkthrough, including Gmail, is in
 [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Tech stack
@@ -106,9 +109,9 @@ Open http://localhost:5173. The full walkthrough, including Gmail, is in
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2.0, Alembic, Pydantic v2 |
 | Database | PostgreSQL 16 |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts |
-| AI and email | Claude API, Gmail API |
+| AI and email | Gemini or Claude API, Gmail API, Resend (sign-in emails) |
 | Testing | pytest, Vitest, React Testing Library |
-| DevOps | Docker Compose, GitHub Actions, Railway, Cloudflare Pages |
+| DevOps | Docker Compose, GitHub Actions, Cloudflare Workers (frontend), Railway (API, planned) |
 
 ## Documentation
 
@@ -122,20 +125,23 @@ Open http://localhost:5173. The full walkthrough, including Gmail, is in
 | Guide | What's in it |
 |---|---|
 | [Self-hosting](docs/self-hosting.md) | Install, Gmail setup, settings, backups, troubleshooting |
-| [Deploying](docs/deploying.md) | Railway + Cloudflare Pages |
+| [Deploying](docs/deploying.md) | Cloudflare Workers, Railway, custom domain |
 | [Development](docs/development.md) | Architecture, project structure, tests |
 | [Brand kit](docs/brand/README.md) | The bear, logos, colors and type |
 
 ## Roadmap
 
-- [ ] Core CRUD + status history
-- [ ] Dashboard analytics
-- [ ] Gmail sync + Claude classification
-- [ ] Deploy to Railway
+- [x] Core CRUD + status history
+- [x] Dashboard analytics
+- [x] Gmail sync + AI classification, with a review inbox for unsure emails
+- [x] Accounts with email sign-in links (no passwords)
+- [x] Notion import, setup checklist and status page
+- [x] [Live demo](https://jobbear.benjaminbelloeil.workers.dev)
+- [ ] Hosted backend on Railway
 - [ ] **v1.5** Save the job posting with each application (pasted, or filled from Greenhouse, Lever and Ashby links)
 - [ ] **v2** Resume versions: which resume went where, and how each one performs
 - [ ] **v2** Keyword match: which skills in the posting your resume covers, with the evidence
-- [ ] Bring your own AI provider (OpenAI, Gemini, Grok, Ollama)
+- [ ] More AI providers: OpenAI, Grok, Ollama (Gemini and Claude work today)
 - [ ] Forwarding address, so any email provider works
 - [ ] Production compose file for VPS hosting
 - [ ] JobBear Cloud

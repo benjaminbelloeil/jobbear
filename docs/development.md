@@ -24,7 +24,7 @@ flowchart LR
     API --> SVC["services/<br/>status rules, stats, ghosting"]
     SVC --> DB[("PostgreSQL<br/>applications, companies,<br/>status_events, emails")]
     JOBS["APScheduler jobs"] --> MAIL["Email intake<br/>(Gmail API or forwarding)"]
-    MAIL --> AI["AI classifier<br/>(Claude API)"]
+    MAIL --> AI["AI classifier<br/>(Gemini or Claude API)"]
     AI -- "confident" --> SVC
     AI -- "unsure" --> REVIEW["Review queue<br/>(/inbox)"]
     JOBS --> SVC
