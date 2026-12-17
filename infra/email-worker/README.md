@@ -5,19 +5,29 @@ that receives forwarded job emails, turns each one into JSON and POSTs it to
 `POST /emails/inbound` with the `X-Inbound-Secret` header.
 
 ```
-Gmail filter ──forward──▶ jobs@<your-domain> ──Email Routing──▶ this worker ──POST──▶ JobBear API
+Gmail filter ──forward──▶ u-<token>@in.<your-domain> ──Email Routing──▶ this worker ──POST──▶ JobBear API
 ```
+
+**Two ways to run it:**
+- **Hosted (many users):** every account has its own address `u-<token>@<INBOUND_EMAIL_DOMAIN>`.
+  The worker sends `recipient` (the address the email was delivered to) and the API picks the
+  account from it; an address that belongs to nobody gets a 404 and the email bounces. Setup:
+  [docs/deploying.md, section 6](../../docs/deploying.md#6-forwarding-inbox-injobbearorg).
+- **Self-hosted (just you):** leave `INBOUND_EMAIL_DOMAIN` empty and route one address
+  (e.g. `jobs@…`) here; every email lands in the owner's account. Checklist below.
 
 The JSON shape is the contract in
 [`backend/tests/fixtures/inbound_email.json`](../../backend/tests/fixtures/inbound_email.json):
 `message_id` (the email's own `Message-ID` header), `sender`, `subject`, `received_at`
-(ISO 8601 with a time zone) and `text` (plain-text body).
+(ISO 8601 with a time zone), `text` (plain-text body) and `recipient` (the envelope
+recipient, `message.to`).
 
 The API answers 201 for a new email and 200 `{stored: false}` for one it already has, so
-retries are safe. On any other answer the worker forwards the email to `FALLBACK_ADDRESS`
-(if set) or bounces it, so nothing disappears silently.
+retries are safe. A 404 (nobody has that address) bounces the email and never goes to the
+fallback. On any other answer the worker forwards the email to `FALLBACK_ADDRESS` (if set) or
+bounces it, so nothing disappears silently.
 
-## Setup checklist (owner does these, nothing here is deployed)
+## Self-hosted setup checklist (owner does these, nothing here is deployed)
 
 - [ ] **Cloudflare account** with your domain on it, and **Email Routing** turned on for
       the domain (Cloudflare adds the MX and SPF records).
@@ -33,8 +43,8 @@ retries are safe. On any other answer the worker forwards the email to `FALLBACK
 - [ ] **Routing rule:** Email Routing → Routing rules → custom address (e.g. `jobs@…`)
       → action "Send to a Worker" → `jobbear-email-intake`.
 - [ ] **Gmail:** add `jobs@…` as a forwarding address. Gmail mails a confirmation code to
-      it, which lands as a row in `emails` (the code is in its `snippet`). Then make a
-      filter that forwards job emails to `jobs@…`.
+      it; JobBear catches it and shows the code and a "Confirm in Gmail" button in
+      Settings → Email. Then make a filter that forwards job emails to `jobs@…`.
 - [ ] **Check it:** send yourself a test email to `jobs@…` and look for a new row in
       `emails`. `npx wrangler tail` shows the worker's logs (never the body).
 

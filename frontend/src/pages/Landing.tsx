@@ -15,6 +15,10 @@ import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
 import { useWaitlist } from '../hooks/useWaitlist'
+import { isDemo } from '../mode'
+
+// Where the hosted demo lives (demo.jobbear.org), for a real build's "Try the demo" button.
+const DEMO_URL = import.meta.env.VITE_DEMO_URL
 
 // The preview carries the chart library; loading it on demand keeps the first paint light.
 const ProductPreview = lazy(() => import('../components/landing/ProductPreview'))
@@ -368,16 +372,30 @@ export default function Landing() {
                 own.
               </p>
             </div>
-            {/* TODO(me): once the route guard exists, point this at a public demo route that
-              renders the sample data without a login. */}
-            <Link to="/dashboard" className="group btn-outline-dark btn-lg">
-              Try the demo, no sign-up
-              <Icon
-                name="arrowRight"
-                size={18}
-                className="transition-transform duration-200 group-hover:translate-x-1"
-              />
-            </Link>
+            {/* The demo build opens its own dashboard. A real build sends visitors to the
+              hosted demo (VITE_DEMO_URL, docs/deploying.md section 7): its /dashboard needs a
+              login. No demo URL set: no button, like the login page. */}
+            {isDemo() ? (
+              <Link to="/dashboard" className="group btn-outline-dark btn-lg">
+                Try the demo, no sign-up
+                <Icon
+                  name="arrowRight"
+                  size={18}
+                  className="transition-transform duration-200 group-hover:translate-x-1"
+                />
+              </Link>
+            ) : (
+              DEMO_URL && (
+                <a href={DEMO_URL} className="group btn-outline-dark btn-lg">
+                  Try the demo, no sign-up
+                  <Icon
+                    name="arrowRight"
+                    size={18}
+                    className="transition-transform duration-200 group-hover:translate-x-1"
+                  />
+                </a>
+              )
+            )}
           </div>
 
           <div
