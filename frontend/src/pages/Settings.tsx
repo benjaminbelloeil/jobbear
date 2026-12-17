@@ -9,6 +9,7 @@ import { isDemo } from '../mode'
 
 // Each tab is its own chunk, loaded when it's first opened.
 const AiSettings = lazy(() => import('./settings/AiSettings'))
+const BillingSettings = lazy(() => import('./settings/BillingSettings'))
 const EmailSettings = lazy(() => import('./settings/EmailSettings'))
 const GoalSettings = lazy(() => import('./settings/GoalSettings'))
 const PrivacySettings = lazy(() => import('./settings/PrivacySettings'))
@@ -28,11 +29,12 @@ const TABS = [
   { id: 'privacy', label: 'Privacy', icon: 'shield' },
   { id: 'import', label: 'Import', icon: 'upload' },
   { id: 'status', label: 'Status', icon: 'check' },
+  { id: 'billing', label: 'Billing', icon: 'key' },
 ] as const satisfies readonly TabItem<string>[]
 type TabId = (typeof TABS)[number]['id']
 // Tabs backed by real endpoints. They skip the read-only wrapper, which would disable
 // their buttons ("Check again", "Test AI", the file picker) along with the not-yet-saveable fields.
-const LIVE_TABS: ReadonlySet<TabId> = new Set(['import', 'status'])
+const LIVE_TABS: ReadonlySet<TabId> = new Set(['import', 'status', 'billing'])
 // Live parts of an otherwise read-only tab, shown above it and kept clickable: the
 // forwarding address is a real endpoint even though the Gmail options aren't yet.
 const LIVE_TOP: Partial<Record<TabId, ComponentType>> = { email: ForwardingSetup }
@@ -46,6 +48,7 @@ const VIEWS: Record<TabId, ComponentType> = {
   privacy: PrivacySettings,
   import: ImportSettings,
   status: StatusSettings,
+  billing: BillingSettings,
 }
 
 export default function Settings() {
@@ -70,7 +73,7 @@ export default function Settings() {
         description="Your AI, your inbox, and how JobBear keeps score."
       />
 
-      {readOnly && (
+      {readOnly && !LIVE_TABS.has(tab) && (
         <p className="mb-6 flex max-w-3xl items-start gap-3 rounded-control bg-honey-50 px-4 py-3 text-sm text-bark-700 ring-1 ring-honey/40 ring-inset">
           <Icon name="clock" size={18} className="mt-0.5 shrink-0 text-honey-800" />
           <span>

@@ -26,6 +26,7 @@ PUBLIC_ROUTES = {
     ("POST", "/auth/magic-link/verify"),  # trading the link for a token
     ("GET", "/health"),  # the host's health check calls it without a token
     ("POST", "/emails/inbound"),  # the email receiver; checked by X-Inbound-Secret instead
+    ("POST", "/billing/webhooks/polar"),  # Polar; checked by its webhook signature instead
 }
 
 

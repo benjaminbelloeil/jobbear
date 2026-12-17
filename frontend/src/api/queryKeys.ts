@@ -37,6 +37,9 @@ export const queryKeys = {
   forwarding: {
     all: ['forwarding'] as const,
   },
+  billing: {
+    all: ['billing'] as const,
+  },
   system: {
     all: ['system'] as const,
     status: () => [...queryKeys.system.all, 'status'] as const,

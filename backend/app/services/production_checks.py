@@ -45,4 +45,28 @@ def production_problems(settings: Settings) -> list[str]:
             "INBOUND_EMAIL_DOMAIN is set but INBOUND_EMAIL_SECRET is empty, so every "
             "forwarded email would be refused."
         )
+    if settings.signup_open and not (
+        settings.billing_enabled and settings.polar_server == "production"
+    ):
+        # Open sign-up without passes on sale would host strangers for free, forever.
+        problems.append(
+            "SIGNUP_OPEN=true needs BILLING_ENABLED=true and POLAR_SERVER=production, "
+            "or anyone could use the hosted app without paying."
+        )
+    if settings.billing_enabled:
+        missing = [
+            name
+            for name, value in (
+                ("POLAR_ACCESS_TOKEN", settings.polar_access_token),
+                ("POLAR_WEBHOOK_SECRET", settings.polar_webhook_secret),
+                ("POLAR_PRODUCT_PASS_30", settings.polar_product_pass_30),
+                ("POLAR_PRODUCT_PASS_90", settings.polar_product_pass_90),
+            )
+            if not value
+        ]
+        if missing:
+            problems.append(
+                f"BILLING_ENABLED is on but {', '.join(missing)} is empty: nobody could "
+                "buy a pass, and every trial would end in a dead end."
+            )
     return problems

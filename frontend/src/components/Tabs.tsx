@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 
 import Icon, { type IconName } from './Icon'
 
@@ -32,6 +32,14 @@ export default function Tabs<T extends string>({
   style,
 }: TabsProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
+
+  // A link can open a tab that sits past the edge of a narrow bar (?tab=billing from the
+  // access banner): bring the selected one into view. `nearest` leaves the page itself
+  // where it is. Optional call: jsdom (tests) has no scrollIntoView.
+  const selectedIndex = tabs.findIndex((tab) => tab.id === value)
+  useEffect(() => {
+    refs.current[selectedIndex]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [selectedIndex])
 
   const onKey = (event: KeyboardEvent, index: number) => {
     let next: number | null = null

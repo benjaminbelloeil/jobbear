@@ -8,12 +8,15 @@ import { defaultNextAction, isTransitionAllowed } from '../lib/statusRules'
 import type {
   Application,
   ApplicationCreate,
+  Billing,
   ApplicationFilters,
   ApplicationPage,
   Company,
   Email,
   EmailSyncResult,
   OnboardingStatus,
+  PassKind,
+  PassPurchase,
   Preferences,
   PreferencesUpdate,
   ReviewApplyRequest,
@@ -41,6 +44,11 @@ import {
  * The demo's "database". Kept in memory, so changes made in the demo survive a refetch and
  * show up on every page, and vanish on reload. Visitors can try every button safely.
  */
+const DAY_MS = 24 * 60 * 60 * 1000
+const PASS_DAYS: Record<PassKind, number> = { pass_30: 30, pass_90: 90 }
+// The regular prices on the landing page, in cents, so the demo's history reads true.
+const PASS_PRICES: Record<PassKind, number> = { pass_30: 1200, pass_90: 2900 }
+
 const db = {
   // The demo starts set up, so it opens on the dashboard; /welcome still works.
   preferences: {
@@ -53,6 +61,10 @@ const db = {
   emails: [...sampleEmails],
   companies: uniqueCompanies(sampleApplications),
   forwardingAddress: 'u-k7m2xq9prt4h@in.jobbear.org',
+  // A hosted account five days into its seven-day trial. "Buy" adds a pass on the spot.
+  trialEndsAt: new Date(Date.now() + 2 * DAY_MS).toISOString(),
+  passEndsAt: null as string | null,
+  purchases: [] as PassPurchase[],
 }
 
 function uniqueCompanies(apps: Application[]): Company[] {
@@ -406,6 +418,40 @@ export const demoApi = {
   rotateForwarding(): Forwarding {
     db.forwardingAddress = `u-${randomToken()}@in.jobbear.org`
     return demoApi.forwarding()
+  },
+
+  billing(): Billing {
+    const passEnd = db.passEndsAt ? new Date(db.passEndsAt).getTime() : 0
+    const trialEnd = new Date(db.trialEndsAt).getTime()
+    const now = Date.now()
+    return {
+      enabled: true,
+      state: passEnd > now ? 'pass' : trialEnd > now ? 'trial' : 'expired',
+      trial_ends_at: db.trialEndsAt,
+      pass_ends_at: db.passEndsAt,
+      access_until: new Date(Math.max(passEnd, trialEnd)).toISOString(),
+      can_buy: true,
+      purchases: [...db.purchases].reverse(),
+    }
+  },
+
+  /** Like the webhook: the pass's days go on top of whatever access is left. */
+  buyPass(kind: PassKind): Billing {
+    const start = Math.max(Date.now(), new Date(demoApi.billing().access_until).getTime())
+    const end = new Date(start + PASS_DAYS[kind] * DAY_MS).toISOString()
+    db.purchases.push({
+      id: db.purchases.length + 1,
+      kind,
+      days: PASS_DAYS[kind],
+      amount: PASS_PRICES[kind],
+      currency: 'usd',
+      starts_at: new Date(start).toISOString(),
+      ends_at: end,
+      created_at: nowIso(),
+      refunded_at: null,
+    })
+    db.passEndsAt = end
+    return demoApi.billing()
   },
 
   aiTest(): StatusCheck {

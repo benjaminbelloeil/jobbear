@@ -1,15 +1,18 @@
 """Shared FastAPI dependencies."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.models import User
 from app.services.auth import decode_access_token
+from app.services.billing import has_access
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -51,3 +54,23 @@ def _credentials_error() -> HTTPException:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+# Methods that add or change data. GET only reads; DELETE stays open on purpose, so an
+# account whose access ended can still remove its data (nobody is held hostage).
+WRITE_METHODS = frozenset({"POST", "PUT", "PATCH"})
+ACCESS_ENDED = (
+    "Your trial or pass has ended. Your data is still here to read; "
+    "buy a pass to add or sync again."
+)
+
+
+def require_active_access(request: Request, user: CurrentUser) -> None:
+    """402 for writes once the trial or pass has ended (6.8f, services.billing).
+
+    Mounted in main.py on the routers that hold the user's job data, like the JWT check:
+    a write route added to one of them is gated without anyone remembering to. Settings
+    that aren't job data (preferences, billing itself) are mounted without it.
+    """
+    if request.method in WRITE_METHODS and not has_access(user, settings, datetime.now(UTC)):
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=ACCESS_ENDED)

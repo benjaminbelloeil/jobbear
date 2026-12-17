@@ -8,6 +8,7 @@ import { useWeeklyGoals } from '../hooks/useDashboard'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
 import { prefetchPages } from '../pages/lazyPages'
+import AccessBanner from './AccessBanner'
 import {
   ApplicationDetailSkeleton,
   ApplicationsSkeleton,
@@ -92,6 +93,7 @@ export default function Layout() {
           key={location.pathname}
           className="view-in px-4 pt-6 pb-32 sm:px-8 lg:px-10 lg:pt-10 lg:pb-16"
         >
+          <AccessBanner />
           {/* Page code loads here; until it arrives, that page's skeleton holds its place. */}
           <Suspense
             fallback={<RouteSkeleton pathname={location.pathname} search={location.search} />}
@@ -110,7 +112,14 @@ export default function Layout() {
   )
 }
 
-const SETTINGS_TABS: readonly SettingsTab[] = ['ai', 'email', 'goals', 'tracking', 'privacy']
+const SETTINGS_TABS: readonly SettingsTab[] = [
+  'ai',
+  'email',
+  'goals',
+  'tracking',
+  'privacy',
+  'billing',
+]
 
 /** The skeleton that matches the page being opened, so nothing jumps when it arrives. */
 function RouteSkeleton({ pathname, search }: { pathname: string; search: string }) {

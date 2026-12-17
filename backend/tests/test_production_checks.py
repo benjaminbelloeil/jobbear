@@ -54,6 +54,43 @@ def test_forwarding_with_its_secret_is_fine() -> None:
     assert production_problems(settings_) == []
 
 
+POLAR_READY: dict[str, Any] = {
+    "billing_enabled": True,
+    "polar_server": "production",
+    "polar_access_token": "polar_oat_x",
+    "polar_webhook_secret": "whsec_x",
+    "polar_product_pass_30": "prod_30",
+    "polar_product_pass_90": "prod_90",
+}
+
+
+def test_open_sign_up_with_passes_on_sale_is_fine() -> None:
+    assert production_problems(cfg(signup_open=True, **POLAR_READY)) == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"billing_enabled": False}, {"polar_server": "sandbox"}],
+    ids=["billing-off", "sandbox"],
+)
+def test_open_sign_up_needs_real_billing(changes: dict[str, Any]) -> None:
+    problems = production_problems(cfg(signup_open=True, **{**POLAR_READY, **changes}))
+    assert any("SIGNUP_OPEN" in p for p in problems)
+
+
+def test_closed_sign_up_may_try_the_sandbox() -> None:
+    # Testing payments on the live server before opening sign-up is allowed.
+    assert production_problems(cfg(**{**POLAR_READY, "polar_server": "sandbox"})) == []
+
+
+def test_billing_names_every_missing_polar_setting() -> None:
+    problems = production_problems(
+        cfg(**{**POLAR_READY, "polar_webhook_secret": "", "polar_product_pass_90": ""})
+    )
+    assert len(problems) == 1
+    assert "POLAR_WEBHOOK_SECRET" in problems[0] and "POLAR_PRODUCT_PASS_90" in problems[0]
+
+
 def test_production_server_refuses_to_start_with_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

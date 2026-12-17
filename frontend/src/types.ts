@@ -260,3 +260,33 @@ export interface ImportResult {
   skipped: number
   warnings: { row: number; message: string }[]
 }
+
+/** Hosted passes (6.8f). `unlimited`: billing is off (self-hosted) or this is the owner. */
+export type AccessState = 'unlimited' | 'trial' | 'pass' | 'expired'
+export type PassKind = 'pass_30' | 'pass_90'
+
+export interface PassPurchase {
+  id: number
+  kind: PassKind
+  days: number
+  /** Smallest currency unit (cents), as the payment provider charged it. */
+  amount: number
+  currency: string
+  starts_at: string
+  ends_at: string
+  created_at: string
+  refunded_at: string | null
+}
+
+/** GET /billing: trial or pass, when access ends, and past purchases. */
+export interface Billing {
+  enabled: boolean
+  state: AccessState
+  trial_ends_at: string
+  pass_ends_at: string | null
+  /** The later of the trial and pass ends: adding and syncing stop after this. */
+  access_until: string
+  /** Passes are on sale on this server. */
+  can_buy: boolean
+  purchases: PassPurchase[]
+}
