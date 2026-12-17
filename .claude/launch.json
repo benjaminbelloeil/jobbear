@@ -26,6 +26,12 @@
       "autoPort": true
     },
     {
+      "name": "worker",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd frontend && npx --yes wrangler@4 dev --port 8787"],
+      "port": 8787
+    },
+    {
       "name": "api",
       "runtimeExecutable": "uv",
       "runtimeArgs": [

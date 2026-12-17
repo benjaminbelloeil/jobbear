@@ -1,13 +1,36 @@
-# Cloudflare Worker that serves the built frontend (static files only, no server code).
-# Cloudflare's build runs `npm run build:demo` (or `npm run build`) in frontend/, then
-# `npx wrangler deploy`, which reads this file. See docs/deploying.md.
+# Cloudflare Worker behind jobbear.org: serves the built frontend, plus one small API for the
+# landing page's waitlist (worker/). Cloudflare's build runs `npm run build:demo` (or
+# `npm run build`) in frontend/, then `npx wrangler deploy`, which reads this file.
+# See docs/deploying.md.
 
 # Must match the Worker's name in the Cloudflare dashboard.
 name = "jobbear"
+main = "worker/index.ts"
 compatibility_date = "2026-12-01"
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 # Unknown paths like /dashboard get index.html, so React Router can handle them.
 # public/_headers (copied into dist) still applies: security headers and asset caching.
 not_found_handling = "single-page-application"
+# Only /api/* runs worker/index.ts; every other path is served as a static file first.
+run_worker_first = ["/api/*"]
+
+# Founding-price waitlist (6.10b). Create the table once with
+#   npx wrangler d1 migrations apply jobbear-waitlist --remote
+# and count signups with
+#   npx wrangler d1 execute jobbear-waitlist --remote --command "SELECT pass, COUNT(*) FROM waitlist GROUP BY pass"
+[[d1_databases]]
+binding = "DB"
+database_name = "jobbear-waitlist"
+database_id = "ecd06ebf-e953-4391-a31f-70dfc2e40765"
+migrations_dir = "migrations"
+
+# Pull-request previews (`wrangler preview`) get their own database, so trying a PR never
+# writes into the real waitlist. Same table: 0001_waitlist.sql was run on it once.
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "jobbear-waitlist-preview"
+database_id = "04a87eea-6846-4b32-b80e-3305f08556f3"
+migrations_dir = "migrations"

@@ -89,6 +89,18 @@ Node 24 is pinned by `frontend/.nvmrc`, and CI reads the same file. `not_found_h
 Router handles `/dashboard` and so on. `frontend/public/_headers` adds security headers and
 long caching for `/assets/*`.
 
+**Waitlist.** The landing page's "Reserve my pass" form posts to `/api/waitlist`, the one route
+the Worker runs code for (`frontend/worker/`). Signups go to the D1 database `jobbear-waitlist`,
+one row per email. Count them in **Storage & databases → D1 → jobbear-waitlist → Console**:
+
+```sql
+SELECT pass, COUNT(*) FROM waitlist GROUP BY pass;
+```
+
+A new D1 database needs its table once:
+`npx wrangler d1 migrations apply jobbear-waitlist --remote` (from `frontend/`), or paste
+`frontend/migrations/0001_waitlist.sql` into that console.
+
 ## 3. Connect the two
 
 1. Put the Worker's URL into the API's `CORS_ORIGINS` on Railway (it redeploys).
