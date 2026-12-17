@@ -19,11 +19,13 @@ from app.config import Settings
 from app.models import Application, Email
 from app.models.preferences import Preferences
 from app.schemas.preferences import (
+    EmailAction,
     OnboardingItem,
     OnboardingStatus,
     PreferencesRead,
     PreferencesUpdate,
 )
+from app.schemas.system import StatusCheck
 from app.services.system_status import check_ai, check_email_connection
 
 
@@ -70,18 +72,46 @@ def update_preferences(
     return read_preferences(db, settings, user_id)
 
 
+def _email_step(
+    settings: Settings, connection: StatusCheck, emails: int
+) -> tuple[str, EmailAction]:
+    """The email step's sentence, and which way in the page should offer.
+
+    "Connected" is only said when this account really has a way in. A forwarding secret
+    alone isn't one for a user: without INBOUND_EMAIL_DOMAIN there's no personal address to
+    forward to, so the server accepts forwarded email but nobody can send it any.
+    """
+    if connection.state != "ok":
+        return connection.fix or connection.message, "connect"
+    received = f"{emails} {'email' if emails == 1 else 'emails'} received."
+    if settings.gmail_enabled:
+        if emails:
+            return received, "sync"
+        return "Gmail is connected. Press “Sync now” to fetch your first emails.", "sync"
+    if settings.inbound_email_domain:
+        if emails:
+            return received, "forwarding"
+        return (
+            "Forward your job emails to your private JobBear address. "
+            "It takes two minutes in Gmail or Outlook.",
+            "forwarding",
+        )
+    if emails:
+        return received, "connect"
+    return (
+        "No email can reach your account yet: Gmail is off and this server has no "
+        "personal forwarding addresses. Connect Gmail to start.",
+        "connect",
+    )
+
+
 def onboarding_status(db: Session, settings: Settings, user_id: int) -> OnboardingStatus:
     prefs = get_preferences(db, user_id)
     emails = db.scalar(select(func.count()).where(Email.user_id == user_id)) or 0
     applications = db.scalar(select(func.count()).where(Application.user_id == user_id)) or 0
 
     connection = check_email_connection(settings)
-    if connection.state != "ok":
-        email_detail = connection.fix or connection.message
-    elif emails == 0:
-        email_detail = "Connected. Waiting for the first email: press “Sync now” to check."
-    else:
-        email_detail = f"{emails} {'email' if emails == 1 else 'emails'} received."
+    email_detail, email_action = _email_step(settings, connection, emails)
 
     ai = check_ai(settings)
     goal = prefs.weekly_goal
@@ -93,6 +123,7 @@ def onboarding_status(db: Session, settings: Settings, user_id: int) -> Onboardi
                 label="Connect your email",
                 done=connection.state == "ok" and emails > 0,
                 detail=email_detail,
+                action=email_action,
             ),
             OnboardingItem(
                 id="ai",

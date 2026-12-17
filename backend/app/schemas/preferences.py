@@ -1,6 +1,12 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
+
+# How email can reach this account, so the page offers the one action that works:
+# "sync" = Gmail is on, "forwarding" = a personal forwarding address exists,
+# "connect" = no way in yet (connect Gmail or fix the server's settings).
+EmailAction = Literal["sync", "forwarding", "connect"]
 
 
 class PreferencesRead(BaseModel):
@@ -25,6 +31,8 @@ class OnboardingItem(BaseModel):
     done: bool
     # One plain sentence: what's there, or what to do next.
     detail: str
+    # Only on the email item: which way in to offer. None on the others.
+    action: EmailAction | None = None
 
 
 class OnboardingStatus(BaseModel):

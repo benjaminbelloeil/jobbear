@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models import Application, Company, Email
-from app.schemas.preferences import PreferencesUpdate
+from app.schemas.preferences import OnboardingItem, PreferencesUpdate
 from app.services.preferences import (
     effective_weekly_goal,
     onboarding_status,
@@ -95,6 +95,45 @@ def test_email_not_done_while_no_way_in(
 
     assert email.done is False
     assert "INBOUND_EMAIL_SECRET" in email.detail  # the fix, not just the problem
+
+
+def email_item(db: Session) -> OnboardingItem:
+    return onboarding_status(db, settings, default_user(db).id).items[0]
+
+
+def test_secret_alone_is_not_called_connected(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The live hosted bug: a forwarding secret but no INBOUND_EMAIL_DOMAIN means no user
+    # has an address to forward to, so "Connected. Waiting…" was a false promise.
+    monkeypatch.setattr(settings, "inbound_email_domain", "")
+    email = email_item(db_session)
+    assert email.done is False
+    assert "Connected" not in email.detail
+    assert email.action == "connect"
+
+
+def test_forwarding_domain_points_to_the_personal_address(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "inbound_email_domain", "in.jobbear.org")
+    email = email_item(db_session)
+    assert email.done is False
+    assert email.action == "forwarding"
+    assert "forward" in email.detail.lower()
+
+
+def test_gmail_offers_a_sync(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "gmail_enabled", True)
+    monkeypatch.setattr("app.services.system_status.has_saved_login", lambda _path: True)
+    email = email_item(db_session)
+    assert email.action == "sync"
+    assert "Sync now" in email.detail
+
+
+def test_only_the_email_item_has_an_action(db_session: Session) -> None:
+    status = onboarding_status(db_session, settings, default_user(db_session).id)
+    assert [item.action is not None for item in status.items] == [True, False, False, False]
 
 
 def test_goal_falls_back_to_env_until_chosen(db_session: Session) -> None:
