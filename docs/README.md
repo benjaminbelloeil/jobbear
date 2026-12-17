@@ -13,7 +13,7 @@
 | Guide | For |
 |---|---|
 | [Self-hosting](self-hosting.md) | Running JobBear on your own computer or server |
-| [Deploying](deploying.md) | Putting it online with Railway (API, database) and Cloudflare Pages (frontend) |
+| [Deploying](deploying.md) | Putting it online with Railway (API, database) and a Cloudflare Worker (frontend) |
 | [Development](development.md) | Architecture, project structure, running and testing locally |
 | [Backend map](backend-map.md) | The four tables and one request traced from URL to database and back |
 | [Brand kit](brand/README.md) | The bear, logos, colors and type, in SVG and PNG |
