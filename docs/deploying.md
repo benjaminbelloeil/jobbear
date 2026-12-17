@@ -37,8 +37,10 @@ next until it passes.
 6. **Forwarding inbox:** `in.jobbear.org`, the Email Worker, `INBOUND_EMAIL_DOMAIN` (section 6).
    Check: Settings → Email shows your address and a forwarded email gets the tick.
 7. **Spending guards and backups** (sections 8 and 9).
-8. **Open the doors:** only once payments work, set `SIGNUP_OPEN` as described in the payments
-   setup. Until then only you (and accounts you already have) can sign in.
+8. **Passes:** Polar products, webhook and keys, sandbox first (section 10). Check: a sandbox
+   purchase shows up under Settings → Billing.
+9. **Open the doors:** only once live payments work, set `SIGNUP_OPEN=true` (section 10). Until
+   then only you (and accounts you already have) can sign in.
 
 If `ENVIRONMENT=production` finds an unsafe setting, the API refuses to start and the deploy
 log lists every problem (a default `JWT_SECRET`, `EMAIL_PROVIDER=log`, an `http://` URL...).
@@ -74,6 +76,7 @@ To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
    | `APP_URL` | the frontend's address, `https://jobbear.org`: sign-in links point there |
    | `EMAIL_PROVIDER` / `RESEND_API_KEY` / `EMAIL_FROM` | `resend`, the key from section 5, `JobBear <login@jobbear.org>` |
    | `SIGNUP_OPEN` | `false` until payments work; until then only existing accounts sign in |
+   | `BILLING_ENABLED` / `POLAR_*` | trial and passes, see section 10; leave unset until then |
    | `INBOUND_EMAIL_SECRET` | a fresh one: `python -c "import secrets; print(secrets.token_urlsafe(32))"` (the Email Worker sends it) |
    | `INBOUND_EMAIL_DOMAIN` | `in.jobbear.org`, once section 6 is done; empty until then |
    | `SENTRY_DSN` | optional: crash reports. Empty sends nothing |
@@ -298,3 +301,58 @@ The Gmail OAuth client needs the deployed redirect URI added in Google Cloud Con
 <p align="center">
   <a href="development.md"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/readme/buttons/next-development-dark.svg"><img src="brand/readme/buttons/next-development-light.svg" alt="Next: Development" height="64"></picture></a>
 </p>
+
+## 10. Passes and payments (Polar)
+
+Hosted accounts get a 7-day free trial, tracked by JobBear (no card). After that they need a
+pass: a one-time payment for 30 or 90 days that never renews. [Polar](https://polar.sh) sells
+the passes as merchant of record, so it handles the card, the receipt and sales tax. Only
+`backend/app/integrations/polar.py` talks to it.
+
+When access ends, the account is read-only: signing in, reading and deleting still work;
+adding, editing and syncing answer `402`. Forwarded email is still stored and gets sorted once
+a pass is bought. The owner (`ADMIN_EMAIL`) never needs a pass, and with `BILLING_ENABLED=false`
+(the default, and what self-hosting uses) nobody does.
+
+Do everything in the **sandbox** first: it is a separate Polar with test cards, its own
+products, keys and webhook secret.
+
+1. **Sandbox account:** sign up at `https://sandbox.polar.sh/start` and create an organization.
+2. **Products:** **Products → New product**, twice: a one-time product (no recurring interval)
+   named Hunt Pass for 30 days and one named Season Pass for 90 days, priced as on the landing
+   page. Copy each product's id.
+3. **Access token:** **Settings → Developers → New token** with the `checkouts:write` scope.
+4. **Webhook:** **Settings → Webhooks → Add endpoint**:
+   - URL: `https://api.jobbear.org/billing/webhooks/polar`
+   - Format: raw
+   - Events: `order.paid` and `order.refunded`
+   - Copy the secret (`whsec_…`).
+5. **Railway variables** (it redeploys):
+
+   | Variable | Value |
+   |---|---|
+   | `BILLING_ENABLED` | `true` |
+   | `POLAR_SERVER` | `sandbox` (then `production`) |
+   | `POLAR_ACCESS_TOKEN` | the token from step 3 |
+   | `POLAR_WEBHOOK_SECRET` | the secret from step 4 |
+   | `POLAR_PRODUCT_PASS_30` / `POLAR_PRODUCT_PASS_90` | the product ids from step 2 |
+
+   With `ENVIRONMENT=production` the API refuses to start if billing is on and any of these is
+   missing, and refuses `SIGNUP_OPEN=true` unless billing is on with `POLAR_SERVER=production`
+   (open sign-up without real payments would host anyone for free).
+6. **Check in the sandbox:** sign in, open **Settings → Billing**, buy a pass with the test card
+   `4242 4242 4242 4242` (any future date, any CVC). You come back to the Billing tab, and the
+   pass appears within seconds. In Polar, **Webhooks → your endpoint → Deliveries** shows
+   `202` for the `order.paid` delivery. Refund it from Polar's order page: the days come back
+   off the pass.
+7. **Go live:** repeat steps 2–4 in the production Polar (`https://polar.sh`), whose payouts need
+   its account review, then set `POLAR_SERVER=production` and the production token, secret and
+   product ids. Only then set `SIGNUP_OPEN=true`.
+
+What the webhook does, and why it's safe to retry:
+- It checks Polar's signature (Standard Webhooks: HMAC-SHA256 over the id, timestamp and raw
+  body) and refuses anything older than five minutes, so a forged or replayed call gets `403`.
+- Each paid order is stored once (unique order id). Polar retries until it gets a `2xx`, and a
+  retry of an order already recorded changes nothing.
+- A new pass starts where the current trial or pass ends, so buying early never loses a day.
+- A refund that arrives before its payment answers `409`, and Polar delivers it again later.

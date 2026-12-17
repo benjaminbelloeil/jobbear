@@ -158,7 +158,7 @@ def start_checkout(
     """The provider's payment page for this pass. The buyer comes back to Settings."""
     if not checkout_available(settings):
         raise PaymentProviderError("Passes aren't on sale on this server.")
-    success_url = f"{settings.app_url.rstrip('/')}/settings?checkout=success"
+    success_url = f"{settings.app_url.rstrip('/')}/settings?tab=billing&checkout=success"
     return provider.create_checkout(
         product_id=product_id_for(kind, settings),
         user_id=user.id,

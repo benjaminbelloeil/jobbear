@@ -268,7 +268,7 @@ def test_checkout_returns_the_providers_url(
     (call,) = fake_provider.calls
     assert call["product_id"] == "prod_90"
     assert call["user_id"] == user.id
-    assert call["success_url"] == "https://jobbear.test/settings?checkout=success"
+    assert call["success_url"] == "https://jobbear.test/settings?tab=billing&checkout=success"
 
 
 def test_checkout_is_refused_when_passes_are_not_on_sale(
