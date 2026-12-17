@@ -3,15 +3,20 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { api, ApiError, tokenStorage } from '../api/client'
+import { announceSignIn } from '../auth/signInHandoff'
 import BearMark from '../components/BearMark'
 import Icon from '../components/Icon'
 import { isDemo } from '../mode'
 import type { TokenResponse } from '../types'
 import { REMEMBER_KEY } from './Login'
 
-type Outcome = 'working' | 'invalid' | 'network' | 'storage'
+// handedOff: the tab you asked for the link in took over (see auth/signInHandoff.ts).
+type Outcome = 'working' | 'handedOff' | 'invalid' | 'network' | 'storage'
 
-const MESSAGE: Record<Exclude<Outcome, 'working'>, { title: string; body: string }> = {
+const MESSAGE: Record<
+  Exclude<Outcome, 'working' | 'handedOff'>,
+  { title: string; body: string }
+> = {
   invalid: {
     title: 'This link has expired',
     body: 'Sign-in links work once and only for 15 minutes. Ask for a new one.',
@@ -40,6 +45,10 @@ function remembered(): boolean {
  * It trades the one-time token for a session and moves on to the dashboard. The token is
  * sent in a POST from here, not used by the link itself, because email scanners open links
  * to check them; a GET would burn the token before you click.
+ *
+ * Email links always open in a new tab. Once signed in, this tab tells the tab you asked
+ * from (still on /login) so it can go into the app too; if it answers, this tab says you
+ * can close it, otherwise it opens the app here as before.
  */
 export default function VerifySignIn() {
   const [params] = useSearchParams()
@@ -72,7 +81,10 @@ export default function VerifySignIn() {
           setOutcome('storage')
           return
         }
-        navigate('/dashboard', { replace: true })
+        return announceSignIn().then((pickedUp) => {
+          if (pickedUp) setOutcome('handedOff')
+          else navigate('/dashboard', { replace: true })
+        })
       })
       .catch((error: unknown) => {
         setOutcome(error instanceof ApiError ? 'invalid' : 'network')
@@ -89,6 +101,18 @@ export default function VerifySignIn() {
           <p className="mt-6 text-lg text-bark-700" role="status">
             Signing you in…
           </p>
+        ) : outcome === 'handedOff' ? (
+          <div role="status" className="mt-6">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-balance">
+              You’re signed in
+            </h1>
+            <p className="mt-2 text-bark-700">
+              JobBear is open in your other tab. You can close this one.
+            </p>
+            <Link to="/dashboard" replace className="btn-ghost mt-6">
+              Continue in this tab
+            </Link>
+          </div>
         ) : (
           <div role="alert" className="mt-6">
             <h1 className="font-display text-2xl font-bold tracking-tight text-balance">

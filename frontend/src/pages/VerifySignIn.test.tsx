@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
+import { listenForSignIn } from '../auth/signInHandoff'
 import { mockFetch, renderWithProviders } from '../test/utils'
 import { REMEMBER_KEY } from './Login'
 import VerifySignIn from './VerifySignIn'
@@ -16,13 +17,16 @@ function renderVerify(search: string) {
 }
 
 const TOKEN = { access_token: 'jwt-123', token_type: 'bearer' }
+// Room for the handoff wait (ANSWER_WAIT_MS) before the dashboard opens.
+const WAIT = { timeout: 3000 }
 
 describe('VerifySignIn', () => {
   it('trades the link token for a session and opens the dashboard', async () => {
     const fetchMock = mockFetch({ 'POST /auth/magic-link/verify': { body: TOKEN } })
     renderVerify('?token=abc')
 
-    expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
+    // It first waits (under a second) for a /login tab to take over; none is open here.
+    expect(await screen.findByRole('heading', { name: 'Dashboard page' }, WAIT)).toBeInTheDocument()
     const init = fetchMock.mock.calls[0]?.[1]
     expect(JSON.parse(String(init?.body))).toEqual({ token: 'abc' })
     // Not ticked on /login: the session ends with the browser tab.
@@ -35,7 +39,7 @@ describe('VerifySignIn', () => {
     mockFetch({ 'POST /auth/magic-link/verify': { body: TOKEN } })
     renderVerify('?token=abc')
 
-    await screen.findByRole('heading', { name: 'Dashboard page' })
+    await screen.findByRole('heading', { name: 'Dashboard page' }, WAIT)
     expect(localStorage.getItem('jobbear.token')).toBe('jwt-123')
   })
 
@@ -77,5 +81,46 @@ describe('VerifySignIn', () => {
 
     await screen.findByRole('heading', { name: 'This link has expired' })
     expect(window.location.search).not.toContain('secret')
+  })
+
+  it('says you can close this tab when the tab you asked from takes over', async () => {
+    // Plays the waiting /login tab: it can read the session, so it picks up.
+    const stop = listenForSignIn(() => Promise.resolve(true))
+    mockFetch({ 'POST /auth/magic-link/verify': { body: TOKEN } })
+    renderVerify('?token=abc')
+
+    expect(await screen.findByRole('heading', { name: 'You’re signed in' })).toBeVisible()
+    expect(screen.getByText(/You can close this one/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Continue in this tab' })).toHaveAttribute(
+      'href',
+      '/dashboard',
+    )
+    // This tab is signed in too, so "Continue in this tab" works.
+    expect(sessionStorage.getItem('jobbear.token')).toBe('jwt-123')
+    stop()
+  })
+
+  it('opens the app itself when the waiting tab cannot read the session', async () => {
+    // "Keep me signed in" off: the session lives in this tab's sessionStorage only.
+    const pickUp = vi.fn(() => Promise.resolve(false))
+    const stop = listenForSignIn(pickUp)
+    mockFetch({ 'POST /auth/magic-link/verify': { body: TOKEN } })
+    renderVerify('?token=abc')
+
+    expect(await screen.findByRole('heading', { name: 'Dashboard page' }, WAIT)).toBeInTheDocument()
+    expect(pickUp).toHaveBeenCalledOnce()
+    stop()
+  })
+
+  it('tells no other tab anything when the link is expired or used', async () => {
+    const pickUp = vi.fn(() => Promise.resolve(true))
+    const stop = listenForSignIn(pickUp)
+    mockFetch({ 'POST /auth/magic-link/verify': { status: 400, body: { detail: 'bad' } } })
+    renderVerify('?token=used')
+
+    await screen.findByRole('heading', { name: 'This link has expired' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(pickUp).not.toHaveBeenCalled()
+    stop()
   })
 })
