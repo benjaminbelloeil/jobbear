@@ -14,6 +14,7 @@ import WaitlistForm, {
 import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
+import { useWaitlist } from '../hooks/useWaitlist'
 
 // The preview carries the chart library; loading it on demand keeps the first paint light.
 const ProductPreview = lazy(() => import('../components/landing/ProductPreview'))
@@ -139,6 +140,7 @@ export default function Landing() {
   }, [hash])
 
   const [copied, setCopied] = useState(false)
+  const waitlist = useWaitlist()
   const [answersRef, answersInView] = useInView<HTMLOListElement>({ threshold: 0.15, once: true })
   const [plansRef, plansInView] = useInView<HTMLDivElement>({ threshold: 0.15, once: true })
 
@@ -492,15 +494,13 @@ export default function Landing() {
               </p>
             </div>
             <div>
-              {/* TODO(me) 6.10b: store the email and which pass they want (waitlist endpoint
-                or a form service), and count submissions: this is the willingness-to-pay test.
-                Pass `onSubmit` (read `email` and `pass` from FormData) and drive `status`:
-                'sending' while the request runs, then 'done' or 'error'. Later this becomes a
-                pre-sale checkout. */}
+              {/* Saved by the Worker into D1 (hooks/useWaitlist.ts, worker/waitlist.ts): the
+                count of signups is the willingness-to-pay test. */}
               <WaitlistForm
                 labelledBy="reserve-title"
                 passes={WAITLIST_PASSES}
-                status={previewWaitlistStatus() ?? 'idle'}
+                status={previewWaitlistStatus() ?? waitlist.status}
+                onSubmit={waitlist.onSubmit}
               />
             </div>
           </div>
