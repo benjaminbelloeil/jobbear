@@ -124,8 +124,16 @@ function CheckoutReturn({ billing, since }: { billing: Billing; since: number })
 }
 
 export default function BillingSettings() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const returned = params.get('checkout') === 'success'
+  // Polar appends a customer_session_token (a sign-in to its customer portal) to the
+  // return URL. We never use it, so drop it before it sits in the browser history.
+  useEffect(() => {
+    if (!params.has('customer_session_token')) return
+    const kept = new URLSearchParams(params)
+    kept.delete('customer_session_token')
+    setParams(kept, { replace: true })
+  }, [params, setParams])
   // When the user came back from paying; purchases from then on count as "this one".
   // A minute of slack covers a webhook that landed before the redirect finished.
   const [since] = useState(() => Date.now() - 60_000)

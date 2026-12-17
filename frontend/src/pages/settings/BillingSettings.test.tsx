@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react'
 import { tokenStorage } from '../../api/client'
 import AccessBanner from '../../components/AccessBanner'
 import { accessNotice, daysLeft } from '../../lib/passes'
-import { mockFetch, renderWithProviders } from '../../test/utils'
+import { LocationProbe, mockFetch, renderWithProviders } from '../../test/utils'
 import type { Billing } from '../../types'
 import BillingSettings from './BillingSettings'
 
@@ -110,6 +110,28 @@ describe('BillingSettings', () => {
     expect(await screen.findByText('Pass added.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Past passes' })).toBeInTheDocument()
     expect(screen.getByText(/\$12.00/)).toBeInTheDocument()
+  })
+})
+
+describe('BillingSettings return URL', () => {
+  beforeEach(() => tokenStorage.set('t'))
+
+  it("drops Polar's customer_session_token and keeps the rest", async () => {
+    mockFetch({ 'GET /billing': { body: billing() } })
+    renderWithProviders(
+      <>
+        <BillingSettings />
+        <LocationProbe />
+      </>,
+      { route: '/settings?tab=billing&checkout=success&customer_session_token=secret' },
+    )
+
+    await vi.waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/settings?tab=billing&checkout=success',
+      ),
+    )
+    expect(screen.getByTestId('location')).not.toHaveTextContent('secret')
   })
 })
 

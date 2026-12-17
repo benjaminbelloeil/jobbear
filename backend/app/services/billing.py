@@ -237,7 +237,11 @@ def record_paid_order(
 
 
 def record_refund(db: Session, provider: str, order_id: str, now: datetime) -> WebhookOutcome:
-    """Mark the purchase refunded and take its days back, never ending access before now."""
+    """Mark the purchase refunded and take its days back.
+
+    Access never ends before now, and a refund that leaves no paid days past the trial
+    clears the pass, so the account reads as "trial" (or "expired") again.
+    """
     purchase = db.scalar(
         select(PassPurchase).where(
             PassPurchase.provider == provider, PassPurchase.provider_order_id == order_id
@@ -252,7 +256,10 @@ def record_refund(db: Session, provider: str, order_id: str, now: datetime) -> W
         return "duplicate"
     purchase.refunded_at = now
     if user.pass_ends_at is not None:
-        user.pass_ends_at = max(now, user.pass_ends_at - timedelta(days=purchase.days))
+        remaining = user.pass_ends_at - timedelta(days=purchase.days)
+        # No paid time left past now or past the trial: there is no pass any more. Keeping
+        # an end date that only re-covers the trial would show "Pass active" for trial days.
+        user.pass_ends_at = None if remaining <= max(now, user.trial_ends_at) else remaining
     db.commit()
     logger.info("Order %s refunded; user %s access until %s", order_id, user.id, user.pass_ends_at)
     return "refunded"

@@ -196,8 +196,22 @@ def test_a_refund_never_ends_access_in_the_past(db_session: Session) -> None:
 
     apply_order_event(db_session, "polar", refund(), settings, moment)
 
-    assert user.pass_ends_at == moment
-    assert access_state(user, settings, moment + timedelta(seconds=1)) == "expired"
+    assert user.pass_ends_at is None  # nothing paid is left
+    assert access_state(user, settings, moment) == "expired"
+
+
+def test_refunding_a_pass_bought_during_the_trial_goes_back_to_the_trial(
+    db_session: Session,
+) -> None:
+    # Found in the sandbox run: the pass started at the trial's end, so taking its 30 days
+    # back landed exactly on the trial's end and the page said "Pass active".
+    user = make_user(db_session)
+    apply_order_event(db_session, "polar", paid(user), settings, now())
+
+    apply_order_event(db_session, "polar", refund(), settings, now())
+
+    assert user.pass_ends_at is None
+    assert access_state(user, settings, now()) == "trial"
 
 
 def test_a_refund_before_its_payment_asks_for_a_retry(db_session: Session) -> None:
