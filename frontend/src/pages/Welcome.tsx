@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import BearCharacter, { type BearMood } from '../components/BearCharacter'
@@ -289,7 +289,6 @@ export default function Welcome() {
   const [params, setParams] = useSearchParams()
   const reduceMotion = useReducedMotion()
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const firstRender = useRef(true)
 
   const requested = params.get('step')
   const screen: ScreenId = isScreen(requested) ? requested : 'hello'
@@ -300,16 +299,14 @@ export default function Welcome() {
 
   const go = (to: ScreenId) => setParams(to === 'hello' ? {} : { step: to })
 
-  // A new screen: move focus to its heading so a screen reader announces it, and start
-  // at the top (the previous step may have been scrolled on a phone).
-  useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false
-      return
-    }
+  // A new screen: once the old one has faded out, move focus to the new heading so a
+  // screen reader announces it, and start at the top (a phone may have scrolled the last
+  // step). Not in an effect on `screen`: with mode="wait" the old heading is still mounted
+  // then, so focus would land on a node that is about to disappear.
+  const arrive = () => {
     window.scrollTo({ top: 0 })
     headingRef.current?.focus({ preventScroll: true })
-  }, [screen])
+  }
 
   const complete = () => {
     if (finish.isPending) return
@@ -344,13 +341,15 @@ export default function Welcome() {
           {taskItem.id === 'ai' && <AiActions item={taskItem} />}
           {taskItem.id === 'applications' && <ApplicationActions />}
           {taskItem.id === 'goal' && preferences.data && (
-            // key: a goal changed elsewhere (Settings, another tab) resets the field.
-            <GoalForm key={preferences.data.weekly_goal} current={preferences.data.weekly_goal} />
+            <GoalForm current={preferences.data.weekly_goal} />
           )}
         </div>
         <StepNav screen={taskItem.id} done={taskItem.done} go={go} />
       </>
     )
+  } else if (task) {
+    // An API that sent no item for this step: still let the user move on.
+    body = <StepNav screen={task} done={false} go={go} />
   }
 
   return (
@@ -411,7 +410,7 @@ export default function Welcome() {
           />
         )}
         {onboarding.data && (
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="wait" initial={false} onExitComplete={arrive}>
             <motion.section
               key={screen}
               aria-labelledby="welcome-title"

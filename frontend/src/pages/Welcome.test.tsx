@@ -156,7 +156,8 @@ describe('Welcome', () => {
     const fetchMock = mockFetch({
       'GET /onboarding': onboarding({}),
       'GET /preferences': prefs,
-      'PATCH /preferences': prefs,
+      // Like the server: the saved goal comes back, which used to remount the form.
+      'PATCH /preferences': () => ({ body: { ...prefs.body, weekly_goal: 20 } }),
     })
     renderWelcome('/welcome?step=goal')
 

@@ -160,6 +160,13 @@ export function ApplicationActions() {
 export function GoalForm({ current }: { current: number }) {
   const update = useUpdatePreferences()
   const [goal, setGoal] = useState(String(current))
+  // A goal saved elsewhere (Settings, another tab) refills the field. Done during render,
+  // not with a `key` remount: a remount would also wipe "Saved", since saving changes it too.
+  const [shown, setShown] = useState(current)
+  if (current !== shown) {
+    setShown(current)
+    setGoal(String(current))
+  }
   const inputId = useId()
   const errorId = useId()
   const value = Number(goal)
