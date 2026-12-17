@@ -26,3 +26,11 @@ binding = "DB"
 database_name = "jobbear-waitlist"
 database_id = "ecd06ebf-e953-4391-a31f-70dfc2e40765"
 migrations_dir = "migrations"
+
+# Pull-request previews (`wrangler preview`) get their own database, so trying a PR never
+# writes into the real waitlist. Same table: 0001_waitlist.sql was run on it once.
+[[previews.d1_databases]]
+binding = "DB"
+database_name = "jobbear-waitlist-preview"
+database_id = "04a87eea-6846-4b32-b80e-3305f08556f3"
+migrations_dir = "migrations"
