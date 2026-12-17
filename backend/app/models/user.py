@@ -1,9 +1,20 @@
+import secrets
 from datetime import datetime
 
 from sqlalchemy import DateTime, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+
+# Lowercase letters and digits minus the look-alikes (0/o, 1/l), so an address read aloud or
+# retyped still works. 12 characters of 32 = 60 bits: not guessable by trying addresses.
+_TOKEN_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
+INBOUND_TOKEN_LENGTH = 12
+
+
+def new_inbound_token() -> str:
+    """A fresh random token for a user's private forwarding address (6.8e)."""
+    return "".join(secrets.choice(_TOKEN_ALPHABET) for _ in range(INBOUND_TOKEN_LENGTH))
 
 
 class User(Base):
@@ -14,12 +25,28 @@ class User(Base):
     """
 
     __tablename__ = "users"
-    __table_args__ = (Index("uq_users_email", "email", unique=True),)
+    __table_args__ = (
+        Index("uq_users_email", "email", unique=True),
+        Index("uq_users_inbound_token", "inbound_token", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # The private part of this user's forwarding address, `u-<token>@<INBOUND_EMAIL_DOMAIN>`
+    # (services.forwarding). Random, not derived from the id or email: anyone who knows the
+    # address can drop mail into this account, so it must not be guessable.
+    inbound_token: Mapped[str] = mapped_column(
+        String(INBOUND_TOKEN_LENGTH), default=new_inbound_token
+    )
+    # Gmail sends a confirmation email to a new forwarding address before it forwards
+    # anything. Intake catches it and keeps the latest code and link here, so the setup page
+    # can show them: the user confirms in one click instead of hunting for the email.
+    forwarding_code: Mapped[str | None] = mapped_column(String(32))
+    forwarding_link: Mapped[str | None] = mapped_column(String(500))
+    forwarding_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class LoginToken(Base):

@@ -62,6 +62,9 @@ class InboundEmail(BaseModel):
     # an HTML-only email gets its text from here.
     html: str = ""
     reply_to: str | None = Field(default=None, max_length=500)
+    # The address it was delivered to (the envelope recipient), e.g. u-abc123@in.jobbear.org.
+    # Picks the account when per-user addresses are on (services/forwarding.py).
+    recipient: str | None = Field(default=None, max_length=320)
 
     @field_validator("message_id", "sender", "subject")
     @classmethod
