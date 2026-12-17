@@ -366,6 +366,8 @@ export const demoApi = {
           label: 'Connect your email',
           done: emails > 0,
           detail: `${emails} ${emails === 1 ? 'email' : 'emails'} received.`,
+          // Like the hosted app: email comes in through the personal forwarding address.
+          action: 'forwarding',
         },
         {
           id: 'ai',

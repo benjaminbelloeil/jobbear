@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
@@ -7,18 +7,22 @@ import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
 import type { OnboardingItem, OnboardingStatus, Preferences } from '../types'
 import Welcome from './Welcome'
 
-const item = (id: OnboardingItem['id'], done: boolean, detail = `${id} detail`) => ({
-  id,
-  label: `${id} label`,
-  done,
-  detail,
-})
+const item = (
+  id: OnboardingItem['id'],
+  done: boolean,
+  detail = `${id} detail`,
+  action: OnboardingItem['action'] = null,
+) => ({ id, label: `${id} label`, done, detail, action })
 
-function onboarding(done: Partial<Record<OnboardingItem['id'], boolean>>, completed = false) {
+function onboarding(
+  done: Partial<Record<OnboardingItem['id'], boolean>>,
+  completed = false,
+  emailAction: OnboardingItem['action'] = 'forwarding',
+) {
   const body: OnboardingStatus = {
     completed_at: completed ? '2026-12-16T12:00:00Z' : null,
     items: [
-      item('email', done.email ?? false),
+      item('email', done.email ?? false, 'email detail', emailAction),
       item('ai', done.ai ?? false),
       item('applications', done.applications ?? false),
       item('goal', done.goal ?? false),
@@ -31,9 +35,9 @@ const prefs: { body: Preferences } = {
   body: { weekly_goal: 35, weekly_goal_chosen: false, onboarding_completed_at: null },
 }
 
-function renderWelcome() {
+function renderWelcome(route = '/welcome') {
   // The dashboard sits behind the real gate, as in App.tsx, so a stale cached
-  // "not finished" after Finish setup would show up as a bounce back to /welcome.
+  // "not finished" after finishing would show up as a bounce back to /welcome.
   return renderWithProviders(
     <Routes>
       <Route path="/welcome" element={<Welcome />} />
@@ -46,27 +50,85 @@ function renderWelcome() {
         }
       />
     </Routes>,
-    { route: '/welcome' },
+    { route },
   )
 }
 
 describe('Welcome', () => {
   beforeEach(() => tokenStorage.set('t'))
 
-  it('shows each step with its state in words and offers to skip while steps are left', async () => {
-    mockFetch({
-      'GET /onboarding': onboarding({ ai: true }),
-      'GET /preferences': prefs,
-    })
+  it('starts on a hello screen and walks one step per screen', async () => {
+    mockFetch({ 'GET /onboarding': onboarding({ ai: true }), 'GET /preferences': prefs })
     renderWelcome()
 
-    expect(await screen.findByRole('heading', { name: 'ai label (done)' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'email label (to do)' })).toBeInTheDocument()
-    expect(screen.getByText(/3 steps left/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Let’s get JobBear ready' }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Let’s start/ }))
+
+    // Email isn't done: its state is in words, and Next offers to skip it.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Bring in your job emails' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('email detail')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Skip for now/ }))
+
+    // AI is done: plain Next.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Let the AI sort them' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Bring in your job emails' }),
+    ).toBeInTheDocument()
   })
 
-  it('finishing saves it on the server and goes to the dashboard', async () => {
+  it('the rail marks the current step and says which are done', async () => {
+    mockFetch({ 'GET /onboarding': onboarding({ ai: true }), 'GET /preferences': prefs })
+    renderWelcome('/welcome?step=ai')
+
+    const rail = await screen.findByRole('navigation', { name: 'Setup steps' })
+    const current = within(rail).getByRole('button', { current: 'step' })
+    expect(current).toHaveTextContent('AI')
+    expect(current).toHaveTextContent('Done')
+    expect(within(rail).getByRole('button', { name: /Email/ })).toHaveTextContent('To do')
+  })
+
+  it('offers only the way in that works: forwarding when the server has addresses', async () => {
+    mockFetch({ 'GET /onboarding': onboarding({}, false, 'forwarding'), 'GET /preferences': prefs })
+    renderWelcome('/welcome?step=email')
+
+    const link = await screen.findByRole('link', { name: /Set up forwarding/ })
+    expect(link).toHaveAttribute('href', '/settings?tab=email')
+    expect(screen.queryByRole('button', { name: /Sync now/ })).not.toBeInTheDocument()
+  })
+
+  it('points to connecting Gmail when no email can arrive yet', async () => {
+    mockFetch({ 'GET /onboarding': onboarding({}, false, 'connect'), 'GET /preferences': prefs })
+    renderWelcome('/welcome?step=email')
+
+    expect(await screen.findByRole('link', { name: /How to connect Gmail/ })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Set up forwarding/ })).not.toBeInTheDocument()
+  })
+
+  it('the recap lists what is left and links back to it', async () => {
+    mockFetch({
+      'GET /onboarding': onboarding({ ai: true, applications: true, goal: true }),
+      'GET /preferences': prefs,
+    })
+    renderWelcome('/welcome?step=ready')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Nearly there' }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go back to Email' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Bring in your job emails' }),
+    ).toBeInTheDocument()
+  })
+
+  it('opening the dashboard saves it on the server and goes there', async () => {
     // Like the server: "finished" once the PATCH has landed.
     let finished = false
     const fetchMock = mockFetch({
@@ -78,9 +140,12 @@ describe('Welcome', () => {
         return { body: { ...prefs.body, onboarding_completed_at: '2026-12-16T12:00:00Z' } }
       },
     })
-    renderWelcome()
+    renderWelcome('/welcome?step=ready')
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Finish setup' }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'You’re ready' }),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Open my dashboard/ }))
 
     expect(await screen.findByTestId('location')).toHaveTextContent('/dashboard')
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
@@ -93,7 +158,7 @@ describe('Welcome', () => {
       'GET /preferences': prefs,
       'PATCH /preferences': prefs,
     })
-    renderWelcome()
+    renderWelcome('/welcome?step=goal')
 
     const input = await screen.findByLabelText('Applications a week')
     fireEvent.change(input, { target: { value: '0' } })
@@ -102,7 +167,7 @@ describe('Welcome', () => {
     fireEvent.click(screen.getByRole('button', { name: '20' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save goal' }))
 
-    await screen.findByRole('button', { name: 'Save goal' })
+    await screen.findByText('Saved: 20 a week.')
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ weekly_goal: 20 })
   })

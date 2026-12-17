@@ -237,6 +237,11 @@ export interface OnboardingItem {
   label: string
   done: boolean
   detail: string
+  /**
+   * Email item only: the way in that works on this server. "sync" = Gmail is on,
+   * "forwarding" = a personal forwarding address exists, "connect" = no way in yet.
+   */
+  action?: 'sync' | 'forwarding' | 'connect' | null
 }
 
 export interface OnboardingStatus {
