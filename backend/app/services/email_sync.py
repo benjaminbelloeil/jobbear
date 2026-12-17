@@ -27,11 +27,12 @@ threshold, or a confident label whose transition the rules refuse.
 """
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.integrations.classifier import (
     ClassificationResult,
     Classifier,
@@ -39,8 +40,9 @@ from app.integrations.classifier import (
     status_for_classification,
 )
 from app.integrations.matching import match_email
-from app.models import Application, Email, EventSource
+from app.models import Application, Email, EventSource, User
 from app.schemas.email import EmailSyncResult
+from app.services.billing import access_clause
 from app.services.review_queue import is_history, is_settled
 from app.services.status_rules import InvalidTransitionError, change_status
 
@@ -49,16 +51,25 @@ logger = logging.getLogger(__name__)
 MAX_CONSECUTIVE_FAILURES = 3
 
 
-def pending_emails(db: Session) -> list[Email]:
+def pending_emails(db: Session, now: datetime | None = None) -> list[Email]:
     """Emails stored but not processed yet, oldest first.
 
     Emails a human already reviewed are skipped even if the sync never saw them: the
     human's decision wins and the sync must not undo it.
+
+    So are emails of accounts whose trial or pass has ended (6.8f): they stay stored and
+    pending, and the first sync after a pass is bought classifies them. Nothing is lost,
+    and the AI is never paid for an account that isn't paying.
     """
     return list(
         db.scalars(
             select(Email)
-            .where(Email.processed_at.is_(None), Email.reviewed_at.is_(None))
+            .join(User, User.id == Email.user_id)
+            .where(
+                Email.processed_at.is_(None),
+                Email.reviewed_at.is_(None),
+                access_clause(settings, now or datetime.now(UTC)),
+            )
             .order_by(Email.received_at, Email.id)
         )
     )
@@ -144,7 +155,7 @@ def sync_emails(
     result = EmailSyncResult()
     consecutive_failures = 0
 
-    for email in pending_emails(db):
+    for email in pending_emails(db, now):
         email_id = email.id  # read now: a rollback expires the object
         try:
             matched, auto_updated = process_email(db, email, classify, threshold=threshold, now=now)

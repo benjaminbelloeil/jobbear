@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api import (
     applications,
     auth,
+    billing,
     companies,
     emails,
     events,
@@ -23,7 +24,7 @@ from app.api import (
     stats,
     system,
 )
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_active_access
 from app.config import settings
 from app.db import get_db
 from app.integrations.error_tracking import init_error_tracking
@@ -78,15 +79,19 @@ def create_app() -> FastAPI:
         return HealthResponse(status="ok", database="ok")
 
     # Public routes. Each one is an explicit exception, and tests/test_auth.py lists the
-    # same three (with /health above), so adding a fourth means changing that test too.
+    # same four (with /health above), so adding a fifth means changing that test too.
     # POST /auth/magic-link and /auth/magic-link/verify: you can't have a token before them.
     app.include_router(auth.router)
     app.include_router(emails.inbound_router)  # POST /emails/inbound: X-Inbound-Secret
+    app.include_router(billing.webhook_router)  # POST /billing/webhooks/polar: signed by Polar
 
     # Everything else needs a valid JWT. The check sits here, on include_router, rather than
     # on each APIRouter: one place to read, and a new route added to any of these routers
     # is protected without anyone remembering to add it.
     protected = [Depends(get_current_user)]
+    # Job data: once the trial or pass has ended, writes answer 402 (reads and deletes
+    # still work). See deps.require_active_access.
+    gated = [*protected, Depends(require_active_access)]
     for router in (
         companies.router,
         applications.router,
@@ -94,11 +99,12 @@ def create_app() -> FastAPI:
         stats.router,
         emails.router,
         system.router,
-        preferences.router,
         imports.router,
         forwarding.router,
-        auth.me_router,
     ):
+        app.include_router(router, dependencies=gated)
+    # Always writable: your own settings, and buying the pass that unlocks the rest.
+    for router in (preferences.router, auth.me_router, billing.router):
         app.include_router(router, dependencies=protected)
 
     return app

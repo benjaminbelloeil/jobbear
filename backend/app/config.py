@@ -79,6 +79,21 @@ class Settings(BaseSettings):
     # forwarded email goes to the owner, which is all a single-user self-host needs.
     inbound_email_domain: str = ""
 
+    # Hosted passes (6.8f, services/billing.py). Off: every account has full access forever,
+    # which is what a self-hosted copy wants. On: a new account gets a 7-day trial, then
+    # needs a pass to add or sync (reading and deleting always work).
+    billing_enabled: bool = False
+    # Polar (polar.sh) sells the passes as merchant of record (integrations/polar.py).
+    # "sandbox" talks to sandbox-api.polar.sh with test cards; its tokens, products and
+    # webhook secret are separate from production's.
+    polar_server: Literal["sandbox", "production"] = "sandbox"
+    polar_access_token: str = ""
+    # The endpoint's secret from Polar's webhook settings, `whsec_...`.
+    polar_webhook_secret: str = ""
+    # Product ids of the two one-time products in Polar's dashboard.
+    polar_product_pass_30: str = ""
+    polar_product_pass_90: str = ""
+
     # Jobs
     scheduler_enabled: bool = False
     gmail_sync_interval_minutes: int = Field(default=60, gt=0)
