@@ -64,6 +64,10 @@ function EmailActions() {
         />
         {sync.isPending ? 'Syncing…' : 'Sync now'}
       </button>
+      <Link to="/settings?tab=email" className="btn-ghost">
+        <Icon name="send" size={15} />
+        Set up forwarding
+      </Link>
       <a href={SETUP_DOCS} target="_blank" rel="noreferrer" className="btn-ghost">
         How to connect Gmail
         <Icon name="external" size={14} />

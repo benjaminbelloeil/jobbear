@@ -28,6 +28,10 @@ export default {
       subject: headers.get("subject") || "",
       received_at: toIsoDate(headers.get("date")),
       text: plainText(parsed).slice(0, MAX_TEXT),
+      // The address Cloudflare delivered it to (the envelope recipient, not the To header,
+      // which still says the user's own Gmail after forwarding). The API uses it to pick
+      // the account: u-<token>@in.jobbear.org belongs to exactly one user.
+      recipient: message.to,
     };
 
     const response = await fetch(`${env.API_URL}/emails/inbound`, {
@@ -38,6 +42,13 @@ export default {
       },
       body: JSON.stringify(payload),
     });
+
+    // 404 = no account has this address: refuse it so the sender gets a bounce, and never
+    // forward it to the fallback (that would hand a stranger's email to the operator).
+    if (response.status === 404) {
+      message.setReject("No JobBear account has this address");
+      return;
+    }
 
     // 201 = stored, 200 = already stored. Anything else: don't lose the email.
     if (response.status !== 200 && response.status !== 201) {

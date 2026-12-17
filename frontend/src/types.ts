@@ -157,6 +157,23 @@ export interface SystemStatus {
   checks: StatusCheck[]
 }
 
+/** Gmail's forwarding confirmation, caught when it reached the user's address (6.8e). */
+export interface ForwardingConfirmation {
+  code: string | null
+  link: string
+  received_at: string
+}
+
+/** GET /forwarding: the signed-in user's private forwarding address. */
+export interface Forwarding {
+  /** False on a server without INBOUND_EMAIL_DOMAIN (single-user self-host). */
+  enabled: boolean
+  address: string | null
+  confirmation: ForwardingConfirmation | null
+  /** Newest email in the account, however it arrived: the "it works" signal. */
+  last_email_at: string | null
+}
+
 export type ApplicationSort = '-applied_at' | 'applied_at' | '-last_activity_at' | 'company'
 
 /** Query parameters of GET /applications. Every field is optional; unset means "all". */

@@ -24,6 +24,7 @@ import type {
   StatusEvent,
   SystemStatus,
   WeeklyStats,
+  Forwarding,
 } from '../types'
 import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
 import {
@@ -51,6 +52,7 @@ const db = {
   events: [...sampleEvents],
   emails: [...sampleEmails],
   companies: uniqueCompanies(sampleApplications),
+  forwardingAddress: 'u-k7m2xq9prt4h@in.jobbear.org',
 }
 
 function uniqueCompanies(apps: Application[]): Company[] {
@@ -61,6 +63,11 @@ function uniqueCompanies(apps: Application[]): Company[] {
 
 const nextId = (rows: { id: number }[]) => Math.max(0, ...rows.map((row) => row.id)) + 1
 const nowIso = () => new Date().toISOString()
+
+// Same alphabet as the backend's tokens (models/user.py): no 0/o or 1/l look-alikes.
+const TOKEN_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
+const randomToken = () =>
+  Array.from({ length: 12 }, () => TOKEN_ALPHABET[Math.floor(Math.random() * 32)]).join('')
 
 /** Same checks and message as services/status_rules.change_status. */
 function moveStatus(
@@ -382,6 +389,21 @@ export const demoApi = {
         },
       ],
     }
+  },
+
+  forwarding(): Forwarding {
+    // A finished setup: the address works and an email came in two hours ago.
+    return {
+      enabled: true,
+      address: db.forwardingAddress,
+      confirmation: null,
+      last_email_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    }
+  },
+
+  rotateForwarding(): Forwarding {
+    db.forwardingAddress = `u-${randomToken()}@in.jobbear.org`
+    return demoApi.forwarding()
   },
 
   aiTest(): StatusCheck {

@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     gmail_max_messages_per_sync: int = Field(default=200, gt=0)
     # Shared secret the email receiver sends in `X-Inbound-Secret`. Empty rejects every call.
     inbound_email_secret: str = ""
+    # Domain of the per-user forwarding addresses, e.g. "in.jobbear.org" gives each user
+    # u-<token>@in.jobbear.org (services/forwarding.py). Empty = no per-user addresses:
+    # forwarded email goes to the owner, which is all a single-user self-host needs.
+    inbound_email_domain: str = ""
 
     # Jobs
     scheduler_enabled: bool = False

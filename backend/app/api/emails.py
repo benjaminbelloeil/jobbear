@@ -1,4 +1,5 @@
 import hmac
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
@@ -15,6 +16,12 @@ from app.schemas.email import (
     ReviewApplyRequest,
 )
 from app.services.email_intake import store_inbound_email
+from app.services.forwarding import (
+    UnknownRecipientError,
+    parse_gmail_confirmation,
+    record_confirmation,
+    resolve_recipient,
+)
 from app.services.magic_link import get_owner
 from app.services.review_queue import (
     AlreadyReviewedError,
@@ -58,17 +65,36 @@ def require_inbound_secret(
     response_model=InboundEmailResult,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_inbound_secret)],
-    responses={200: {"description": "Already stored (duplicate Message-ID); nothing changed."}},
+    responses={
+        200: {
+            "description": "Nothing new stored: a duplicate Message-ID, or Gmail's forwarding "
+            "confirmation (kept for the setup page instead)."
+        },
+        404: {"description": "The recipient address belongs to no account; the email is refused."},
+    },
 )
 def receive_inbound_email(
     payload: InboundEmail, db: DbSession, response: Response
 ) -> InboundEmailResult:
     """Store one forwarded email. 201 when new; 200 `{stored: false}` for a duplicate.
 
-    A duplicate counts as success so the receiver stops retrying.
+    A duplicate counts as success so the receiver stops retrying. The account comes from the
+    address the email was delivered to (`recipient`), see services/forwarding.py.
     """
-    # Forwarded email lands in the owner's account until per-user addresses (6.8e).
-    email = store_inbound_email(db, payload, get_owner(db, settings).id)
+    try:
+        user = resolve_recipient(db, settings, payload.recipient, lambda: get_owner(db, settings))
+    except UnknownRecipientError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+
+    confirmation = parse_gmail_confirmation(
+        payload.sender, payload.subject, payload.text or payload.html
+    )
+    if confirmation is not None:
+        record_confirmation(db, user, confirmation, datetime.now(UTC))
+        response.status_code = status.HTTP_200_OK
+        return InboundEmailResult(stored=False)
+
+    email = store_inbound_email(db, payload, user.id)
     if email is None:
         response.status_code = status.HTTP_200_OK
         return InboundEmailResult(stored=False)

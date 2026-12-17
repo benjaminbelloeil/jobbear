@@ -15,6 +15,7 @@ const PrivacySettings = lazy(() => import('./settings/PrivacySettings'))
 const StatusSettings = lazy(() => import('./settings/StatusSettings'))
 const ImportSettings = lazy(() => import('./settings/ImportSettings'))
 const TrackingSettings = lazy(() => import('./settings/TrackingSettings'))
+const ForwardingSetup = lazy(() => import('../components/ForwardingSetup'))
 
 // One section at a time instead of one long page. The tab lives in the URL (?tab=goals) so
 // the sidebar's "Edit goals" link lands on the right one. Each tab is its own file in
@@ -32,6 +33,9 @@ type TabId = (typeof TABS)[number]['id']
 // Tabs backed by real endpoints. They skip the read-only wrapper, which would disable
 // their buttons ("Check again", "Test AI", the file picker) along with the not-yet-saveable fields.
 const LIVE_TABS: ReadonlySet<TabId> = new Set(['import', 'status'])
+// Live parts of an otherwise read-only tab, shown above it and kept clickable: the
+// forwarding address is a real endpoint even though the Gmail options aren't yet.
+const LIVE_TOP: Partial<Record<TabId, ComponentType>> = { email: ForwardingSetup }
 const isTab = (value: string | null): value is TabId => TABS.some((tab) => tab.id === value)
 
 const VIEWS: Record<TabId, ComponentType> = {
@@ -57,6 +61,7 @@ export default function Settings() {
   const tab: TabId = isTab(requested) ? requested : 'ai'
   const setTab = (id: TabId) => setParams({ tab: id }, { replace: true })
   const View = VIEWS[tab]
+  const LiveTop = LIVE_TOP[tab]
 
   return (
     <>
@@ -85,12 +90,19 @@ export default function Settings() {
           {LIVE_TABS.has(tab) ? (
             <View />
           ) : (
-            <fieldset disabled={readOnly} className={readOnly ? 'opacity-70' : undefined}>
-              <legend className="sr-only">
-                {readOnly ? 'Read-only until settings can be saved' : 'Settings'}
-              </legend>
-              <View />
-            </fieldset>
+            <>
+              {LiveTop && (
+                <div className="mb-6">
+                  <LiveTop />
+                </div>
+              )}
+              <fieldset disabled={readOnly} className={readOnly ? 'opacity-70' : undefined}>
+                <legend className="sr-only">
+                  {readOnly ? 'Read-only until settings can be saved' : 'Settings'}
+                </legend>
+                <View />
+              </fieldset>
+            </>
           )}
         </Suspense>
       </TabPanel>

@@ -102,12 +102,14 @@ def check_email_connection(settings: Settings) -> StatusCheck:
             message="Gmail connected, read-only.",
         )
     if settings.inbound_email_secret:
-        return StatusCheck(
-            id="email",
-            label="Email connection",
-            state="ok",
-            message="Forwarding is ready: emails POSTed to /emails/inbound are accepted.",
-        )
+        if settings.inbound_email_domain:
+            message = (
+                "Forwarding is ready: each account has its own address at "
+                f"{settings.inbound_email_domain}."
+            )
+        else:
+            message = "Forwarding is ready: emails POSTed to /emails/inbound are accepted."
+        return StatusCheck(id="email", label="Email connection", state="ok", message=message)
     return StatusCheck(
         id="email",
         label="Email connection",
