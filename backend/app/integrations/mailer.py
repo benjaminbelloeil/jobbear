@@ -13,6 +13,7 @@ import logging
 import httpx
 
 from app.config import Settings
+from app.integrations.sign_in_email import build_sign_in_email
 
 logger = logging.getLogger(__name__)
 
@@ -23,22 +24,6 @@ class EmailNotSentError(Exception):
     """The provider refused or didn't answer. The message names the provider, not the user."""
 
 
-def _body(link: str, minutes: int) -> tuple[str, str]:
-    text = (
-        "Here is your link to sign in to JobBear:\n\n"
-        f"{link}\n\n"
-        f"It works once and expires in {minutes} minutes. "
-        "If you didn't ask for it, ignore this email: nobody can sign in without the link."
-    )
-    html = (
-        "<p>Here is your link to sign in to JobBear:</p>"
-        f'<p><a href="{link}">Sign in to JobBear</a></p>'
-        f"<p>It works once and expires in {minutes} minutes. If you didn't ask for it, "
-        "ignore this email: nobody can sign in without the link.</p>"
-    )
-    return text, html
-
-
 def send_magic_link(settings: Settings, to: str, link: str) -> None:
     """Deliver the link to `to`. Raises EmailNotSentError if the provider fails."""
     if settings.email_provider == "log":
@@ -47,7 +32,7 @@ def send_magic_link(settings: Settings, to: str, link: str) -> None:
 
     if not settings.resend_api_key:
         raise EmailNotSentError("EMAIL_PROVIDER=resend but RESEND_API_KEY is not set")
-    text, html = _body(link, settings.magic_link_minutes)
+    email = build_sign_in_email(link, settings.magic_link_minutes, settings.app_url)
     try:
         response = httpx.post(
             RESEND_URL,
@@ -55,9 +40,9 @@ def send_magic_link(settings: Settings, to: str, link: str) -> None:
             json={
                 "from": settings.email_from,
                 "to": [to],
-                "subject": "Your JobBear sign-in link",
-                "text": text,
-                "html": html,
+                "subject": email.subject,
+                "text": email.text,
+                "html": email.html,
             },
             timeout=10,
         )

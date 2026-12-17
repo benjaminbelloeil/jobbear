@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
+import { announceSignIn } from '../auth/signInHandoff'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
 import Login, { REMEMBER_KEY } from './Login'
 
@@ -158,5 +159,44 @@ describe('Login', () => {
     tokenStorage.set('still-valid')
     renderLogin({ from: { pathname: '//evil.example', search: '', hash: '' } })
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/dashboard'))
+  })
+
+  describe('when the email link signs in in another tab', () => {
+    it('goes into the app when it can read the session', async () => {
+      mockFetch({ 'POST /auth/magic-link': SENT })
+      renderLogin()
+      fillAndSubmit()
+      await screen.findByRole('heading', { name: 'Check your email' })
+
+      // Plays the new tab: "Keep me signed in" was on, so the session is in localStorage,
+      // which both tabs share. A real browser fires `storage` in this tab; jsdom doesn't.
+      localStorage.setItem('jobbear.token', 'jwt-from-other-tab')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'jobbear.token' }))
+
+      expect(await announceSignIn(1000)).toBe(true)
+      expect(await screen.findByRole('heading', { name: 'Dashboard page' })).toBeInTheDocument()
+    })
+
+    it('says where you are signed in when it cannot read the session', async () => {
+      mockFetch({ 'POST /auth/magic-link': SENT })
+      renderLogin()
+      fillAndSubmit()
+      await screen.findByRole('heading', { name: 'Check your email' })
+
+      // "Keep me signed in" off: the session is in the other tab's sessionStorage.
+      expect(await announceSignIn(1000)).toBe(false)
+      expect(await screen.findByRole('heading', { name: 'You’re signed in' })).toBeVisible()
+      expect(screen.getByText(/You can close this one/)).toBeVisible()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in here too' }))
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    })
+
+    it('ignores announcements in a demo build', async () => {
+      vi.stubEnv('VITE_DEMO', 'true')
+      renderLogin()
+      expect(await announceSignIn(100)).toBe(false)
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    })
   })
 })

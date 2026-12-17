@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
-import { type CSSProperties, type FormEvent, useState } from 'react'
+import { type CSSProperties, type FormEvent, useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
 import type { LoginRedirectState } from '../auth/RequireAuth'
+import { listenForSignIn, sessionReadableSoon } from '../auth/signInHandoff'
 import useToken from '../auth/useToken'
 import { isDemo } from '../mode'
 import type { MagicLinkSent } from '../types'
@@ -89,6 +90,21 @@ export default function Login() {
   const [remember, setRemember] = useState(false)
   // Set once the link has been requested: the card then says where to look.
   const [sent, setSent] = useState<{ to: string; delivery: MagicLinkSent['delivery'] } | null>(null)
+  // Your email link signed you in in another tab, but this tab can't read that session
+  // ("Keep me signed in" was off, so it lives in that tab only).
+  const [signedInElsewhere, setSignedInElsewhere] = useState(false)
+
+  // The email link opens in a new tab. When it signs in there, it tells this tab
+  // (auth/signInHandoff.ts). If this tab can read the session, useToken() below sees it and
+  // we go into the app; otherwise we say where you're signed in.
+  useEffect(() => {
+    if (isDemo()) return
+    return listenForSignIn(async () => {
+      const readable = await sessionReadableSoon()
+      if (!readable) setSignedInElsewhere(true)
+      return readable
+    })
+  }, [])
 
   // Presentation only: the bear naps until you start signing in, watches the email field
   // and waves at the button.
@@ -142,7 +158,7 @@ export default function Login() {
   // How far along the email you've typed (0–1), so the bear's eyes follow the text.
   const [look, setLook] = useState(0)
   const mood: LoginBearPose =
-    atButton || sent ? 'waving' : field === 'email' ? 'watching' : 'sleeping'
+    atButton || sent || signedInElsewhere ? 'waving' : field === 'email' ? 'watching' : 'sleeping'
 
   // Signed in (just now, or from an earlier visit): go where the user was heading.
   if (token && !isDemo()) return <Navigate to={destination} replace />
@@ -255,7 +271,7 @@ export default function Login() {
 
               <div className="form-in">
                 <h1 className="text-center text-3xl font-extrabold tracking-tight" style={order(0)}>
-                  {sent ? 'Check your email' : 'Sign in'}
+                  {signedInElsewhere ? 'You’re signed in' : sent ? 'Check your email' : 'Sign in'}
                 </h1>
                 {/* One line either way, so the card never moves when the warning appears. */}
                 {/* Screen readers: an always-present live region announces each new error
@@ -275,6 +291,8 @@ export default function Login() {
                       <Icon name="alert" size={16} />
                       {ERROR_TEXT[error]}
                     </>
+                  ) : signedInElsewhere ? (
+                    'In the tab your link opened.'
                   ) : sent ? (
                     'Your sign-in link is on its way.'
                   ) : (
@@ -282,7 +300,25 @@ export default function Login() {
                   )}
                 </p>
 
-                {sent ? (
+                {signedInElsewhere ? (
+                  <div className="form-in mt-7 space-y-4 text-center" style={order(2)}>
+                    <p className="text-sm leading-relaxed text-bark-700">
+                      “Keep me signed in” was off, so the session stays in that tab only. You can
+                      close this one.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => {
+                        setSignedInElsewhere(false)
+                        setSent(null)
+                        login.reset()
+                      }}
+                    >
+                      Sign in here too
+                    </button>
+                  </div>
+                ) : sent ? (
                   <div className="form-in mt-7 space-y-4 text-center" style={order(2)}>
                     <p className="text-sm leading-relaxed text-bark-700">
                       We sent a link to{' '}

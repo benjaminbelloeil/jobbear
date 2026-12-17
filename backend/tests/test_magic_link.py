@@ -208,7 +208,13 @@ def test_resend_provider_posts_to_resend(monkeypatch: pytest.MonkeyPatch) -> Non
     (call,) = calls
     assert call["url"] == mailer.RESEND_URL
     assert call["headers"] == {"Authorization": "Bearer re_test"}
-    assert call["json"]["to"] == ["a@example.com"]  # type: ignore[index]
+    sent = call["json"]
+    assert isinstance(sent, dict)
+    assert sent["to"] == ["a@example.com"]
+    assert sent["subject"] == "Your JobBear sign-in link"
+    # Both parts go out, each with the link.
+    assert "https://app.example/auth/verify?token=abc" in sent["text"]
+    assert "https://app.example/auth/verify?token=abc" in sent["html"]
 
 
 def test_resend_without_a_key_is_a_clear_error(monkeypatch: pytest.MonkeyPatch) -> None:
