@@ -23,7 +23,7 @@ SAFE: dict[str, Any] = {
 
 
 def cfg(**changes: Any) -> Settings:
-    return Settings(_env_file=None, **{**SAFE, **changes})  # type: ignore[call-arg]
+    return Settings(_env_file=None, **{**SAFE, **changes})
 
 
 def test_safe_settings_pass() -> None:
