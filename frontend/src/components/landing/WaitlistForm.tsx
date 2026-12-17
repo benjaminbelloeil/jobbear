@@ -14,16 +14,17 @@ export interface WaitlistPass {
 
 interface WaitlistFormProps {
   passes: WaitlistPass[]
-  /** Which state to show. 6.10b sets this from the request. */
+  /** Which state to show, from the request. */
   status?: WaitlistStatus
-  /** 6.10b: read `email` and `pass` from the form's FormData and send them. */
+  /** Reads `email`, `pass` and `website` from the form's FormData and sends them. */
   onSubmit?: FormEventHandler<HTMLFormElement>
   labelledBy?: string
 }
 
 /**
- * The founding-price reservation form (looks only). Fields carry `name`s, so a form
- * service or an endpoint can read them as they are: `email` and `pass`.
+ * The founding-price reservation form. Presentation only: the parent passes `status` and
+ * `onSubmit` (Landing uses hooks/useWaitlist). Fields carry `name`s: `email`, `pass`, and the
+ * `website` honeypot.
  */
 export default function WaitlistForm({
   passes,
@@ -94,6 +95,15 @@ export default function WaitlistForm({
               ))}
             </div>
           </fieldset>
+
+          {/* Honeypot: off-screen, unreachable by Tab and hidden from screen readers, so only
+            bots fill it in. The Worker answers them "ok" and saves nothing. */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label>
+              Website
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+            </label>
+          </div>
 
           <div className="flex flex-col gap-2 sm:flex-row">
             <label htmlFor="waitlist-email" className="sr-only">
