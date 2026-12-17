@@ -25,6 +25,7 @@ from app.api import (
 from app.api.deps import get_current_user
 from app.config import settings
 from app.db import get_db
+from app.integrations.error_tracking import init_error_tracking
 
 
 class HealthResponse(BaseModel):
@@ -46,6 +47,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
+    # Before the app exists, so Sentry's FastAPI integration can hook in. No-op without a DSN.
+    init_error_tracking(settings)
     app = FastAPI(title="JobBear API", version="0.1.0", lifespan=lifespan)
 
     app.add_middleware(

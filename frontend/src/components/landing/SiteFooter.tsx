@@ -10,6 +10,8 @@ export default function SiteFooter({ links, repoUrl }: { links: NavLink[]; repoU
     ['License (AGPL-3.0)', `${repoUrl}/blob/main/LICENSE`],
     ['Contributing', `${repoUrl}/blob/main/CONTRIBUTING.md`],
     ['Security', `${repoUrl}/blob/main/SECURITY.md`],
+    // Routed by Cloudflare Email Routing to the maintainer's inbox (6.10c).
+    ['Contact', 'mailto:support@jobbear.org'],
   ]
 
   return (

@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # Links one address may request per hour, so the form can't be used to flood an inbox.
     magic_link_max_per_hour: int = Field(default=5, gt=0)
 
+    # Crash reporting (integrations/error_tracking.py). Empty = off, so a self-hosted copy
+    # sends nothing to Sentry unless its owner sets a DSN.
+    sentry_dsn: str = ""
+    sentry_environment: str = "production"
+
     # Integrations
     # Which AI the email classifier uses. Each provider needs only its own key.
     ai_provider: Literal["anthropic", "gemini"] = "anthropic"

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
+import { reportError } from '../errorTracking'
 import ErrorPage from '../pages/ErrorPage'
 
 interface Props {
@@ -22,6 +23,8 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error('Page crashed:', error, info.componentStack)
+    // React catches render errors here, so they never reach Sentry's global handler.
+    reportError(error, info.componentStack)
   }
 
   componentDidUpdate(prev: Props) {
