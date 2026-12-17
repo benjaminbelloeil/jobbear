@@ -20,10 +20,31 @@ Railway service "api" (FastAPI in backend/Dockerfile, one process, runs APSchedu
 Railway Postgres
 ```
 
-> **Order:** the public demo goes up first. It's a static build with sample data and no
-> backend, so it costs nothing: follow **2. Cloudflare Worker** with the demo build command and
-> skip the rest. Steps 1 and 3 are for when the hosted app goes live. To run JobBear on your
-> own machine instead, see [Self-hosting](self-hosting.md).
+## Going live: the whole order
+
+The public demo and landing page are already up (section 2, demo build). Turning on the hosted
+app for real users is these steps, in this order. Each one ends with a check; don't start the
+next until it passes.
+
+1. **Sign-in email:** verify `jobbear.org` in Resend and create a sending key (section 5).
+2. **Railway:** database, API service, every variable in the table below, `ENVIRONMENT=production`
+   included (section 1). Check: the deploy goes green and `/health` answers.
+3. **API domain:** `api.jobbear.org` on the Railway service (section 4, "the API on
+   api.jobbear.org"). Check: `https://api.jobbear.org/health`.
+4. **Keep the demo:** give it its own Worker on `demo.jobbear.org` (section 7).
+5. **Frontend:** switch the `jobbear` Worker to `npm run build` with `VITE_API_URL`, and set
+   `CORS_ORIGINS` (section 3). Check: sign in on `https://jobbear.org/login` with your own email.
+6. **Forwarding inbox:** `in.jobbear.org`, the Email Worker, `INBOUND_EMAIL_DOMAIN` (section 6).
+   Check: Settings → Email shows your address and a forwarded email gets the tick.
+7. **Spending guards and backups** (sections 8 and 9).
+8. **Open the doors:** only once payments work, set `SIGNUP_OPEN` as described in the payments
+   setup. Until then only you (and accounts you already have) can sign in.
+
+If `ENVIRONMENT=production` finds an unsafe setting, the API refuses to start and the deploy
+log lists every problem (a default `JWT_SECRET`, `EMAIL_PROVIDER=log`, an `http://` URL...).
+The previous version keeps serving meanwhile, so fix the variable and redeploy.
+
+To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
 
 ## 1. Railway: database and API
 
@@ -38,13 +59,17 @@ Railway Postgres
 
    | Variable | Value |
    |---|---|
+   | `ENVIRONMENT` | `production`: the API then refuses to start with unsafe settings (`services/production_checks.py`) |
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (reference variable; `config.py` switches it to psycopg 3) |
    | `JWT_SECRET` | a fresh one: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
    | `ADMIN_EMAIL` | your sign-in email (the owner's account) |
-   | `APP_URL` | the frontend's address, e.g. `https://app.jobbear.org`: sign-in links point there |
-   | `EMAIL_PROVIDER` / `RESEND_API_KEY` / `EMAIL_FROM` | `resend`, your Resend key, a sender on your verified domain |
-   | `SIGNUP_OPEN` | `false` until passes are on sale; then `true` |
-   | `CORS_ORIGINS` | `["https://jobbear.<your-subdomain>.workers.dev"]`, plus any custom domain |
+   | `APP_URL` | the frontend's address, `https://jobbear.org`: sign-in links point there |
+   | `EMAIL_PROVIDER` / `RESEND_API_KEY` / `EMAIL_FROM` | `resend`, the key from section 5, `JobBear <login@jobbear.org>` |
+   | `SIGNUP_OPEN` | `false` until payments work; until then only existing accounts sign in |
+   | `INBOUND_EMAIL_SECRET` | a fresh one: `python -c "import secrets; print(secrets.token_urlsafe(32))"` (the Email Worker sends it) |
+   | `INBOUND_EMAIL_DOMAIN` | `in.jobbear.org`, once section 6 is done; empty until then |
+   | `SENTRY_DSN` | optional: crash reports. Empty sends nothing |
+   | `CORS_ORIGINS` | `["https://jobbear.org"]`: exact https origins only, never `*` |
    | `AI_PROVIDER` + key | `gemini` with `GEMINI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`. Hosted users' emails must not go through a free tier that trains on prompts |
    | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true` |
 
@@ -77,7 +102,9 @@ current replacement for Pages). `frontend/wrangler.toml` tells it to serve `dist
 
 3. **Build variables:**
    - `VITE_API_URL` = your Railway URL, e.g. `https://jobbear-api.up.railway.app`
-   - Vite bakes this in at build time, so changing it needs a redeploy.
+   - `VITE_DEMO_URL` = `https://demo.jobbear.org/dashboard` once the demo has its own Worker
+     (section 7)
+   - Vite bakes these in at build time, so changing one needs a redeploy.
 
 **Demo only (no backend yet):** use `npm run build:demo` as the build command instead. That
 build sets `VITE_DEMO=true`: every page runs on the sample data, there is no login, and it never
@@ -150,8 +177,7 @@ Routing needs later for the forwarding inbox.
 When the hosted backend goes live, in this order:
 
 1. **Worker:** switch the build command back to `npm run build` (the real app instead of the
-   demo). If the demo should stay online too, give it its own Worker (and `wrangler` name) and a
-   subdomain such as `demo.jobbear.org`.
+   demo). To keep the demo online, give it its own Worker first (section 7).
 2. **Railway:** API service → **Settings → Networking → Custom Domain** → `api.jobbear.org`.
    Railway shows a `CNAME` target; add it in DNS. On Cloudflare, set that record to
    **DNS only** (grey cloud) so Railway can issue its own certificate.
@@ -167,6 +193,83 @@ When the hosted backend goes live, in this order:
 
 To keep the app apart from the marketing site (`app.jobbear.org`), add it as a second
 custom domain on the same Worker and to `CORS_ORIGINS`; nothing else changes.
+
+## 5. Sign-in email (Resend)
+
+JobBear has no passwords: it emails a one-time sign-in link. Locally the link is printed in
+the API's log (`EMAIL_PROVIDER=log`); hosted users need it in their inbox.
+
+1. Create a [Resend](https://resend.com) account.
+2. **Domains → Add domain** → `jobbear.org`.
+3. Resend lists a few DNS records (DKIM `TXT`, plus `MX` and `TXT` for its bounce subdomain).
+   Add each one in Cloudflare → **DNS → Records**, set to **DNS only** (grey cloud). They don't
+   touch `support@` or the forwarding inbox: those use other names.
+4. Wait for **Verified** in Resend (usually minutes).
+5. **API Keys → Create** with **Sending access** only, for `jobbear.org`. Put it in Railway as
+   `RESEND_API_KEY`, with `EMAIL_PROVIDER=resend`.
+6. **Check:** request a link on `https://jobbear.org/login`. It arrives from
+   `login@jobbear.org`, not in spam, and opens the dashboard.
+
+## 6. Forwarding inbox (in.jobbear.org)
+
+Each account gets a private address like `u-k7m2xq9prt4h@in.jobbear.org`. Cloudflare Email
+Routing receives everything sent to `in.jobbear.org` and hands it to the Email Worker
+(`infra/email-worker`), which posts it to the API with the address it was sent to. The API
+picks the account from that address and refuses addresses that belong to nobody.
+
+1. **Email Routing for the subdomain:** Cloudflare → `jobbear.org` → **Email → Email Routing →
+   Settings → Subdomains** → add `in`. Cloudflare adds the `MX` and `SPF` records for
+   `in.jobbear.org`. Your existing `support@jobbear.org` route is not affected.
+2. **Deploy the Email Worker** from `infra/email-worker/`:
+   ```bash
+   npm install
+   npx wrangler secret put INBOUND_EMAIL_SECRET   # paste the same value as on Railway
+   npx wrangler deploy --var API_URL:https://api.jobbear.org
+   ```
+3. **Catch-all to the Worker:** Email Routing → **Routing rules** → the catch-all for
+   `in.jobbear.org` → action **Send to a Worker** → `jobbear-email-intake` → enable it.
+4. **Railway:** set `INBOUND_EMAIL_DOMAIN=in.jobbear.org` (it redeploys).
+5. **Check:** Settings → Email shows your address. Follow its Gmail steps: the confirmation code
+   appears on that page within a minute, and after confirming, a forwarded job email turns
+   the status line to "Forwarding works". `npx wrangler tail` shows the Worker's log (never
+   the body). An email to a made-up `u-…@in.jobbear.org` address bounces.
+
+## 7. Keep the demo online (demo.jobbear.org)
+
+Once `jobbear.org` serves the real app, the demo needs its own Worker. Same repo, same
+`wrangler.toml`, a different name:
+
+1. **Workers & Pages → Create → Import a repository** → `jobbear` again.
+2. Build settings: root directory `frontend`, build command `npm run build:demo`, deploy command
+   `npx wrangler deploy --name jobbear-demo`.
+3. **Settings → Domains & Routes → Add → Custom domain** → `demo.jobbear.org`.
+4. On the main `jobbear` Worker, add the build variable `VITE_DEMO_URL` =
+   `https://demo.jobbear.org/dashboard` and redeploy. The landing page's "Try the demo" button
+   and the login page's demo link use it; without it, both are hidden in the real build.
+5. **Check:** `https://demo.jobbear.org/dashboard` opens on sample data with no login.
+
+## 8. Spending guards
+
+Every forwarded email that isn't a job alert or newsletter costs one AI call. Put limits in
+two places, so a bug or a flood of mail can't run up a bill:
+
+- **At the provider:** a monthly spending limit (Anthropic console → **Limits**; Google Cloud →
+  **Billing → Budgets & alerts** for Gemini). This is the hard backstop.
+- **In JobBear:** `AI_REQUESTS_PER_MINUTE` spaces out classifier calls. Keep the cheapest model
+  that sorts well (`ANTHROPIC_MODEL=claude-haiku-5-5` or `GEMINI_MODEL=gemini-3.1-flash-lite`).
+- Use a **paid** API tier for hosted users: a free tier may use prompts for training, and these
+  prompts are other people's email.
+
+## 9. Backups
+
+The database is the product: losing it loses every user's history.
+
+- Turn on Railway's database backups for the Postgres service if your plan offers them, and
+  restore one once to know it works.
+- Either way, keep your own copy now and then:
+  `pg_dump "$DATABASE_URL" --format=custom --file=jobbear-$(date +%F).dump`, using the public
+  connection URL from the Postgres service's **Connect** tab. Store it somewhere encrypted,
+  never in the repo.
 
 ## Later: Gmail
 

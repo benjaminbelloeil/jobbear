@@ -27,6 +27,7 @@ from app.api.deps import get_current_user
 from app.config import settings
 from app.db import get_db
 from app.integrations.error_tracking import init_error_tracking
+from app.services.production_checks import production_problems
 
 
 class HealthResponse(BaseModel):
@@ -36,6 +37,12 @@ class HealthResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if settings.environment == "production":
+        problems = production_problems(settings)
+        if problems:
+            # Crash on purpose: Railway's health check then never passes, so the old version
+            # keeps serving and the deploy log lists exactly what to fix.
+            raise RuntimeError("Unsafe production settings:\n- " + "\n- ".join(problems))
     scheduler = None
     if settings.scheduler_enabled:
         from app.jobs.scheduler import create_scheduler

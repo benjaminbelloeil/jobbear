@@ -15,6 +15,10 @@ _ENV_FILES = (_BACKEND_DIR.parent / ".env", _BACKEND_DIR / ".env")
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=_ENV_FILES, extra="ignore")
 
+    # "production" on the hosted server: the API then refuses to start with unsafe settings
+    # (services/production_checks.py). Development and self-hosting keep the default.
+    environment: Literal["development", "production"] = "development"
+
     # Database
     database_url: str = "postgresql+psycopg://jobbear:jobbear@localhost:5432/jobbear"
     test_database_url: str = "postgresql+psycopg://jobbear:jobbear@localhost:5432/jobbear_test"
