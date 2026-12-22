@@ -1,7 +1,7 @@
 """no account notices
 
 Revision ID: 3ede90616d39
-Revises: 096612eb8ed3
+Revises: 0c81b27e38dc
 Create Date: 2026-12-17 16:00:00.000000
 
 One row per "there's no JobBear account for this email" notice sent by the sign-in form, so
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "3ede90616d39"
-down_revision: str | None = "096612eb8ed3"
+down_revision: str | None = "0c81b27e38dc"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
