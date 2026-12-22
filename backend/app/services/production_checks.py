@@ -53,6 +53,12 @@ def production_problems(settings: Settings) -> list[str]:
             "SIGNUP_OPEN=true needs BILLING_ENABLED=true and POLAR_SERVER=production, "
             "or anyone could use the hosted app without paying."
         )
+    if settings.signup_open and settings.ai_provider == "gemini" and not settings.gemini_paid_plan:
+        problems.append(
+            "SIGNUP_OPEN=true with Gemini needs the paid plan: on the free one Google may use "
+            "people's emails. Turn on billing for the key's project, then set "
+            "GEMINI_PAID_PLAN=true."
+        )
     if settings.billing_enabled:
         missing = [
             name
@@ -73,5 +79,10 @@ def production_problems(settings: Settings) -> list[str]:
             problems.append(
                 "Set both POLAR_PRODUCT_RENEW_30 and POLAR_PRODUCT_RENEW_90, or neither: "
                 "automatic renewal is only offered with both."
+            )
+        if settings.polar_product_renew_30 and not settings.scheduler_enabled:
+            problems.append(
+                "Automatic renewal needs SCHEDULER_ENABLED=true: the scheduler emails people "
+                "before they are charged, which the law and our terms require."
             )
     return problems

@@ -121,10 +121,11 @@ const db = {
   emails: [...sampleEmails],
   companies: uniqueCompanies(sampleApplications),
   forwardingAddress: 'u-k7m2xq9prt4h@in.jobbear.org',
-  // A hosted account on its second pass, 19 days from the end. "Renew" adds one on the spot.
-  trialEndsAt: daysFromNow(-71),
-  passEndsAt: daysFromNow(19) as string | null,
-  purchases: [samplePurchase(1, -73, -71, -41), samplePurchase(2, -11, -11, 19)] as PassPurchase[],
+  // A hosted account on its second pass, 6 days from the end: close enough that turning
+  // automatic renewal on shows its notice. "Renew" adds a pass on the spot.
+  trialEndsAt: daysFromNow(-84),
+  passEndsAt: daysFromNow(6) as string | null,
+  purchases: [samplePurchase(1, -86, -84, -54), samplePurchase(2, -24, -24, 6)] as PassPurchase[],
   renewal: null as Renewal | null, // off, as for every new account
 }
 

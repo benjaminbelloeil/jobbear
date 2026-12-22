@@ -119,6 +119,19 @@ export default function PrivacySettings() {
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
             .
+            {hosted && (
+              <>
+                {' '}
+                The{' '}
+                <Link
+                  to="/privacy"
+                  className="font-semibold text-bark underline underline-offset-2"
+                >
+                  privacy policy
+                </Link>{' '}
+                has the full details.
+              </>
+            )}
           </p>
         </Panel>
       </div>

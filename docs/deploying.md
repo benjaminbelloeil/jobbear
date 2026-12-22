@@ -82,7 +82,8 @@ To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
    | `SENTRY_DSN` | optional: crash reports. Empty sends nothing |
    | `CORS_ORIGINS` | `["https://jobbear.org"]`: exact https origins only, never `*` |
    | `AI_PROVIDER` + key | `gemini` with `GEMINI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`. Hosted users' emails must not go through a free tier that trains on prompts |
-   | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true` |
+   | `GEMINI_PAID_PLAN` | `true` once billing is on for the key's Google project (AI Studio → **Projects** → **Billing Tier**). Do it before anyone else's email goes through it: the API refuses `SIGNUP_OPEN=true` on Gemini without this |
+   | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true`. Automatic renewal needs `true` (section 10) |
 
    Don't reuse your local secrets. Add secrets one by one with **New Variable**: the
    **Raw Editor** shows every value in clear text, and the **Suggested Variables** list is
@@ -348,6 +349,7 @@ products, keys and webhook secret.
    | `POLAR_WEBHOOK_SECRET` | the `whsec_…` secret from step 3 |
    | `POLAR_PRODUCT_PASS_30` / `POLAR_PRODUCT_PASS_90` | the one-time product ids from step 3 |
    | `POLAR_PRODUCT_RENEW_30` / `POLAR_PRODUCT_RENEW_90` | the recurring product ids from step 3. Leave both empty to sell passes without automatic renewal |
+   | `SCHEDULER_ENABLED` | `true` if the two `RENEW` ids are set: it sends the reminder before each charge |
 
    With `ENVIRONMENT=production` the API refuses to start if billing is on and any of these is
    missing, and refuses `SIGNUP_OPEN=true` unless billing is on with `POLAR_SERVER=production`
@@ -370,5 +372,8 @@ What the webhook does, and why it's safe to retry:
 - A new pass starts where the current trial or pass ends, so buying early never loses a day.
 - Automatic renewal never grants access by itself. Each charge arrives as a paid order and adds a
   pass like any other, so a failed charge simply adds nothing.
+- People hear about a renewal a week before it charges: an email (an hourly job,
+  `services/renewal_reminders.py`) and a notice in the app. Mexican law asks for at least five
+  days. A failed email is retried every hour and logged as an error, so watch for those.
 - Refunding an order in Polar doesn't cancel the renewal: cancel the subscription there too.
 - A refund that arrives before its payment answers `409`, and Polar delivers it again later.

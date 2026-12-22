@@ -44,6 +44,8 @@ class PassRenewal(Base):
     # The last charge failed and the provider is retrying it.
     payment_failed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The charge date the last reminder email was about (services/renewal_reminders.py).
+    reminded_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The provider's own "last changed" time. Webhooks can arrive out of order; one that is
     # older than this is skipped (services.billing.apply_renewal_event).
     provider_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

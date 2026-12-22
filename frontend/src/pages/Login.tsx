@@ -438,6 +438,28 @@ export default function Login() {
                         className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
                       />
                     </button>
+                    <p className="text-xs leading-relaxed text-bark-500" style={order(4)}>
+                      By signing in, you agree to the{' '}
+                      <Link to="/terms" className="text-bark underline underline-offset-4">
+                        terms
+                      </Link>
+                      . The{' '}
+                      <Link to="/privacy" className="text-bark underline underline-offset-4">
+                        privacy policy
+                      </Link>{' '}
+                      says what JobBear keeps.{' '}
+                      <span lang="es">
+                        En español:{' '}
+                        <Link to="/terminos" className="text-bark underline underline-offset-4">
+                          términos
+                        </Link>{' '}
+                        y{' '}
+                        <Link to="/privacidad" className="text-bark underline underline-offset-4">
+                          aviso de privacidad
+                        </Link>
+                        .
+                      </span>
+                    </p>
                   </form>
                 )}
 

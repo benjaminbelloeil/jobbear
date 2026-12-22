@@ -1,0 +1,326 @@
+import { Link } from 'react-router-dom'
+
+import { REPO_URL } from '../../components/landing/siteLinks'
+import Fact from '../../components/legal/Fact'
+import LegalPage, { type LegalSection } from '../../components/legal/LegalPage'
+import { LEGAL } from './legal'
+
+/** Spanish version of Privacy.tsx. Change both together: same sections, same promises. */
+
+const COMPANIES = [
+  {
+    name: 'Railway',
+    does: 'Aloja la aplicación y su base de datos',
+    sees: 'todo lo que hay en tu cuenta y los registros del servidor',
+  },
+  {
+    name: 'Cloudflare',
+    does: 'Sirve el sitio web, recibe los correos reenviados y guarda la lista de espera',
+    sees: 'los correos cuando pasan, los registros de la lista de espera y tu dirección IP',
+  },
+  {
+    name: 'Google (Gemini API)',
+    does: 'IA que clasifica tus correos',
+    sees: 'el asunto y los primeros 500 caracteres de cada correo',
+  },
+  {
+    name: 'Anthropic (Claude API)',
+    does: 'IA que clasifica tus correos cuando la usamos en lugar de Gemini',
+    sees: 'el asunto y los primeros 500 caracteres de cada correo',
+  },
+  {
+    name: 'Resend',
+    does: 'Envía los correos de inicio de sesión y los avisos de renovación',
+    sees: 'tu correo electrónico y el contenido de esos mensajes',
+  },
+  {
+    name: 'Polar',
+    does: 'Vende los pases y se encarga del pago, los impuestos y los comprobantes',
+    sees: 'tu correo electrónico, tu número de cuenta y tus datos de pago',
+  },
+  {
+    name: 'Sentry',
+    does: 'Recibe informes de errores, cuando están activados',
+    sees: 'el error y en qué parte del código ocurrió, sin texto de correos ni enlaces de inicio de sesión',
+  },
+  {
+    name: 'Google Fonts',
+    does: 'Entrega las dos tipografías de este sitio',
+    sees: 'tu dirección IP y tu tipo de navegador',
+  },
+  {
+    name: 'Microsoft (Outlook)',
+    does: 'Aloja el buzón de soporte',
+    sees: 'lo que escribes a soporte',
+  },
+]
+
+const contact = <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a>
+
+const SECTIONS: LegalSection[] = [
+  {
+    id: 'who',
+    title: 'Quién es responsable',
+    body: (
+      <>
+        <p>
+          Este aviso cubre jobbear.org, incluidas la aplicación y la demo. El responsable de tus
+          datos es <Fact value={LEGAL.operator} missing="nombre legal" />, con domicilio en{' '}
+          <Fact value={LEGAL.address} missing="domicilio" />. Escribe a {contact} para cualquier
+          asunto sobre tus datos.
+        </p>
+        <p>
+          JobBear es de código abierto, así que otras personas pueden operar su propia copia. Si
+          usas una copia en otra dirección, el responsable de tus datos es quien la opera, no
+          nosotros.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'what-we-keep',
+    title: 'Qué datos guarda JobBear',
+    body: (
+      <>
+        <ul>
+          <li>
+            <strong>Tu cuenta:</strong> tu correo electrónico, tu nombre si lo agregas, cuándo te
+            registraste y cuándo entraste por última vez, tus ajustes y tu dirección privada de
+            reenvío.
+          </li>
+          <li>
+            <strong>Tu búsqueda de empleo:</strong> las empresas, postulaciones, notas e historial
+            de estados que escribes, importas o llegan por correo.
+          </li>
+          <li>
+            <strong>Los correos que reenvías:</strong> remitente, dirección de respuesta, asunto,
+            fecha, texto, enlaces y lo que decidió la IA. No se guardan archivos adjuntos. Las
+            alertas de empleo y boletines conocidos, y los remitentes que bloqueas, se descartan sin
+            guardarse.
+          </li>
+          <li>
+            <strong>Pagos:</strong> qué pase compraste, cuándo, el importe, los reembolsos y si la
+            renovación automática está activa. Los datos de tu tarjeta van a Polar y nunca llegan a
+            JobBear.
+          </li>
+          <li>
+            <strong>Solicitudes de inicio de sesión:</strong> el correo escrito y la hora, para
+            limitar cuántos correos puede recibir una dirección. El enlace solo se guarda cifrado de
+            forma irreversible.
+          </li>
+          <li>
+            <strong>La lista de espera:</strong> tu correo electrónico, el pase que elegiste y la
+            fecha.
+          </li>
+          <li>
+            <strong>Registros del servidor:</strong> datos técnicos que pueden incluir tu dirección
+            IP, la página solicitada y el asunto de un correo clasificado. Nunca el texto del
+            correo.
+          </li>
+        </ul>
+        <p>
+          Los correos reenviados también contienen datos de otras personas, como el nombre y el
+          correo de quien recluta. JobBear los usa solo para mantener al día tus postulaciones.
+        </p>
+        <p>
+          JobBear no pide datos personales sensibles, como tu salud, tus creencias o tu origen
+          étnico. Por favor, no reenvíes correos ni escribas notas que los contengan.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'ai',
+    title: 'Qué lee la IA',
+    body: (
+      <>
+        <p>
+          De cada correo guardado, la IA recibe el{' '}
+          <strong>asunto y los primeros 500 caracteres</strong>, sin enlaces. Responde con una
+          etiqueta, como “rechazo” o “entrevista”, qué tan segura está y qué empresa cree que
+          escribió. No recibe el resto del correo, ni tus notas, ni tus otras postulaciones.
+        </p>
+        <p>
+          Si la IA está lo bastante segura, JobBear cambia por sí solo el estado de esa postulación.
+          Si no, el correo espera en tu bandeja a que decidas. En Settings eliges qué tan segura
+          debe estar, y puedes cambiar cualquier estado a mano.
+        </p>
+        <p>
+          Usamos la API Gemini de Google o la API Claude de Anthropic. Los correos de los clientes
+          solo pasan por planes de pago. En esos planes, <a href={LEGAL.googleAiTerms}>Google</a> no
+          usa lo que enviamos para mejorar sus productos y{' '}
+          <a href={LEGAL.anthropicTerms}>Anthropic</a> no entrena sus modelos con ello. JobBear no
+          entrena ninguna IA con tus datos.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'why',
+    title: 'Para qué los usamos',
+    body: (
+      <>
+        <p>
+          Estas son las finalidades. Solo la lista de espera requiere tu consentimiento por
+          separado; las demás son necesarias para darte el servicio.
+        </p>
+        <ul>
+          <li>
+            <strong>Darte el servicio que contrataste:</strong> tu cuenta, postulaciones, correos
+            reenviados, clasificación con IA, pases y avisos de renovación.
+          </li>
+          <li>
+            <strong>Mantenerlo seguro y funcionando:</strong> registros, informes de errores y
+            límites de inicio de sesión.
+          </li>
+          <li>
+            <strong>Avisarte cuando abra el servicio:</strong> la lista de espera (con tu
+            consentimiento, que puedes retirar escribiéndonos).
+          </li>
+          <li>
+            <strong>Cumplir obligaciones fiscales y contables:</strong> los registros de pagos.
+          </li>
+        </ul>
+        <p>No vendemos tus datos, no mostramos anuncios y no te seguimos en otros sitios.</p>
+      </>
+    ),
+  },
+  {
+    id: 'companies',
+    title: 'Empresas que los manejan',
+    body: (
+      <>
+        <p>JobBear depende de estas empresas. Cada una recibe solo lo que necesita.</p>
+        <dl className="divide-y divide-birch-300 border-y border-birch-300">
+          {COMPANIES.map((company) => (
+            <div key={company.name} className="py-4 sm:grid sm:grid-cols-[11rem_1fr] sm:gap-6">
+              <dt className="font-semibold text-bark">{company.name}</dt>
+              <dd>
+                {company.does}.
+                <span className="mt-1 block">
+                  <strong>Ve:</strong> {company.sees}.
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          Algunas trabajan fuera de tu país, incluso en Estados Unidos. Polar es quien te vende el
+          pase, así que también trata tus datos de pago según su propio aviso de privacidad. Al
+          crear una cuenta aceptas que estas empresas reciban lo indicado, porque sin ello JobBear
+          no puede funcionar. Solo compartimos datos con alguien más si la ley lo exige.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'how-long',
+    title: 'Cuánto tiempo los guardamos',
+    body: (
+      <ul>
+        <li>
+          <strong>Tu cuenta y todo lo que contiene</strong> se conserva hasta que la elimines,
+          también después de que termine una prueba o un pase, para que puedas leerla y exportarla.
+        </li>
+        <li>
+          <strong>Al eliminar tu cuenta,</strong> se borra de inmediato de la base de datos activa y
+          no se puede recuperar. Las copias en respaldos y registros duran hasta que se reemplazan.
+        </li>
+        <li>
+          <strong>Polar conserva los comprobantes</strong> el tiempo que exija la ley fiscal,
+          incluso después de que elimines tu cuenta de JobBear.
+        </li>
+        <li>
+          <strong>
+            Los registros de la lista de espera y las solicitudes de inicio de sesión sin cuenta
+          </strong>{' '}
+          se conservan hasta que nos pidas borrarlos o dejemos de necesitarlos.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: 'your-choices',
+    title: 'Tus opciones y derechos ARCO',
+    body: (
+      <>
+        <p>
+          En la aplicación, <Link to="/profile">Profile</Link> te permite descargar todo lo que hay
+          en tu cuenta en un archivo o eliminarla. También puedes dejar de reenviar correos o
+          bloquear a un remitente cuando quieras.
+        </p>
+        <p>
+          Puedes pedirnos acceder a tus datos, rectificarlos, cancelarlos u oponerte a su uso
+          (derechos ARCO), limitar su uso o divulgación, y retirar tu consentimiento. Escribe a{' '}
+          {contact} desde el correo de tu cuenta y dinos qué quieres. Si escribes desde otra
+          dirección, primero comprobaremos tu identidad. Te responderemos, y lo haremos si procede,
+          en un máximo de 20 días.
+        </p>
+        <p>
+          Si la respuesta no te satisface, puedes acudir a la Secretaría Anticorrupción y Buen
+          Gobierno o, fuera de México, a la autoridad de protección de datos de donde vives.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'cookies',
+    title: 'Cookies y almacenamiento del navegador',
+    body: (
+      <p>
+        JobBear no usa cookies ni herramientas de analítica. Guarda algunas cosas en el
+        almacenamiento de tu navegador: tu sesión, si quieres mantenerla abierta, preferencias de
+        diseño como la barra lateral contraída y qué avisos cerraste. Las páginas de pago de Polar
+        pueden usar sus propias cookies.
+      </p>
+    ),
+  },
+  {
+    id: 'security',
+    title: 'Cómo los protegemos',
+    body: (
+      <p>
+        Los datos viajan por conexiones cifradas, no hay contraseñas que robar y cada cuenta solo
+        puede abrir sus propios datos. Ningún servicio es perfectamente seguro. Si una vulneración
+        te pone en riesgo, te avisaremos. Para informar de una falla, consulta nuestra{' '}
+        <a href={`${REPO_URL}/blob/main/.github/SECURITY.md`}>página de seguridad</a>.
+      </p>
+    ),
+  },
+  {
+    id: 'changes',
+    title: 'Edad y cambios',
+    body: (
+      <>
+        <p>JobBear es para personas de 18 años o más.</p>
+        <p>
+          Si cambiamos algo importante de este aviso, como una nueva empresa que vea tus correos,
+          escribiremos a quienes tengan cuenta al menos {LEGAL.noticeDays} días antes. Todas las
+          versiones anteriores son públicas en <a href={REPO_URL}>el código fuente</a>.
+        </p>
+      </>
+    ),
+  },
+]
+
+export default function PrivacyEs() {
+  return (
+    <LegalPage
+      lang="es"
+      title="Aviso de privacidad"
+      summary={
+        <>
+          <p>
+            JobBear guarda tus postulaciones y los correos de empleo que reenvías para dar
+            seguimiento a tu búsqueda. Una IA lee el inicio de cada correo para clasificarlo.
+          </p>
+          <p>
+            Tus datos no se venden ni se usan para anuncios. Puedes descargarlos o borrarlos todos
+            cuando quieras.
+          </p>
+        </>
+      }
+      sections={SECTIONS}
+    />
+  )
+}

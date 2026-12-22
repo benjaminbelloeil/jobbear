@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-haiku-5-5"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
+    # Say true once billing is on for the key's Google project. On the free plan Google may use
+    # the emails for its products and have people read them, so with ENVIRONMENT=production the
+    # API won't open sign-up until this is true (services/production_checks.py).
+    gemini_paid_plan: bool = False
     # Space classifier calls to stay under a free tier's per-minute cap (Gemini free: 15).
     # 0 = no pacing (paid tiers).
     ai_requests_per_minute: int = Field(default=0, ge=0)
@@ -98,7 +102,8 @@ class Settings(BaseSettings):
     polar_product_pass_30: str = ""
     polar_product_pass_90: str = ""
     # Product ids of the two recurring products (every 30 and every 90 days). Both empty =
-    # passes still sell, but Settings doesn't offer automatic renewal.
+    # passes still sell, but Settings doesn't offer automatic renewal. Needs SCHEDULER_ENABLED,
+    # which sends the reminder before each charge.
     polar_product_renew_30: str = ""
     polar_product_renew_90: str = ""
 

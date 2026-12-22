@@ -3,13 +3,24 @@ import { Link } from 'react-router-dom'
 import BearMark from '../BearMark'
 import type { NavLink } from './SiteHeader'
 
-/** Landing footer: the brand, the page's sections, and the project's own documents. */
-export default function SiteFooter({ links, repoUrl }: { links: NavLink[]; repoUrl: string }) {
+/**
+ * Footer of the public pages: the brand, the landing page's sections, and the project's own
+ * documents. `away`: shown on another page, so the section links lead back to the landing page.
+ */
+export default function SiteFooter({
+  links,
+  repoUrl,
+  away = false,
+}: {
+  links: NavLink[]
+  repoUrl: string
+  away?: boolean
+}) {
   const project: [label: string, href: string][] = [
     ['Source on GitHub', repoUrl],
     ['License (AGPL-3.0)', `${repoUrl}/blob/main/LICENSE`],
     ['Contributing', `${repoUrl}/blob/main/CONTRIBUTING.md`],
-    ['Security', `${repoUrl}/blob/main/SECURITY.md`],
+    ['Security', `${repoUrl}/blob/main/.github/SECURITY.md`],
     // Routed by Cloudflare Email Routing to the maintainer's inbox (6.10c).
     ['Contact', 'mailto:support@jobbear.org'],
   ]
@@ -33,12 +44,14 @@ export default function SiteFooter({ links, repoUrl }: { links: NavLink[]; repoU
           </p>
         </div>
 
-        <nav aria-label="Page sections">
-          <h2 className="font-display text-sm font-bold text-birch-50">On this page</h2>
+        <nav aria-label={away ? 'Home page' : 'Page sections'}>
+          <h2 className="font-display text-sm font-bold text-birch-50">
+            {away ? 'Home page' : 'On this page'}
+          </h2>
           <ul className="mt-4 space-y-3">
             {links.map(({ id, label }) => (
               <li key={id}>
-                <a href={`#${id}`} className="hover:text-birch-50">
+                <a href={`${away ? '/' : ''}#${id}`} className="hover:text-birch-50">
                   {label}
                 </a>
               </li>
@@ -66,9 +79,21 @@ export default function SiteFooter({ links, repoUrl }: { links: NavLink[]; repoU
       </div>
 
       <div className="border-t border-birch/10">
-        <div className="mx-auto flex max-w-360 items-center gap-3 px-5 py-6 text-sm sm:px-8 lg:px-12">
+        <div className="mx-auto flex max-w-360 flex-wrap items-center gap-x-3 gap-y-1 px-5 py-6 text-sm sm:px-8 lg:px-12">
           <BearMark size={24} mood="asleep" />
           <p>Free to self-host, licensed under AGPL-3.0.</p>
+          <ul className="ml-auto flex gap-5">
+            <li>
+              <Link to="/privacy" className="inline-block py-2 hover:text-birch-50">
+                Privacy
+              </Link>
+            </li>
+            <li>
+              <Link to="/terms" className="inline-block py-2 hover:text-birch-50">
+                Terms
+              </Link>
+            </li>
+          </ul>
         </div>
       </div>
     </footer>
