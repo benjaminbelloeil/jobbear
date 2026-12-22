@@ -111,22 +111,25 @@ def receive_inbound_email(
         503: {"description": "The classifier isn't configured (e.g. missing API key)."},
     },
 )
-def sync_emails_now() -> EmailSyncResult:
-    """Run an email sync now: the Inbox page's "Sync now" button.
+def sync_emails_now(user: CurrentUser) -> EmailSyncResult:
+    """Sync your own email now: the Inbox page's "Sync now" button.
+
+    Only the signed-in account's emails are processed and counted; the scheduled job covers
+    everyone's.
 
     Calls `jobs.scheduler.run_email_sync`, the same function the scheduled job runs, so
     the two can never drift apart. That function holds a lock for the whole pass: if the
     scheduler (or an earlier click) is already syncing, this answers 409 at once instead
     of waiting or running a second copy. See its docstring for the lock and its limit.
 
-    No `db` parameter: the sync opens and closes its own session (the scheduler has no
+    No `db` parameter of its own: the sync opens and closes its own session (the scheduler has no
     request to borrow one from), so a request session here would sit unused.
 
     A plain `def` (not `async def`): FastAPI runs it in a worker thread, so a long sync
     doesn't block the event loop and other requests keep being served.
     """
     try:
-        return run_email_sync()
+        return run_email_sync(user=user)
     except SyncAlreadyRunningError as e:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Sync already running."

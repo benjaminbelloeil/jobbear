@@ -11,8 +11,9 @@ Each job opens its own session with SessionLocal() (not get_db: there is no requ
 and must close it. Enabled only when settings.scheduler_enabled is true (see main.py
 lifespan).
 
-One sync at a time: the scheduled job and POST /emails/sync (the "Sync now" button) both
-go through run_email_sync, which holds `_sync_lock` while it works. See run_email_sync.
+The scheduled sync covers every account; POST /emails/sync (the "Sync now" button) covers
+only the account that clicked. Both go through run_email_sync, which holds `_sync_lock`
+while it works, so there is one sync at a time.
 """
 
 import logging
@@ -32,12 +33,12 @@ from app.integrations.gmail_client import (
     build_gmail_service,
     load_credentials,
 )
-from app.models import SyncRun
+from app.models import SyncRun, User
 from app.schemas.email import EmailSyncResult
 from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
 from app.services.gmail_sync import default_gmail_query, fetch_gmail
-from app.services.magic_link import get_owner
+from app.services.magic_link import get_owner, owner_email
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,11 @@ GHOSTING_HOUR_UTC = 6
 # late. A daily job gets a wide window: missing a day's ghosting is worse than running late.
 EMAIL_SYNC_MISFIRE_GRACE_SECONDS = 5 * 60
 GHOSTING_MISFIRE_GRACE_SECONDS = 6 * 60 * 60
+
+# How long the scheduled sync waits for a running "Sync now" before giving up its turn. A
+# click covers one account, so skipping at once would leave everyone else's email waiting
+# for the next interval. Short, so a stuck sync can't hold up a restart for long.
+SCHEDULED_SYNC_WAIT_SECONDS = 60
 
 # Held for the whole of one email sync. Shared by the scheduled job and POST /emails/sync.
 _sync_lock = threading.Lock()
@@ -112,16 +118,26 @@ def fetch_gmail_now(db: Session, now: datetime) -> tuple[int, str | None]:
 
 
 def run_email_sync(
-    classify: Classifier | None = None, now: datetime | None = None
+    classify: Classifier | None = None,
+    now: datetime | None = None,
+    *,
+    user: User | None = None,
+    wait_seconds: float = 0,
 ) -> EmailSyncResult:
     """One email sync pass. Called by the scheduled job and by POST /emails/sync (5.3).
+
+    `user` is who pressed "Sync now": only their emails are processed and counted. Without
+    it (the scheduled job) the pass covers every account. Two parts belong to the server,
+    not to a customer, so a customer's click leaves them out: the Gmail fetch (the login is
+    the owner's), and the SyncRun row behind the status page's "Last sync" (a customer's
+    click would hide a schedule that has stopped).
 
     Only one sync runs at a time. The button and the scheduler (or two quick clicks) could
     otherwise pick up the same unprocessed emails, classify them twice (paying the AI twice)
     and race to change the same application's status. So the pass holds `_sync_lock`, a
-    module-level `threading.Lock`, taken with a non-blocking acquire: if it's already held,
-    this raises SyncAlreadyRunningError at once instead of waiting. The endpoint turns that
-    into 409 and the scheduled job skips quietly.
+    module-level `threading.Lock`. If it's already held, this waits up to `wait_seconds`,
+    then raises SyncAlreadyRunningError. The endpoint doesn't wait and answers 409 at once;
+    the scheduled job waits a little (SCHEDULED_SYNC_WAIT_SECONDS), then skips quietly.
 
     Limit: a threading.Lock lives in one process. With two uvicorn workers (or two app
     instances) each process has its own lock and its own scheduler, so two syncs could
@@ -133,20 +149,26 @@ def run_email_sync(
     passes neither. The real classifier is built here, per run, so a missing API key fails
     this run loudly (ClassifierConfigError) instead of at app startup.
     """
-    if not _sync_lock.acquire(blocking=False):
+    if not _sync_lock.acquire(timeout=wait_seconds):
         raise SyncAlreadyRunningError("An email sync is already running.")
     try:
         if classify is None:
             classify = make_classifier(settings)
         now = now or datetime.now(UTC)
+        for_server = user is None or user.email == owner_email(settings)
         with SessionLocal() as db:
-            fetched, fetch_error = fetch_gmail_now(db, now)
+            fetched, fetch_error = fetch_gmail_now(db, now) if for_server else (0, None)
             result = sync_emails(
-                db, classify, threshold=settings.classifier_confidence_threshold, now=now
+                db,
+                classify,
+                threshold=settings.classifier_confidence_threshold,
+                now=now,
+                user_id=user.id if user else None,
             )
             result.fetched = fetched
             result.fetch_error = fetch_error
-            record_sync_run(db, result, now)
+            if for_server:
+                record_sync_run(db, result, now)
         return result
     finally:
         # `finally` runs on success and on any exception, so a failed sync never leaves
@@ -171,7 +193,7 @@ def scheduled_email_sync() -> None:
     with hide_parameters=True (app/db.py) so a database error doesn't print row values.
     """
     try:
-        run_email_sync()
+        run_email_sync(wait_seconds=SCHEDULED_SYNC_WAIT_SECONDS)
     except SyncAlreadyRunningError:
         logger.info("Scheduled email sync skipped: a sync is already running")
     except Exception:

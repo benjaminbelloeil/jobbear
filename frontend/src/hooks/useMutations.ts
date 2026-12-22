@@ -145,8 +145,8 @@ export function useDismissEmail() {
 }
 
 /**
- * POST /emails/sync: run a sync now. 409 means one is already running (the scheduler, or an
- * earlier click); the page shows that as information, not as an error.
+ * POST /emails/sync: sync your own email now. 409 means another sync is running (the scheduler's, or
+ * anyone's click); the page shows that as information, not as an error.
  */
 export function useSyncEmails() {
   const queryClient = useQueryClient()

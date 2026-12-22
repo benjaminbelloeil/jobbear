@@ -1,8 +1,8 @@
 """The email pipeline, one pass: stored email -> match -> classify -> status update.
 
 Intake is forwarding (4.3), so nothing is fetched here: the emails are already in the
-`emails` table. A pass picks up every email that has not been processed or reviewed yet,
-oldest first, and for each one:
+`emails` table. A pass picks up every email that has not been processed or reviewed yet
+(of one account or of all of them, see sync_emails), oldest first, and for each one:
 
     1. Match it to an application (4.4). An email that is already linked keeps its link.
     2. Classify it (4.2) and store `classification` and `confidence`.
@@ -52,8 +52,10 @@ logger = logging.getLogger(__name__)
 MAX_CONSECUTIVE_FAILURES = 3
 
 
-def pending_emails(db: Session, now: datetime | None = None) -> list[Email]:
-    """Emails stored but not processed yet, oldest first.
+def pending_emails(
+    db: Session, now: datetime | None = None, *, user_id: int | None = None
+) -> list[Email]:
+    """Emails stored but not processed yet, oldest first: one account's, or everyone's.
 
     Emails a human already reviewed are skipped even if the sync never saw them: the
     human's decision wins and the sync must not undo it.
@@ -62,18 +64,19 @@ def pending_emails(db: Session, now: datetime | None = None) -> list[Email]:
     pending, and the first sync after a pass is bought classifies them. Nothing is lost,
     and the AI is never paid for an account that isn't paying.
     """
-    return list(
-        db.scalars(
-            select(Email)
-            .join(User, User.id == Email.user_id)
-            .where(
-                Email.processed_at.is_(None),
-                Email.reviewed_at.is_(None),
-                access_clause(settings, now or datetime.now(UTC)),
-            )
-            .order_by(Email.received_at, Email.id)
+    query = (
+        select(Email)
+        .join(User, User.id == Email.user_id)
+        .where(
+            Email.processed_at.is_(None),
+            Email.reviewed_at.is_(None),
+            access_clause(settings, now or datetime.now(UTC)),
         )
+        .order_by(Email.received_at, Email.id)
     )
+    if user_id is not None:
+        query = query.where(Email.user_id == user_id)
+    return list(db.scalars(query))
 
 
 def _apply_status(
@@ -150,9 +153,17 @@ def needs_review(email: Email, *, auto_updated: bool, threshold: float) -> bool:
 
 
 def sync_emails(
-    db: Session, classify: Classifier, *, threshold: float, now: datetime
+    db: Session,
+    classify: Classifier,
+    *,
+    threshold: float,
+    now: datetime,
+    user_id: int | None = None,
 ) -> EmailSyncResult:
-    """Process every pending email (see the module docstring) and return the counts.
+    """Process the pending emails (see the module docstring) and return the counts.
+
+    With `user_id`, only that account's emails (the "Sync now" button); without it,
+    everyone's (the scheduled job).
 
     `threshold` is the server default; a user who chose their own in Settings gets theirs.
     """
@@ -160,7 +171,7 @@ def sync_emails(
     thresholds = chosen_thresholds(db)  # one query for the whole pass, not one per email
     consecutive_failures = 0
 
-    for email in pending_emails(db, now):
+    for email in pending_emails(db, now, user_id=user_id):
         email_id = email.id  # read now: a rollback expires the object
         sure = thresholds.get(email.user_id, threshold)
         try:

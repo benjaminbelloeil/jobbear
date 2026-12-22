@@ -7,7 +7,9 @@ from app.db import Base
 
 
 class SyncRun(Base):
-    """The result of one email sync pass (scheduled or "Sync now").
+    """The result of one email sync pass: a scheduled one, or the owner's "Sync now".
+
+    A customer's "Sync now" covers only their emails, so it isn't recorded here.
 
     Kept so the status page can say when the last sync ran and what went wrong, after a
     restart too. One small row per run; nothing in it is email content.

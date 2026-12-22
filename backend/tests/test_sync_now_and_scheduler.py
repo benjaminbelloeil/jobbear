@@ -22,8 +22,9 @@ from app.integrations.classifier import Classifier, ClassifierConfigError
 from app.integrations.gmail_client import GmailNotConnectedError
 from app.jobs import scheduler
 from app.main import app
-from app.models import Application, ApplicationStatus, SyncRun
+from app.models import Application, ApplicationStatus, SyncRun, User
 from app.schemas.email import EmailSyncResult
+from app.services.gmail_sync import GmailFetchResult
 from tests.test_email_sync import INTERVIEW, fake_classifier, make_email
 
 
@@ -93,6 +94,27 @@ def test_sync_now_returns_the_sync_result(
     sync_db.refresh(application)
     assert application.status == ApplicationStatus.INTERVIEWING
     assert not scheduler._sync_lock.locked()
+
+
+def test_sync_now_only_touches_your_own_email(
+    client: TestClient,
+    sync_db: Session,
+    other_user: User,
+    auth_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    classify, calls = fake_classifier({})
+    monkeypatch.setattr(scheduler, "make_classifier", lambda _settings: classify)
+    make_email(sync_db, "Mine")
+    theirs = make_email(sync_db, "Theirs", user_id=other_user.id)
+
+    response = client.post("/emails/sync")
+
+    assert response.status_code == 200
+    assert response.json()["processed"] == 1
+    assert calls == ["Mine"]  # the other account's email never reached the AI
+    sync_db.refresh(theirs)
+    assert theirs.processed_at is None  # still waiting for the schedule, or their own click
 
 
 def test_sync_now_returns_409_while_a_sync_holds_the_lock(
@@ -176,9 +198,13 @@ def test_sync_now_works_with_a_real_token(
 # --- The scheduled jobs ---
 
 
-def test_scheduled_sync_skips_quietly_when_a_sync_is_running(
-    no_classifier: None, held_lock: None, caplog: pytest.LogCaptureFixture
+def test_scheduled_sync_skips_quietly_when_a_sync_keeps_running(
+    no_classifier: None,
+    held_lock: None,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    monkeypatch.setattr(scheduler, "SCHEDULED_SYNC_WAIT_SECONDS", 0.01)
     with caplog.at_level(logging.INFO, logger=scheduler.__name__):
         scheduler.scheduled_email_sync()  # doesn't raise
 
@@ -355,6 +381,25 @@ def test_expired_gmail_login_is_reported_and_stored_emails_still_sync(
     assert result.processed == 1
 
 
+def test_only_the_owners_click_fetches_gmail(
+    sync_db: Session,
+    user: User,
+    other_user: User,
+    auth_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The Gmail login on the server is the owner's; a customer's click must not use it."""
+    monkeypatch.setattr(settings, "gmail_enabled", True)
+    monkeypatch.setattr(scheduler, "load_credentials", lambda *a, **k: object())
+    monkeypatch.setattr(scheduler, "build_gmail_service", lambda _c: object())
+    monkeypatch.setattr(scheduler, "fetch_gmail", lambda *a, **k: GmailFetchResult(fetched=2))
+    classify = fake_classifier({})[0]
+
+    assert scheduler.run_email_sync(classify=classify, user=other_user).fetched == 0
+    assert scheduler.run_email_sync(classify=classify, user=user).fetched == 2
+    assert scheduler.run_email_sync(classify=classify).fetched == 2  # the schedule
+
+
 def test_gmail_fetch_crash_is_contained(sync_db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "gmail_enabled", True)
     monkeypatch.setattr(scheduler, "load_credentials", lambda *a, **k: object())
@@ -381,3 +426,33 @@ def test_each_sync_is_recorded_for_the_status_page(
 
     run = sync_db.scalars(select(SyncRun)).one()
     assert (run.processed, run.auto_updated, run.fetch_error) == (1, 1, None)
+
+
+def test_a_customers_click_is_not_the_servers_last_sync(
+    sync_db: Session, user: User, other_user: User, auth_settings: None
+) -> None:
+    """Otherwise one customer's click would hide a stopped schedule on the status page."""
+    classify = fake_classifier({})[0]
+
+    scheduler.run_email_sync(classify=classify, user=other_user)
+    assert sync_db.scalars(select(SyncRun)).all() == []
+
+    scheduler.run_email_sync(classify=classify, user=user)
+    assert len(sync_db.scalars(select(SyncRun)).all()) == 1
+
+
+def test_the_schedule_waits_for_a_click_instead_of_skipping(
+    stub_sync: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A click covers one account, so skipping would leave everyone else waiting."""
+    monkeypatch.setattr(scheduler, "SCHEDULED_SYNC_WAIT_SECONDS", 5)
+    assert scheduler._sync_lock.acquire(blocking=False)  # someone's click is running
+    release = threading.Timer(0.1, scheduler._sync_lock.release)
+    release.start()
+
+    with caplog.at_level(logging.INFO, logger=scheduler.__name__):
+        scheduler.scheduled_email_sync()
+    release.join()
+
+    assert "skipped" not in caplog.text
+    assert not scheduler._sync_lock.locked()

@@ -41,12 +41,13 @@ export default function Inbox() {
   const countRef = useRef<HTMLParagraphElement>(null)
   const focusCount = () => countRef.current?.focus()
 
-  // 409 is not a failure: a sync (the scheduler's, or an earlier click) is already running.
+  // 409 is not a failure: another sync is running. It may be another account's, so don't
+  // promise that it will bring this user's emails.
   const syncRunning = hasStatus(sync.error, 409)
   const syncNote = sync.isSuccess
     ? describeSync(sync.data)
     : syncRunning
-      ? 'A sync is already running. New emails will show up here when it finishes.'
+      ? 'JobBear is busy with another sync. Try again in a minute.'
       : ''
   const syncError =
     sync.isError && !syncRunning ? errorMessage(sync.error, 'The sync didn’t run. Try again.') : ''
