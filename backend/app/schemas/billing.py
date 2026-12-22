@@ -25,6 +25,11 @@ class PassPurchaseRead(BaseModel):
 
 class BillingRead(BaseModel):
     enabled: bool
+    # A server that runs JobBear for other people: the AI key and settings are the
+    # operator's, so the app never tells the user to edit .env (services.billing.is_hosted).
+    hosted: bool
+    # This account runs the server: always true when self-hosting, else only for ADMIN_EMAIL.
+    operator: bool
     state: AccessState
     trial_ends_at: datetime
     pass_ends_at: datetime | None

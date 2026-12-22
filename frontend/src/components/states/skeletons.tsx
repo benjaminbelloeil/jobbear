@@ -144,19 +144,6 @@ function BarRow() {
   )
 }
 
-/** A setting with its switch on the right. */
-function ToggleRow() {
-  return (
-    <div className="flex items-center gap-4 py-2">
-      <div className="flex-1 space-y-2">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="h-3 w-56 max-w-full" />
-      </div>
-      <Skeleton className="h-6 w-11 rounded-full" />
-    </div>
-  )
-}
-
 // ---------------------------------------------------------------------------- pages
 
 export function DashboardSkeleton() {
@@ -539,17 +526,12 @@ export function ProfileSkeleton() {
   return (
     <>
       <Header title="w-40" />
-      <DarkPanel className="lg:h-[257px]">
+      <DarkPanel className="lg:h-[230px]">
         <div className="flex items-center gap-5">
           <Skeleton className="h-20 w-20 shrink-0 rounded-full" />
           <div className="space-y-3">
             <Skeleton className="h-8 w-56" />
             <Skeleton className="h-4 w-44" />
-            <div className="flex gap-2">
-              <Skeleton className="h-6 w-28 rounded-full" />
-              <Skeleton className="h-6 w-28 rounded-full" />
-              <Skeleton className="h-6 w-28 rounded-full" />
-            </div>
           </div>
         </div>
         <div className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-4 lg:pr-36">
@@ -561,32 +543,14 @@ export function ProfileSkeleton() {
           ))}
         </div>
       </DarkPanel>
-      <TabRow widths={['w-34', 'w-28', 'w-30']} className="mt-8" />
-      <div className="mt-6 grid gap-6 xl:grid-cols-12">
-        <Panel className="xl:col-span-7 xl:h-[376px]">
-          <PanelHead />
-          <Skeleton className="h-3.5 w-24" />
-          <div className="mt-2 flex flex-wrap gap-2">
-            {['w-32', 'w-32', 'w-36'].map((w, i) => (
-              <Skeleton key={i} className={`h-8 ${w} rounded-full`} />
-            ))}
-          </div>
-          <Skeleton className="mt-3 h-11 w-full" />
-          <Skeleton className="mt-6 h-3.5 w-24" />
-          <div className="mt-2 flex gap-2">
-            {['w-20', 'w-20', 'w-24'].map((w, i) => (
-              <Skeleton key={i} className={`h-8 ${w} rounded-full`} />
-            ))}
-          </div>
-        </Panel>
-        <Panel className="xl:col-span-5 xl:h-[376px]">
-          <PanelHead />
-          <div className="space-y-3">
-            {Array.from({ length: 3 }, (_, i) => (
-              <Skeleton key={i} className="h-16 w-full" />
-            ))}
-          </div>
-        </Panel>
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        {Array.from({ length: 2 }, (_, i) => (
+          <Panel key={i}>
+            <PanelHead />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="mt-4 h-10 w-36" />
+          </Panel>
+        ))}
       </div>
     </>
   )
@@ -595,10 +559,10 @@ export function ProfileSkeleton() {
 // ---------------------------------------------------------------------------- settings
 
 export type SettingsTab =
-  'ai' | 'email' | 'goals' | 'tracking' | 'privacy' | 'import' | 'status' | 'billing'
+  'email' | 'goals' | 'tracking' | 'privacy' | 'import' | 'status' | 'billing'
 
 /** One Settings tab's panels, matching that tab's layout. */
-export function SettingsTabSkeleton({ tab = 'ai' }: { tab?: SettingsTab }) {
+export function SettingsTabSkeleton({ tab = 'email' }: { tab?: SettingsTab }) {
   switch (tab) {
     case 'billing':
       return (
@@ -636,202 +600,39 @@ export function SettingsTabSkeleton({ tab = 'ai' }: { tab?: SettingsTab }) {
       )
     case 'email':
       return (
-        <div className="space-y-6">
-          <DarkPanel className="lg:h-[200px]">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-11 w-11 rounded-control" />
-              <div className="space-y-2">
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className="h-3 w-48" />
-              </div>
-            </div>
-            <div className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-4">
-              {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="space-y-2">
-                  <Skeleton className="h-3 w-20" />
-                  <Skeleton className="h-6 w-16" />
-                </div>
-              ))}
-            </div>
-          </DarkPanel>
-          <Panel className="lg:h-[222px]">
-            <PanelHead />
-            <div className="grid gap-3 sm:grid-cols-3">
-              {Array.from({ length: 3 }, (_, i) => (
-                <Skeleton key={i} className="h-24 w-full" />
-              ))}
-            </div>
-          </Panel>
-          <div className="grid gap-6 lg:grid-cols-2">
-            {Array.from({ length: 2 }, (_, i) => (
-              <Panel key={i} className="lg:h-[453px]">
-                <PanelHead />
-                {Array.from({ length: 5 }, (_, j) => (
-                  <ToggleRow key={j} />
-                ))}
-              </Panel>
-            ))}
+        <Panel>
+          <PanelHead />
+          <Skeleton className="h-11 w-full rounded-control" />
+          <Skeleton className="mt-4 h-12 w-full rounded-control" />
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
           </div>
-        </div>
+          <div className="mt-6">
+            <Lines count={6} />
+          </div>
+        </Panel>
       )
     case 'goals':
-      return (
-        <div className="space-y-6">
-          <Panel className="lg:h-[531px]">
-            <PanelHead />
-            <div className="space-y-4">
-              {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="flex items-center gap-4">
-                  <Skeleton className="h-10 w-10 shrink-0 rounded-control" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-40" />
-                    <Skeleton className="h-2 w-full rounded-full" />
-                  </div>
-                  <Skeleton className="h-9 w-24" />
-                </div>
-              ))}
-            </div>
-            <Skeleton className="mt-8 h-14 w-full" />
-          </Panel>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <Panel className="lg:h-[372px]">
-              <PanelHead />
-              <Fields count={2} cols={2} />
-              <div className="mt-4">
-                <ToggleRow />
-                <ToggleRow />
-              </div>
-            </Panel>
-            <Panel className="lg:h-[372px]">
-              <PanelHead />
-              <Lines count={6} />
-            </Panel>
-          </div>
-        </div>
-      )
     case 'tracking':
-      return (
-        <div className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
-            {Array.from({ length: 2 }, (_, i) => (
-              <Panel key={i} className="lg:h-[408px]">
-                <PanelHead />
-                <Skeleton className="h-3.5 w-40" />
-                <Skeleton className="mt-3 h-2 w-full rounded-full" />
-                <div className="mt-6">
-                  <ToggleRow />
-                  <ToggleRow />
-                  <ToggleRow />
-                </div>
-              </Panel>
-            ))}
-          </div>
-          <div className="grid gap-6 lg:grid-cols-2">
-            {Array.from({ length: 2 }, (_, i) => (
-              <Panel key={i} className="lg:h-[239px]">
-                <PanelHead />
-                <ToggleRow />
-                <ToggleRow />
-              </Panel>
-            ))}
-          </div>
-        </div>
-      )
     case 'privacy':
       return (
-        <div className="space-y-6">
-          <DarkPanel className="lg:h-[154px]">
-            <Skeleton className="h-7 w-56" />
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              {Array.from({ length: 3 }, (_, i) => (
-                <Skeleton key={i} className="h-10 w-full" />
-              ))}
-            </div>
-          </DarkPanel>
-          <div className="grid gap-6 lg:grid-cols-2">
-            {Array.from({ length: 2 }, (_, i) => (
-              <Panel key={i} className="lg:h-[482px]">
-                <PanelHead />
-                <div className="divide-y divide-birch-200">
-                  {Array.from({ length: 5 }, (_, j) => (
-                    <ListRow key={j} end="w-12" />
-                  ))}
-                </div>
-              </Panel>
-            ))}
-          </div>
-          <Panel className="lg:h-[376px]">
-            <PanelHead />
-            <div className="divide-y divide-birch-200">
-              {Array.from({ length: 4 }, (_, j) => (
-                <ListRow key={j} end="w-20" />
-              ))}
-            </div>
-          </Panel>
-        </div>
-      )
-    default:
-      return (
-        <div className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-2">
-            <DarkPanel className="lg:h-[293px]">
-              <div className="flex justify-between">
-                <Skeleton className="h-12 w-12 rounded-control" />
-                <Skeleton className="h-6 w-16 rounded-full" />
-              </div>
-              <Skeleton className="mt-6 h-6 w-32" />
-              <Skeleton className="mt-2 h-3.5 w-24" />
-              <Skeleton className="mt-3 h-3.5 w-40" />
-              <div className="mt-6 flex gap-2">
-                <Skeleton className="h-9 w-28" />
-                <Skeleton className="h-9 w-20" />
-              </div>
-            </DarkPanel>
-            <Panel className="lg:h-[293px]">
+        <div className="grid max-w-4xl gap-6 lg:grid-cols-2">
+          {Array.from({ length: 2 }, (_, i) => (
+            <Panel key={i}>
               <PanelHead />
-              <Fields count={1} />
-              <Skeleton className="mt-5 h-3.5 w-40" />
-              <Skeleton className="mt-3 h-2 w-full rounded-full" />
+              <Skeleton className="h-3.5 w-40" />
+              <Skeleton className="mt-3 h-10 w-full" />
+              <Skeleton className="mt-3 h-3 w-2/3" />
             </Panel>
-          </div>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Panel className="lg:h-[409px]">
-              <PanelHead />
-              <div className="grid grid-cols-3 gap-4">
-                {Array.from({ length: 3 }, (_, i) => (
-                  <div key={i} className="space-y-2">
-                    <Skeleton className="h-3 w-16" />
-                    <Skeleton className="h-8 w-14" />
-                  </div>
-                ))}
-              </div>
-              <div className="mt-6 space-y-4">
-                <BarRow />
-                <BarRow />
-              </div>
-            </Panel>
-            <Panel className="lg:h-[409px]">
-              <PanelHead />
-              {Array.from({ length: 4 }, (_, i) => (
-                <ToggleRow key={i} />
-              ))}
-            </Panel>
-          </div>
-          <Panel className="lg:h-[395px]">
-            <PanelHead />
-            <div className="grid gap-3 sm:grid-cols-3">
-              {Array.from({ length: 3 }, (_, i) => (
-                <Skeleton key={i} className="h-28 w-full" />
-              ))}
-            </div>
-          </Panel>
+          ))}
         </div>
       )
   }
 }
 
 /** The Settings page: header, its tab row, then the open tab's panels. */
-export function SettingsSkeleton({ tab = 'ai' }: { tab?: SettingsTab }) {
+export function SettingsSkeleton({ tab = 'email' }: { tab?: SettingsTab }) {
   return (
     <>
       <Header title="w-44" />

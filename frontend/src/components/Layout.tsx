@@ -113,11 +113,12 @@ export default function Layout() {
 }
 
 const SETTINGS_TABS: readonly SettingsTab[] = [
-  'ai',
   'email',
   'goals',
   'tracking',
   'privacy',
+  'import',
+  'status',
   'billing',
 ]
 
@@ -134,7 +135,7 @@ function RouteSkeleton({ pathname, search }: { pathname: string; search: string 
     if (pathname.startsWith('/profile')) return <ProfileSkeleton />
     if (pathname.startsWith('/settings')) {
       const tab = new URLSearchParams(search).get('tab')
-      return <SettingsSkeleton tab={SETTINGS_TABS.find((t) => t === tab) ?? 'ai'} />
+      return <SettingsSkeleton tab={SETTINGS_TABS.find((t) => t === tab) ?? 'email'} />
     }
     return null
   })()

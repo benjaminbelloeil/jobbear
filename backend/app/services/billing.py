@@ -97,6 +97,21 @@ def access_until(user: User) -> datetime:
     return max(user.trial_ends_at, user.pass_ends_at)
 
 
+def is_hosted(settings: Settings) -> bool:
+    """Is this server run for other people, rather than by its only user?
+
+    Selling passes says so, and so do personal forwarding addresses: a single-user copy
+    leaves INBOUND_EMAIL_DOMAIN empty. Not `billing_enabled` alone, or a hosted server
+    that isn't selling yet would show its users the self-hosting instructions.
+    """
+    return settings.billing_enabled or bool(settings.inbound_email_domain)
+
+
+def is_operator(user: User, settings: Settings) -> bool:
+    """Does this account run the server? On a single-user copy, everyone who signs in does."""
+    return not is_hosted(settings) or user.email == owner_email(settings)
+
+
 def access_state(user: User, settings: Settings, now: datetime) -> AccessState:
     if not settings.billing_enabled or user.email == owner_email(settings):
         return "unlimited"
@@ -292,6 +307,8 @@ def billing_status(db: Session, user: User, settings: Settings, now: datetime) -
     )
     return BillingRead(
         enabled=settings.billing_enabled,
+        hosted=is_hosted(settings),
+        operator=is_operator(user, settings),
         state=access_state(user, settings, now),
         trial_ends_at=user.trial_ends_at,
         pass_ends_at=user.pass_ends_at,

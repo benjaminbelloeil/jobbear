@@ -14,6 +14,9 @@ class PreferencesRead(BaseModel):
     weekly_goal: int
     # False while weekly_goal is only the .env default.
     weekly_goal_chosen: bool
+    # Both in effect: the user's choice, or the server default.
+    ghosted_after_days: int
+    auto_update_above: int
     onboarding_completed_at: datetime | None
 
 
@@ -21,6 +24,8 @@ class PreferencesUpdate(BaseModel):
     """PATCH /preferences. Leave a field out to keep it as it is."""
 
     weekly_goal: int | None = Field(default=None, ge=1, le=200)
+    ghosted_after_days: int | None = Field(default=None, ge=7, le=90)
+    auto_update_above: int | None = Field(default=None, ge=50, le=99)
     # true = finished or skipped onboarding (sets the time once); false = run it again.
     onboarding_completed: bool | None = None
 

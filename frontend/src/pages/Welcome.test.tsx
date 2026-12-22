@@ -32,13 +32,21 @@ function onboarding(
 }
 
 const prefs: { body: Preferences } = {
-  body: { weekly_goal: 35, weekly_goal_chosen: false, onboarding_completed_at: null },
+  body: {
+    weekly_goal: 35,
+    weekly_goal_chosen: false,
+    ghosted_after_days: 21,
+    auto_update_above: 80,
+    onboarding_completed_at: null,
+  },
 }
 
-/** GET /billing: `enabled` is what tells the hosted app (billing on) from a self-host. */
+/** GET /billing: `hosted` is what tells the hosted app from a self-host. */
 const billing = (enabled: boolean): { body: Billing } => ({
   body: {
     enabled,
+    hosted: enabled,
+    operator: !enabled,
     state: 'trial',
     trial_ends_at: '2026-12-24T12:00:00Z',
     pass_ends_at: null,

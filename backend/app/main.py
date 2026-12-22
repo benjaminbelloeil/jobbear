@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import (
+    account,
     applications,
     auth,
     billing,
@@ -103,8 +104,8 @@ def create_app() -> FastAPI:
         forwarding.router,
     ):
         app.include_router(router, dependencies=gated)
-    # Always writable: your own settings, and buying the pass that unlocks the rest.
-    for router in (preferences.router, auth.me_router, billing.router):
+    # Always writable: your own settings and account, and buying the pass that unlocks the rest.
+    for router in (preferences.router, account.router, auth.me_router, billing.router):
         app.include_router(router, dependencies=protected)
 
     return app

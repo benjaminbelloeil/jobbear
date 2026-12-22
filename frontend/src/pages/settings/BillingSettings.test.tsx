@@ -13,6 +13,8 @@ const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString()
 function billing(overrides: Partial<Billing> = {}): Billing {
   return {
     enabled: true,
+    hosted: true,
+    operator: false,
     state: 'trial',
     trial_ends_at: inDays(5),
     pass_ends_at: null,

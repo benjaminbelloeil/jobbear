@@ -222,13 +222,27 @@ export interface Preferences {
   weekly_goal: number
   /** False while weekly_goal is only the server default. */
   weekly_goal_chosen: boolean
+  /** Days of silence before an application counts as ghosted. */
+  ghosted_after_days: number
+  /** Percent: how sure the AI must be to change a status by itself. */
+  auto_update_above: number
   onboarding_completed_at: string | null
 }
 
 export interface PreferencesUpdate {
   weekly_goal?: number
+  ghosted_after_days?: number
+  auto_update_above?: number
   /** true = finished or skipped setup; false = run it again. */
   onboarding_completed?: boolean
+}
+
+/** GET /account. */
+export interface Account {
+  email: string
+  /** null until the user gives one. */
+  name: string | null
+  created_at: string
 }
 
 /** One row of the setup checklist, computed from real state on the server. */
@@ -281,6 +295,10 @@ export interface PassPurchase {
 /** GET /billing: trial or pass, when access ends, and past purchases. */
 export interface Billing {
   enabled: boolean
+  /** Run for other people (jobbear.org): the AI and settings are the operator's, not .env. */
+  hosted: boolean
+  /** This account runs the server: anyone when self-hosting, else only the owner. */
+  operator: boolean
   state: AccessState
   trial_ends_at: string
   pass_ends_at: string | null

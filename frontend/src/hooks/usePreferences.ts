@@ -50,6 +50,8 @@ export function useUpdatePreferences() {
       )
       void queryClient.invalidateQueries({ queryKey: queryKeys.preferences.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      // A new confidence changes which emails wait in the Inbox.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
     },
   })
 }

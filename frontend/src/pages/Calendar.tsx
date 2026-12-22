@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import Icon, { type IconName } from '../components/Icon'
+import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
+import { isDemo } from '../mode'
 import {
   SAMPLE_TODAY,
   sampleAgenda,
@@ -76,7 +78,28 @@ function EventChip({ item }: { item: SampleAgendaItem }) {
   )
 }
 
+/**
+ * JobBear doesn't read dates out of emails yet, so there is nothing real to put here. The
+ * demo shows the finished idea; a real build must not, because a sample interview on your
+ * own calendar reads as a real one.
+ */
 export default function Calendar() {
+  return isDemo() ? <CalendarDemo /> : <CalendarComingSoon />
+}
+
+function CalendarComingSoon() {
+  return (
+    <>
+      <PageHeader title="Calendar" description="Interviews and deadlines, found in your email." />
+      <EmptyState title="Your calendar is on the way">
+        Interviews and assessment deadlines will land here from your emails. Until then, keep the
+        dates in an application’s notes, and “Needs you” on the dashboard shows what’s next.
+      </EmptyState>
+    </>
+  )
+}
+
+function CalendarDemo() {
   // TODO(me): replace the sample agenda with interviews and deadlines found in emails, plus
   //   each application's next step. "Add to my calendar" can serve an .ics feed later (v2).
   const today = parse(SAMPLE_TODAY)

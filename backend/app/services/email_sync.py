@@ -45,6 +45,7 @@ from app.schemas.email import EmailSyncResult
 from app.services.billing import access_clause
 from app.services.review_queue import is_history, is_settled
 from app.services.status_rules import InvalidTransitionError, change_status
+from app.services.user_settings import chosen_thresholds
 
 logger = logging.getLogger(__name__)
 
@@ -151,14 +152,19 @@ def needs_review(email: Email, *, auto_updated: bool, threshold: float) -> bool:
 def sync_emails(
     db: Session, classify: Classifier, *, threshold: float, now: datetime
 ) -> EmailSyncResult:
-    """Process every pending email (see the module docstring) and return the counts."""
+    """Process every pending email (see the module docstring) and return the counts.
+
+    `threshold` is the server default; a user who chose their own in Settings gets theirs.
+    """
     result = EmailSyncResult()
+    thresholds = chosen_thresholds(db)  # one query for the whole pass, not one per email
     consecutive_failures = 0
 
     for email in pending_emails(db, now):
         email_id = email.id  # read now: a rollback expires the object
+        sure = thresholds.get(email.user_id, threshold)
         try:
-            matched, auto_updated = process_email(db, email, classify, threshold=threshold, now=now)
+            matched, auto_updated = process_email(db, email, classify, threshold=sure, now=now)
             db.commit()
         except Exception:
             # Broad on purpose: whatever went wrong, this email must stay unprocessed
@@ -178,7 +184,7 @@ def sync_emails(
         result.processed += 1
         result.matched += matched
         result.auto_updated += auto_updated
-        result.needs_review += needs_review(email, auto_updated=auto_updated, threshold=threshold)
+        result.needs_review += needs_review(email, auto_updated=auto_updated, threshold=sure)
 
     logger.info(
         "Email sync: %d processed, %d auto-updated, %d for review, %d errors",

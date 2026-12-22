@@ -26,6 +26,8 @@ NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
 @pytest.fixture(autouse=True)
 def known_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "weekly_goal", 35)
+    monkeypatch.setattr(settings, "ghosted_after_days", 21)
+    monkeypatch.setattr(settings, "classifier_confidence_threshold", 0.8)
     monkeypatch.setattr(settings, "inbound_email_secret", "secret")
     monkeypatch.setattr(settings, "ai_provider", "gemini")
     monkeypatch.setattr(settings, "gemini_api_key", "test-key")
@@ -177,6 +179,8 @@ def test_preferences_endpoints(client: TestClient) -> None:
     assert fresh == {
         "weekly_goal": 35,
         "weekly_goal_chosen": False,
+        "ghosted_after_days": 21,
+        "auto_update_above": 80,
         "onboarding_completed_at": None,
     }
 

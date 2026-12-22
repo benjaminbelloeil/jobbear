@@ -186,7 +186,7 @@ def check_last_sync(db: Session, settings: Settings, now: datetime) -> StatusChe
 
 
 def check_review_queue(db: Session, settings: Settings, user_id: int) -> StatusCheck:
-    waiting = len(list_review_queue(db, user_id, settings.classifier_confidence_threshold))
+    waiting = len(list_review_queue(db, user_id))
     if waiting == 0:
         return StatusCheck(
             id="review", label="Review queue", state="ok", message="Nothing waiting for you."
