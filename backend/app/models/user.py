@@ -1,7 +1,7 @@
 import secrets
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, String, func
+from sqlalchemy import DateTime, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -47,6 +47,16 @@ class User(Base):
     forwarding_code: Mapped[str | None] = mapped_column(String(32))
     forwarding_link: Mapped[str | None] = mapped_column(String(500))
     forwarding_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Hosted access (6.8f, services/billing.py). Only read when BILLING_ENABLED is on.
+    # The trial is set by the database at insert time, so every way an account is created
+    # (sign-in, the owner on first use, a test) gets one without remembering to.
+    trial_ends_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now() + interval '7 days'")
+    )
+    # End of the paid passes, all stacked. NULL = never bought one. Only the billing
+    # service writes it, and always together with a pass_purchases row.
+    pass_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class LoginToken(Base):

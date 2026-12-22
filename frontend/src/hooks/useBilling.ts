@@ -1,0 +1,63 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { api } from '../api/client'
+import { queryKeys } from '../api/queryKeys'
+import { isDemo } from '../mode'
+import { demoApi } from '../sample/demoApi'
+import type { Billing, PassKind } from '../types'
+import { fromApiOrDemo } from './demoQuery'
+
+/** After a checkout, how often to ask "has the payment landed?" (the webhook can lag). */
+const AFTER_CHECKOUT_POLL_MS = 3000
+/** Stop asking after this long; the page then says the payment is taking longer. */
+export const CHECKOUT_WAIT_MS = 2 * 60 * 1000
+
+/**
+ * GET /billing: trial or pass, when access ends, and past purchases.
+ *
+ * `waitingForPayment`: the user just came back from the payment page. Polar tells the
+ * backend by webhook, usually within seconds but not before the redirect, so keep asking
+ * until a purchase newer than `since` shows up.
+ */
+export function useBilling({ waitingForPayment = false, since = 0 } = {}) {
+  return useQuery({
+    queryKey: queryKeys.billing.all,
+    ...fromApiOrDemo(
+      (signal) => api.get<Billing>('/billing', { signal }),
+      () => demoApi.billing(),
+    ),
+    refetchInterval: (query) => {
+      if (!waitingForPayment || isDemo()) return false
+      if (Date.now() - since > CHECKOUT_WAIT_MS) return false
+      return hasPurchaseSince(query.state.data, since) ? false : AFTER_CHECKOUT_POLL_MS
+    },
+  })
+}
+
+export function hasPurchaseSince(billing: Billing | undefined, since: number): boolean {
+  return (billing?.purchases ?? []).some((p) => new Date(p.created_at).getTime() >= since)
+}
+
+/**
+ * POST /billing/checkout, then leave for the payment page.
+ *
+ * Nothing changes here until the payment lands: the page we come back to waits for it.
+ * The demo has no payment page, so it adds the pass at once and stays.
+ */
+export function useCheckout() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (kind: PassKind) => {
+      if (isDemo()) {
+        demoApi.buyPass(kind)
+        return null
+      }
+      const { url } = await api.post<{ url: string }>('/billing/checkout', { kind })
+      return url
+    },
+    onSuccess: (url) => {
+      if (url) window.location.assign(url)
+      else void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
+    },
+  })
+}
