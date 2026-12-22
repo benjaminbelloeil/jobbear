@@ -21,6 +21,7 @@ from app.services.system_status import (
     check_email_connection,
     check_last_email,
     check_last_sync,
+    check_payments,
     check_review_queue,
     check_scheduler,
     get_system_status,
@@ -192,6 +193,32 @@ def test_scheduler_off_is_off_not_an_error() -> None:
     assert check_scheduler(cfg(scheduler_enabled=True)).state == "ok"
 
 
+SELLING: dict[str, Any] = {
+    "billing_enabled": True,
+    "polar_server": "production",
+    "polar_access_token": "t",
+    "polar_webhook_secret": "s",
+    "polar_product_pass_30": "a",
+    "polar_product_pass_90": "b",
+    "polar_product_renew_30": "c",
+    "polar_product_renew_90": "d",
+}
+
+
+@pytest.mark.parametrize(
+    ("changes", "state"),
+    [
+        ({}, "ok"),
+        ({"polar_product_renew_30": ""}, "ok"),
+        ({"polar_server": "sandbox"}, "warning"),
+        ({"polar_webhook_secret": ""}, "error"),
+        ({"billing_enabled": False}, "off"),
+    ],
+)
+def test_payments_check(changes: dict[str, Any], state: str) -> None:
+    assert check_payments(cfg(**{**SELLING, **changes})).state == state
+
+
 # --- The whole page ----------------------------------------------------------------------
 
 
@@ -205,6 +232,7 @@ def test_status_lists_every_check_in_order(db_session: Session) -> None:
         "last_sync",
         "review",
         "scheduler",
+        "payments",
     ]
     assert status.checks[0].state == "ok"
 
@@ -221,13 +249,13 @@ def test_a_crashing_check_reports_itself_and_the_rest_still_run(
 
     scheduler = next(check for check in status.checks if check.id == "scheduler")
     assert scheduler.state == "error"
-    assert len(status.checks) == 7
+    assert len(status.checks) == 8
 
 
 def test_status_endpoint(client: TestClient) -> None:
     response = client.get("/system/status")
     assert response.status_code == 200
-    assert len(response.json()["checks"]) == 7
+    assert len(response.json()["checks"]) == 8
 
 
 def test_status_endpoint_needs_login(anon_client: TestClient) -> None:

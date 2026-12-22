@@ -320,6 +320,8 @@ export interface PassPurchase {
   id: number
   kind: PassKind
   days: number
+  /** Charged by automatic renewal, not bought by hand. */
+  automatic: boolean
   /** Smallest currency unit (cents), as the payment provider charged it. */
   amount: number
   currency: string
@@ -327,6 +329,17 @@ export interface PassPurchase {
   ends_at: string
   created_at: string
   refunded_at: string | null
+}
+
+/** Automatic renewal once it was turned on. null in Billing = off, how everyone starts. */
+export interface Renewal {
+  kind: PassKind
+  /** canceled: no more charges, can be turned back on until the period ends. */
+  state: 'on' | 'canceled' | 'payment_failed'
+  /** Per charge, before tax, in cents. */
+  amount: number
+  currency: string
+  next_charge_at: string | null
 }
 
 /** GET /billing: trial or pass, when access ends, and past purchases. */
@@ -343,5 +356,8 @@ export interface Billing {
   access_until: string
   /** Passes are on sale on this server. */
   can_buy: boolean
+  /** Automatic renewal can be turned on here. */
+  can_auto_renew: boolean
+  renewal: Renewal | null
   purchases: PassPurchase[]
 }

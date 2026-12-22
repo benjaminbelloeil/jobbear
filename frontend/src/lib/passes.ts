@@ -1,4 +1,4 @@
-import type { Billing, PassKind } from '../types'
+import type { Billing, PassKind, PassPurchase } from '../types'
 
 /** The two hosted passes, named as on the landing page. Prices live at the payment provider. */
 export const PASSES: readonly {
@@ -26,6 +26,12 @@ export const PASSES: readonly {
 
 export const passName = (kind: PassKind) => PASSES.find((p) => p.kind === kind)?.name ?? kind
 
+export const passDays = (kind: PassKind) => PASSES.find((p) => p.kind === kind)?.days ?? 0
+
+/** The newest payment for this pass that wasn't refunded: the only price the app knows. */
+export const lastPaid = (billing: Billing, kind: PassKind): PassPurchase | undefined =>
+  billing.purchases.find((p) => p.kind === kind && p.refunded_at === null)
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Whole days left until `iso`, rounded up: "ends in 1 day" until the very end. */
@@ -36,6 +42,15 @@ export function daysLeft(iso: string, now = Date.now()): number {
 /** When access would end after buying `days` more: they go on top of what's left. */
 export function accessAfter(billing: Billing, days: number, now = Date.now()): Date {
   return new Date(Math.max(now, new Date(billing.access_until).getTime()) + days * DAY_MS)
+}
+
+/**
+ * When automatic renewal would first charge: after the whole days left, as in
+ * services/billing.py. null = today, because less than a day is left.
+ */
+export function firstChargeDate(billing: Billing, now = Date.now()): Date | null {
+  const days = Math.floor((new Date(billing.access_until).getTime() - now) / DAY_MS)
+  return days > 0 ? new Date(now + days * DAY_MS) : null
 }
 
 /** The free trial every account starts with (services/billing.py TRIAL_DAYS). */
@@ -85,6 +100,8 @@ export const ENDING_SOON_DAYS = 3
 export function accessNotice(billing: Billing | undefined, now = Date.now()) {
   if (!billing || billing.state === 'unlimited') return null
   if (billing.state === 'expired') return { tone: 'ended' as const }
+  // Automatic renewal is on: nothing is ending, so there is nothing to warn about.
+  if (billing.renewal?.state === 'on') return null
   const left = daysLeft(billing.access_until, now)
   return left <= ENDING_SOON_DAYS ? { tone: 'soon' as const, days: left } : null
 }

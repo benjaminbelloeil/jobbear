@@ -1,5 +1,3 @@
-import { type FormEvent, useState } from 'react'
-
 import SurenessChart from '../../components/charts/SurenessChart'
 import Slider from '../../components/form/Slider'
 import GoingQuietList from '../../components/GoingQuietList'
@@ -9,10 +7,11 @@ import ErrorPanel from '../../components/states/ErrorPanel'
 import { SettingsTabSkeleton } from '../../components/states/skeletons'
 import { useGoingQuiet } from '../../hooks/useDashboard'
 import { useEmailActivity } from '../../hooks/useEmailActivity'
-import { usePreferences, useUpdatePreferences } from '../../hooks/usePreferences'
+import { usePreferences } from '../../hooks/usePreferences'
 import { useStatsSummary } from '../../hooks/useStats'
 import { plural } from '../../lib/time'
 import type { Preferences } from '../../types'
+import { useSettingsDraft } from './draft'
 
 /** Settings → Tracking: when to nudge, when to give up, and when the AI may act alone. */
 export default function TrackingSettings() {
@@ -31,27 +30,13 @@ export default function TrackingSettings() {
 }
 
 function TrackingForm({ saved }: { saved: Preferences }) {
-  const update = useUpdatePreferences()
-  const [followUp, setFollowUp] = useState(saved.follow_up_after_days)
-  const [days, setDays] = useState(saved.ghosted_after_days)
-  const [sure, setSure] = useState(saved.auto_update_above)
-  const changed =
-    followUp !== saved.follow_up_after_days ||
-    days !== saved.ghosted_after_days ||
-    sure !== saved.auto_update_above
-
-  const save = (event: FormEvent) => {
-    event.preventDefault()
-    if (!changed || update.isPending) return
-    update.mutate({
-      follow_up_after_days: followUp,
-      ghosted_after_days: days,
-      auto_update_above: sure,
-    })
-  }
+  const { values, change } = useSettingsDraft(saved)
+  const followUp = values.follow_up_after_days
+  const days = values.ghosted_after_days
+  const sure = values.auto_update_above
 
   return (
-    <form onSubmit={save} className="space-y-6">
+    <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel
           title="Silence and follow-ups"
@@ -65,7 +50,7 @@ function TrackingForm({ saved }: { saved: Preferences }) {
               max={60}
               defaultValue={followUp}
               value={followUp}
-              onChange={(event) => setFollowUp(Number(event.target.value))}
+              onChange={(event) => change({ follow_up_after_days: Number(event.target.value) })}
               format={(value) => `${value} days`}
               hint="It shows up under “Needs you” on the dashboard."
             />
@@ -75,7 +60,7 @@ function TrackingForm({ saved }: { saved: Preferences }) {
               max={90}
               defaultValue={days}
               value={days}
-              onChange={(event) => setDays(Number(event.target.value))}
+              onChange={(event) => change({ ghosted_after_days: Number(event.target.value) })}
               format={(value) => `${value} days`}
               hint="Checked once a day. A late reply still updates the application, and you can always undo it."
             />
@@ -91,28 +76,10 @@ function TrackingForm({ saved }: { saved: Preferences }) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <ActingAlone sure={sure} onChange={setSure} />
+        <ActingAlone sure={sure} onChange={(value) => change({ auto_update_above: value })} />
         <Replies />
       </div>
-
-      <div className="sticky bottom-28 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-panel border border-birch-300 bg-birch-50 px-5 py-3.5 shadow-[0_18px_40px_-24px_rgb(42_31_25/0.5)] lg:bottom-4">
-        <p className="min-w-0 flex-1 text-sm text-bark-700" role="status">
-          {changed
-            ? 'You have unsaved changes.'
-            : update.isSuccess
-              ? 'Saved.'
-              : 'Move a slider to see what it would change.'}
-        </p>
-        {update.isError && (
-          <p role="alert" className="text-sm text-berry">
-            Your changes weren’t saved. Try again in a moment.
-          </p>
-        )}
-        <button type="submit" className="btn-honey" aria-disabled={!changed || update.isPending}>
-          {update.isPending ? 'Saving…' : 'Save changes'}
-        </button>
-      </div>
-    </form>
+    </div>
   )
 }
 

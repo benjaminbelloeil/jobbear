@@ -19,7 +19,11 @@ export const CHECKOUT_WAIT_MS = 2 * 60 * 1000
  * backend by webhook, usually within seconds but not before the redirect, so keep asking
  * until a purchase newer than `since` shows up.
  */
-export function useBilling({ waitingForPayment = false, since = 0 } = {}) {
+export function useBilling({
+  waitingForPayment = false,
+  waitingForRenewal = false,
+  since = 0,
+} = {}) {
   return useQuery({
     queryKey: queryKeys.billing.all,
     ...fromApiOrDemo(
@@ -27,9 +31,12 @@ export function useBilling({ waitingForPayment = false, since = 0 } = {}) {
       () => demoApi.billing(),
     ),
     refetchInterval: (query) => {
-      if (!waitingForPayment || isDemo()) return false
+      if (!(waitingForPayment || waitingForRenewal) || isDemo()) return false
       if (Date.now() - since > CHECKOUT_WAIT_MS) return false
-      return hasPurchaseSince(query.state.data, since) ? false : AFTER_CHECKOUT_POLL_MS
+      const landed = waitingForRenewal
+        ? query.state.data?.renewal?.state === 'on'
+        : hasPurchaseSince(query.state.data, since)
+      return landed ? false : AFTER_CHECKOUT_POLL_MS
     },
   })
 }
@@ -59,6 +66,48 @@ export function useCheckout() {
       if (url) window.location.assign(url)
       else void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
     },
+  })
+}
+
+/**
+ * POST /billing/auto-renew, then leave for Polar, where the card is saved. It stays off
+ * until that page is finished. The demo turns it on at once.
+ */
+export function useStartAutoRenew() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (kind: PassKind) => {
+      if (isDemo()) {
+        demoApi.startAutoRenew(kind)
+        return null
+      }
+      const { url } = await api.post<{ url: string }>('/billing/auto-renew', { kind })
+      return url
+    },
+    onSuccess: (url) => {
+      if (url) window.location.assign(url)
+      else void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
+    },
+  })
+}
+
+/** PATCH /billing/auto-renew: cancel (false), or turn back on before the period ends. */
+export function useSetAutoRenew() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (enabled: boolean) =>
+      isDemo()
+        ? demoApi.setAutoRenew(enabled)
+        : api.patch<Billing>('/billing/auto-renew', { enabled }),
+    onSuccess: (billing) => queryClient.setQueryData(queryKeys.billing.all, billing),
+  })
+}
+
+/** POST /billing/portal, then leave for Polar's page to change the card or get receipts. */
+export function useBillingPortal() {
+  return useMutation({
+    mutationFn: async () => (await api.post<{ url: string }>('/billing/portal')).url,
+    onSuccess: (url) => window.location.assign(url),
   })
 }
 

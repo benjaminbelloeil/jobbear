@@ -1,4 +1,4 @@
-import { type ChangeEvent, useId, useRef, useState } from 'react'
+import { type ChangeEvent, type DragEvent, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { useNotionImport } from '../hooks/useNotionImport'
@@ -8,6 +8,33 @@ import type { ImportResult } from '../types'
 import Icon from './Icon'
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+/** Every row of the file as one bar: new, already here, unreadable. */
+function RowsBar({ preview }: { preview: ImportResult }) {
+  const parts = [
+    { label: 'New', count: preview.created, color: 'bg-honey' },
+    { label: 'Already here', count: preview.duplicates, color: 'bg-bark-400' },
+    { label: 'Skipped', count: preview.skipped, color: 'bg-berry' },
+  ].filter((part) => part.count > 0)
+  if (parts.length === 0) return null
+  return (
+    <div className="mb-4">
+      <div aria-hidden className="flex h-3 fill-in gap-0.5 overflow-hidden rounded-full">
+        {parts.map((part) => (
+          <span key={part.label} className={part.color} style={{ flexGrow: part.count }} />
+        ))}
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-bark-700">
+        {parts.map((part) => (
+          <li key={part.label} className="flex items-center gap-2">
+            <span aria-hidden className={`h-2.5 w-2.5 rounded-[3px] ${part.color}`} />
+            {part.label} <span className="font-semibold tabular-nums">{part.count}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 /** What the file would do, in plain sentences. Only lines with something to say. */
 function PreviewSummary({ preview }: { preview: ImportResult }) {
@@ -71,15 +98,16 @@ export default function NotionImport() {
   const commit = useNotionImport()
   const [file, setFile] = useState<File | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // A file is being dragged over the drop area.
+  const [over, setOver] = useState(false)
   const inputId = useId()
   const hintId = useId()
 
-  if (isDemo()) {
-    return (
-      <p className="text-sm text-bark-500">
-        Importing works in your own JobBear. The demo runs on sample data.
-      </p>
-    )
+  const read = (chosen: File | null) => {
+    commit.reset()
+    setFile(chosen)
+    if (chosen) preview.mutate({ file: chosen, dryRun: true })
+    else preview.reset() // the picker was cancelled: drop the old preview too
   }
 
   const choose = (event: ChangeEvent<HTMLInputElement>) => {
@@ -88,10 +116,14 @@ export default function NotionImport() {
     // Clear the input so picking the same file again (after fixing it) still fires onChange.
     // The File object we keep stays readable.
     event.target.value = ''
-    commit.reset()
-    setFile(chosen)
-    if (chosen) preview.mutate({ file: chosen, dryRun: true })
-    else preview.reset() // the picker was cancelled: drop the old preview too
+    read(chosen)
+  }
+
+  const drop = (event: DragEvent) => {
+    event.preventDefault() // or the browser opens the file and leaves the app
+    setOver(false)
+    const dropped = event.dataTransfer.files[0]
+    if (dropped && !commit.isPending && !isDemo()) read(dropped)
   }
 
   const startOver = () => {
@@ -116,7 +148,7 @@ export default function NotionImport() {
         : ''
 
   return (
-    <div className="w-full">
+    <div className="flex w-full flex-1 flex-col">
       <p className="sr-only" role="status">
         {announcement}
       </p>
@@ -138,40 +170,65 @@ export default function NotionImport() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        {/* The real input stays in the tab order (sr-only, not display:none) and is always
-            mounted, so "Import another file" can focus it. The label is what you see; the
-            ring shows only for keyboard focus. `relative` keeps the sr-only input inside the
-            label, so focusing it can't scroll the page. */}
-        <label
-          htmlFor={inputId}
-          className={`btn-soft relative has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-bark ${
-            commit.isPending ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
-          }`}
-        >
-          <Icon name="upload" size={15} />
-          {file && !done ? 'Choose another file' : 'Import from Notion (CSV)'}
-          <input
-            ref={inputRef}
-            id={inputId}
-            type="file"
-            accept=".csv,text/csv"
-            onChange={choose}
-            disabled={commit.isPending}
-            aria-describedby={hintId}
-            className="sr-only"
-          />
-        </label>
-        {file && !done && (
-          <span className="min-w-0 truncate text-sm text-bark-500">{file.name}</span>
+      <div
+        onDragOver={(event) => {
+          event.preventDefault()
+          setOver(true)
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={drop}
+        className={`flex flex-col items-center justify-center rounded-control border-2 border-dashed px-5 text-center transition-colors duration-150 ${
+          file ? 'py-6' : 'min-h-56 flex-1 py-10'
+        } ${over ? 'border-honey-600 bg-honey-50' : 'border-birch-300 bg-white'}`}
+      >
+        <Icon name="file" size={28} className="text-bark-400" />
+        <p className="mt-3 max-w-full truncate font-semibold">
+          {file ? file.name : isDemo() ? 'Try it with a sample file' : 'Drop your CSV here'}
+        </p>
+        <p id={hintId} className="mt-1 mb-4 max-w-[45ch] text-sm text-bark-500">
+          {isDemo()
+            ? 'The demo runs on sample data, so this imports three made-up applications.'
+            : 'You see what will change before anything is saved.'}
+        </p>
+        {isDemo() ? (
+          !file && (
+            <button
+              type="button"
+              className="btn-honey"
+              onClick={() => read(new File([], 'applications_all.csv'))}
+            >
+              <Icon name="upload" size={15} />
+              Use the sample file
+            </button>
+          )
+        ) : (
+          // The real input stays in the tab order (sr-only, not display:none) and is always
+          // mounted, so "Import another file" can focus it. The label is what you see; the
+          // ring shows only for keyboard focus. `relative` keeps the sr-only input inside the
+          // label, so focusing it can't scroll the page.
+          <label
+            htmlFor={inputId}
+            className={`${file ? 'btn-soft' : 'btn-honey'} relative has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-bark ${
+              commit.isPending ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+            }`}
+          >
+            <Icon name="upload" size={15} />
+            {file && !done ? 'Choose another file' : 'Import from Notion (CSV)'}
+            <input
+              ref={inputRef}
+              id={inputId}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={choose}
+              disabled={commit.isPending}
+              aria-describedby={hintId}
+              className="sr-only"
+            />
+          </label>
         )}
       </div>
-      <p id={hintId} className="mt-2 max-w-[65ch] text-sm text-bark-500">
-        In Notion, open your applications database: ••• → Export → Markdown &amp; CSV. Unzip it and
-        pick the file ending in <span className="font-mono">_all.csv</span>.
-      </p>
 
-      {!done && (
+      {!done && file && (
         <div className="mt-4">
           {preview.isPending && <p className="text-sm text-bark-500">Reading the file…</p>}
           {preview.isError && (
@@ -180,10 +237,11 @@ export default function NotionImport() {
             </p>
           )}
           {plan && (
-            <div className="rounded-control bg-birch-50 px-4 py-4 ring-1 ring-birch-200">
-              <p className="mb-2 text-sm font-semibold text-bark">
+            <div>
+              <p className="mb-3 text-sm font-semibold text-bark">
                 Nothing is saved yet. This file:
               </p>
+              <RowsBar preview={plan} />
               <PreviewSummary preview={plan} />
               {!hasWork && (
                 <p className="mt-2 text-sm text-bark-700">

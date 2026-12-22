@@ -22,7 +22,8 @@ from app.config import Settings
 from app.integrations.classifier import ClassifierConfigError, make_classifier
 from app.integrations.gmail_client import has_saved_login
 from app.models import Email, EmailClassification, SyncRun
-from app.schemas.system import StatusCheck, SystemStatus
+from app.schemas.system import CheckState, StatusCheck, SystemStatus
+from app.services.billing import auto_renew_available, checkout_available
 from app.services.review_queue import list_review_queue
 
 logger = logging.getLogger(__name__)
@@ -217,6 +218,31 @@ def check_scheduler(settings: Settings) -> StatusCheck:
     )
 
 
+def check_payments(settings: Settings) -> StatusCheck:
+    """Whether passes can be sold. Reads the settings only; it doesn't call Polar."""
+
+    def result(state: CheckState, message: str, fix: str | None = None) -> StatusCheck:
+        return StatusCheck(id="payments", label="Payments", state=state, message=message, fix=fix)
+
+    if not settings.billing_enabled:
+        return result("off", "Off: every account has full access and there's nothing to buy.")
+    if not checkout_available(settings) or not settings.polar_webhook_secret:
+        return result(
+            "error",
+            "Passes are turned on, but Polar isn't fully set up, so nobody can pay.",
+            "Fill in the POLAR_* settings (docs/deploying.md, section 10).",
+        )
+    if settings.polar_server == "sandbox":
+        return result(
+            "warning",
+            "Polar is in test mode: checkout works, but no real money moves.",
+            "Set POLAR_SERVER=production with the production keys to start selling.",
+        )
+    if not auto_renew_available(settings):
+        return result("ok", "Passes are on sale. Automatic renewal isn't set up.")
+    return result("ok", "Passes and automatic renewal are on sale through Polar.")
+
+
 def _safe(check: Callable[[], StatusCheck], check_id: str, label: str) -> StatusCheck:
     """Run one check; if it raises, report that as its result instead of failing the page."""
     try:
@@ -240,6 +266,7 @@ def get_system_status(db: Session, settings: Settings, now: datetime, user_id: i
         _safe(lambda: check_last_sync(db, settings, now), "last_sync", "Last sync"),
         _safe(lambda: check_review_queue(db, settings, user_id), "review", "Review queue"),
         _safe(lambda: check_scheduler(settings), "scheduler", "Automatic sync"),
+        _safe(lambda: check_payments(settings), "payments", "Payments"),
     ]
     return SystemStatus(checked_at=now, checks=checks)
 

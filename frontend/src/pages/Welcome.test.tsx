@@ -54,6 +54,8 @@ const billing = (enabled: boolean): { body: Billing } => ({
     pass_ends_at: null,
     access_until: '2026-12-24T12:00:00Z',
     can_buy: enabled,
+    can_auto_renew: false,
+    renewal: null,
     purchases: [],
   },
 })

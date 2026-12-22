@@ -11,6 +11,7 @@ from app.models.enums import (
     NextAction,
 )
 from app.models.pass_purchase import PassPurchase
+from app.models.pass_renewal import PassRenewal
 from app.models.preferences import Preferences
 from app.models.status_event import StatusEvent
 from app.models.sync_checkpoint import SyncCheckpoint
@@ -27,6 +28,7 @@ __all__ = [
     "EventSource",
     "NextAction",
     "PassPurchase",
+    "PassRenewal",
     "Preferences",
     "StatusEvent",
     "SyncCheckpoint",

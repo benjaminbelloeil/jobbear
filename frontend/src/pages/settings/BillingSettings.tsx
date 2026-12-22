@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router-dom'
 
 import Icon from '../../components/Icon'
 import AccessTimeline from '../../components/billing/AccessTimeline'
-import OutcomeBreakdown from '../../components/charts/OutcomeBreakdown'
+import AutoRenew from '../../components/billing/AutoRenew'
 import Panel from '../../components/Panel'
 import { SettingsTabSkeleton } from '../../components/states/skeletons'
 import { CHECKOUT_WAIT_MS, hasPurchaseSince, useBilling, useCheckout } from '../../hooks/useBilling'
 import { useEmailActivity } from '../../hooks/useEmailActivity'
 import { errorMessage } from '../../lib/apiErrors'
-import { PASSES, accessAfter, daysLeft, passName } from '../../lib/passes'
+import { money } from '../../lib/money'
+import { PASSES, accessAfter, daysLeft, lastPaid, passName } from '../../lib/passes'
 import { plural } from '../../lib/time'
 import type { Billing, PassKind, PassPurchase } from '../../types'
 
@@ -27,18 +28,23 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
 
 const formatDate = (iso: string) => longDate.format(new Date(iso))
 
-function money(amount: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount / 100)
-  } catch {
-    return `${(amount / 100).toFixed(2)} ${currency.toUpperCase()}`
-  }
+/** What was paid and not refunded, per currency: "$41.00", or "Nothing yet". */
+function totalPaid(paid: PassPurchase[]): string {
+  const totals = new Map<string, number>()
+  for (const { currency, amount } of paid)
+    totals.set(currency, (totals.get(currency) ?? 0) + amount)
+  return (
+    [...totals].map(([currency, amount]) => money(amount, currency)).join(' + ') || 'Nothing yet'
+  )
 }
 
 /** The dark band: where access stands, in words and on a timeline. */
 function Access({ billing }: { billing: Billing }) {
+  const activity = useEmailActivity().data
+  const renewing = billing.renewal?.state === 'on'
   const left = daysLeft(billing.access_until)
   const until = formatDate(billing.access_until)
+  const paid = billing.purchases.filter((purchase) => purchase.refunded_at === null)
   const lines = {
     unlimited: billing.enabled
       ? {
@@ -51,11 +57,15 @@ function Access({ billing }: { billing: Billing }) {
         },
     trial: {
       title: `Free trial: ${plural(left, 'day')} left`,
-      body: `Ends ${until}. No card needed until then.`,
+      body: renewing
+        ? `Your first pass starts ${until}.`
+        : `Ends ${until}. No card needed until then.`,
     },
     pass: {
       title: `Pass active: ${plural(left, 'day')} left`,
-      body: `Runs until ${until}, then stops on its own. Renew any time; the days add up.`,
+      body: renewing
+        ? `Runs until ${until}, then renews automatically.`
+        : `Runs until ${until}, then stops on its own. Buy more any time; the days add up.`,
     },
     expired: {
       title: 'Read-only for now',
@@ -64,22 +74,43 @@ function Access({ billing }: { billing: Billing }) {
   }[billing.state]
 
   return (
-    <section
-      aria-labelledby="access-title"
-      className="rounded-panel bg-bark p-6 text-birch-50 sm:p-7"
-    >
-      <h2 id="access-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
-        {lines.title}
-      </h2>
-      <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-birch-300">{lines.body}</p>
-      {billing.state !== 'unlimited' && <AccessTimeline billing={billing} />}
+    <section aria-labelledby="access-title" className="rounded-panel bg-bark text-birch-50">
+      <div className="p-6 sm:p-7">
+        <h2 id="access-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
+          {lines.title}
+        </h2>
+        <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-birch-300">{lines.body}</p>
+        {billing.state !== 'unlimited' && <AccessTimeline billing={billing} />}
+      </div>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-birch/15 px-6 py-5 sm:grid-cols-4 sm:px-7">
+        {[
+          { label: 'Emails sorted, 30 days', value: activity?.received ?? '–' },
+          { label: 'Statuses updated for you', value: activity?.updated ?? '–' },
+          { label: 'Passes bought', value: paid.length },
+          { label: 'Paid in total', value: totalPaid(paid) },
+        ].map((stat) => (
+          <div key={stat.label}>
+            <dt className="text-xs text-birch-300">{stat.label}</dt>
+            <dd className="mt-1 font-semibold tabular-nums">{stat.value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }
 
 /** Back from the payment page: wait for the webhook, then say it landed. */
-function CheckoutReturn({ billing, since }: { billing: Billing; since: number }) {
-  const landed = hasPurchaseSince(billing, since)
+function CheckoutReturn({
+  billing,
+  since,
+  forRenewal,
+}: {
+  billing: Billing
+  since: number
+  /** Back from turning on automatic renewal: with days left, no payment arrives yet. */
+  forRenewal: boolean
+}) {
+  const landed = forRenewal ? billing.renewal?.state === 'on' : hasPurchaseSince(billing, since)
   // useBilling stops polling after CHECKOUT_WAIT_MS; say so instead of spinning forever.
   const [waitedTooLong, setWaitedTooLong] = useState(false)
   useEffect(() => {
@@ -97,9 +128,8 @@ function CheckoutReturn({ billing, since }: { billing: Billing; since: number })
       >
         <Icon name="clock" size={18} className="mt-0.5 shrink-0" />
         <span>
-          <span className="font-semibold text-bark">Taking longer than usual.</span> Your payment is
-          safe with Polar; reload this page in a minute, or write to support@jobbear.org with your
-          receipt.
+          <span className="font-semibold text-bark">Taking longer than usual.</span> Polar has your
+          details; reload this page in a minute, or write to support@jobbear.org with your receipt.
         </span>
       </p>
     )
@@ -117,7 +147,11 @@ function CheckoutReturn({ billing, since }: { billing: Billing; since: number })
         className={`mt-0.5 shrink-0 ${landed ? '' : 'animate-spin motion-reduce:animate-none'}`}
       />
       <span>
-        {landed ? (
+        {forRenewal ? (
+          <span className="font-semibold text-bark">
+            {landed ? 'Automatic renewal is on.' : 'Turning on automatic renewal…'}
+          </span>
+        ) : landed ? (
           <>
             <span className="font-semibold text-bark">Pass added.</span> Thanks for backing JobBear.
           </>
@@ -134,7 +168,9 @@ function CheckoutReturn({ billing, since }: { billing: Billing; since: number })
 
 export default function BillingSettings() {
   const [params, setParams] = useSearchParams()
-  const returned = params.get('checkout') === 'success'
+  const checkoutParam = params.get('checkout')
+  const forRenewal = checkoutParam === 'renewal'
+  const returned = checkoutParam === 'success' || forRenewal
   // Polar appends a customer_session_token (a sign-in to its customer portal) to the
   // return URL. We never use it, so drop it before it sits in the browser history.
   useEffect(() => {
@@ -146,7 +182,11 @@ export default function BillingSettings() {
   // When the user came back from paying; purchases from then on count as "this one".
   // A minute of slack covers a webhook that landed before the redirect finished.
   const [since] = useState(() => Date.now() - 60_000)
-  const billing = useBilling({ waitingForPayment: returned, since })
+  const billing = useBilling({
+    waitingForPayment: returned && !forRenewal,
+    waitingForRenewal: forRenewal,
+    since,
+  })
   const checkout = useCheckout()
   const [buying, setBuying] = useState<PassKind | null>(null)
 
@@ -176,8 +216,11 @@ export default function BillingSettings() {
 
   return (
     <div className="space-y-6">
-      {returned && <CheckoutReturn billing={data} since={since} />}
+      {returned && <CheckoutReturn billing={data} since={since} forRenewal={forRenewal} />}
       <Access billing={data} />
+      {(data.renewal || (data.can_auto_renew && data.state !== 'unlimited')) && (
+        <AutoRenew billing={data} />
+      )}
       {data.can_buy ? (
         <Renew
           billing={data}
@@ -198,10 +241,7 @@ export default function BillingSettings() {
           </Panel>
         )
       )}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Usage />
-        <Payments purchases={data.purchases} enabled={data.enabled} />
-      </div>
+      <Payments purchases={data.purchases} enabled={data.enabled} />
     </div>
   )
 }
@@ -218,135 +258,80 @@ function Renew({
   onBuy: (kind: PassKind) => void
   error: string | null
 }) {
-  const paid = billing.purchases.filter((purchase) => purchase.refunded_at === null)
-  const verb = paid.length > 0 ? 'Renew' : 'Buy'
+  const verb = billing.purchases.length > 0 ? 'Renew' : 'Buy'
   return (
-    <Panel
-      title={paid.length > 0 ? 'Renew your pass' : 'Choose a pass'}
-      icon="refresh"
-      description="One payment each time. JobBear never charges you again by itself."
-    >
-      <ul className="grid gap-4 md:grid-cols-2">
+    <section aria-labelledby="buy-title" className="panel">
+      <div className="p-5 pb-0 sm:p-6 sm:pb-0">
+        <h2 id="buy-title" className="text-lg font-bold tracking-tight">
+          {verb === 'Renew' ? 'Renew once' : 'Choose a pass'}
+        </h2>
+        <p className="mt-0.5 max-w-[65ch] text-sm text-bark-500">
+          One payment, no strings.{' '}
+          {(billing.state === 'trial' || billing.state === 'pass') &&
+            'New days start when your current ones end, so buying early loses nothing.'}
+        </p>
+      </div>
+      <ul className="mt-5 grid border-t border-birch-200 max-md:divide-y max-md:divide-birch-200 md:grid-cols-2 md:divide-x md:divide-birch-200">
         {PASSES.map((pass) => {
-          const last = paid.find((purchase) => purchase.kind === pass.kind)
+          const last = lastPaid(billing, pass.kind)
           return (
-            <li
-              key={pass.kind}
-              className={`flex flex-col rounded-control p-5 ${
-                pass.featured
-                  ? 'bg-honey-50 ring-2 ring-honey ring-inset'
-                  : 'bg-white ring-1 ring-birch-300 ring-inset'
-              }`}
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h3 className="font-display text-xl font-bold">{pass.name}</h3>
+            <li key={pass.kind} className="flex flex-col p-5 sm:p-6">
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-base font-bold">{pass.name}</h3>
                 {pass.featured && (
                   <span className="rounded-full bg-honey px-2.5 py-0.5 text-xs font-semibold">
                     Best value
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-sm text-bark-700">
-                {pass.days} days. {pass.blurb}
+              <p className="mt-3 font-display text-4xl font-bold tracking-tight">
+                {pass.days} days
               </p>
-              <dl className="mt-4 mb-5 space-y-1.5 text-sm">
-                {billing.state !== 'unlimited' && (
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-bark-700">Access would run until</dt>
-                    <dd className="font-semibold">
-                      {shortDate.format(accessAfter(billing, pass.days))}
-                    </dd>
-                  </div>
-                )}
-                <div className="flex justify-between gap-4">
-                  <dt className="text-bark-700">{last ? 'You paid last time' : 'Price'}</dt>
-                  <dd className="font-semibold tabular-nums">
-                    {last ? money(last.amount, last.currency) : 'Shown before you pay'}
-                  </dd>
-                </div>
-              </dl>
-              <button
-                type="button"
-                className={`mt-auto ${pass.featured ? 'btn-honey' : 'btn-primary'}`}
-                disabled={buying !== null}
-                aria-busy={buying === pass.kind}
-                onClick={() => onBuy(pass.kind)}
-              >
-                {buying === pass.kind ? (
-                  <>
-                    <Icon
-                      name="loader"
-                      size={15}
-                      className="animate-spin motion-reduce:animate-none"
-                    />
-                    Opening checkout…
-                  </>
-                ) : (
-                  `${verb} ${pass.days} days`
-                )}
-              </button>
+              <p className="mt-2 text-sm text-bark-700">
+                {billing.state === 'unlimited'
+                  ? pass.blurb
+                  : `Takes you to ${shortDate.format(accessAfter(billing, pass.days))}. ${pass.blurb}`}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+                <button
+                  type="button"
+                  className={pass.featured ? 'btn-honey' : 'btn-primary'}
+                  disabled={buying !== null}
+                  aria-busy={buying === pass.kind}
+                  onClick={() => onBuy(pass.kind)}
+                >
+                  {buying === pass.kind ? (
+                    <>
+                      <Icon
+                        name="loader"
+                        size={15}
+                        className="animate-spin motion-reduce:animate-none"
+                      />
+                      Opening checkout…
+                    </>
+                  ) : (
+                    `${verb} ${pass.days} days`
+                  )}
+                </button>
+                <span className="text-sm text-bark-500">
+                  {last
+                    ? `You paid ${money(last.amount, last.currency)} last time`
+                    : 'Price shown before you pay'}
+                </span>
+              </div>
             </li>
           )
         })}
       </ul>
       {error && (
-        <p role="alert" className="mt-4 text-sm text-berry">
+        <p role="alert" className="px-5 pb-4 text-sm font-medium text-berry sm:px-6">
           {error} Nothing was charged; try again in a moment.
         </p>
       )}
-      <p className="mt-4 text-sm text-bark-500">
-        {(billing.state === 'trial' || billing.state === 'pass') &&
-          'New days start when your current ones end, so renewing early loses nothing. '}
+      <p className="border-t border-birch-200 px-5 py-4 text-sm text-bark-500 sm:px-6">
         Polar handles the payment. JobBear never sees your card.
       </p>
-    </Panel>
-  )
-}
-
-/** What the pass did for you this month. */
-function Usage() {
-  const activity = useEmailActivity()
-  const data = activity.data
-  return (
-    <Panel title="What JobBear did for you" icon="chart" description="Over the last 30 days.">
-      {activity.isError ? (
-        <p className="text-sm text-bark-700">
-          Couldn’t load your numbers.{' '}
-          <button
-            type="button"
-            className="font-semibold text-bark underline underline-offset-2"
-            onClick={() => void activity.refetch()}
-          >
-            Try again
-          </button>
-        </p>
-      ) : !data ? (
-        <div className="h-56" aria-busy="true" aria-label="Counting" />
-      ) : data.received === 0 ? (
-        <p className="text-sm leading-relaxed text-bark-500">
-          No email yet. Set up forwarding under Email, and what JobBear sorts for you is counted
-          here.
-        </p>
-      ) : (
-        <>
-          <p className="mb-4 text-sm text-bark-700">
-            Sorted <span className="font-semibold text-bark">{plural(data.received, 'email')}</span>
-            {data.updated > 0 && (
-              <>
-                {' '}
-                and updated{' '}
-                <span className="font-semibold text-bark">
-                  {plural(data.updated, 'application status', 'application statuses')}
-                </span>{' '}
-                without you
-              </>
-            )}
-            .
-          </p>
-          <OutcomeBreakdown activity={data} />
-        </>
-      )}
-    </Panel>
+    </section>
   )
 }
 
@@ -363,15 +348,11 @@ function purchaseState(purchase: PassPurchase, now: number) {
 function Payments({ purchases, enabled }: { purchases: PassPurchase[]; enabled: boolean }) {
   // One clock for the whole table, read once: a render must not depend on the time it runs.
   const [now] = useState(() => Date.now())
-  const totals = new Map<string, number>()
-  for (const purchase of purchases)
-    if (!purchase.refunded_at)
-      totals.set(purchase.currency, (totals.get(purchase.currency) ?? 0) + purchase.amount)
+  const paid = purchases.filter((purchase) => purchase.refunded_at === null)
 
   return (
     <Panel
       title="Payments"
-      icon="list"
       description={enabled ? 'Every pass you bought and the days it covers.' : undefined}
     >
       {purchases.length === 0 ? (
@@ -407,7 +388,8 @@ function Payments({ purchases, enabled }: { purchases: PassPurchase[]; enabled: 
                     <th scope="row" className="px-5 py-3 text-left font-semibold sm:px-6">
                       {passName(purchase.kind)}
                       <span className="block text-xs font-normal text-bark-500">
-                        Bought {shortDate.format(new Date(purchase.created_at))}
+                        {purchase.automatic ? 'Renewed' : 'Bought'}{' '}
+                        {shortDate.format(new Date(purchase.created_at))}
                       </span>
                     </th>
                     <td className="py-3 pr-4 text-bark-700">
@@ -434,14 +416,14 @@ function Payments({ purchases, enabled }: { purchases: PassPurchase[]; enabled: 
                 )
               })}
             </tbody>
-            {totals.size > 0 && (
+            {paid.length > 0 && (
               <tfoot>
                 <tr className="border-t border-birch-300">
                   <th scope="row" colSpan={3} className="px-5 pt-3 text-left font-medium sm:px-6">
                     Total paid
                   </th>
                   <td className="px-5 pt-3 text-right font-semibold tabular-nums sm:px-6">
-                    {[...totals].map(([currency, amount]) => money(amount, currency)).join(' + ')}
+                    {totalPaid(paid)}
                   </td>
                 </tr>
               </tfoot>

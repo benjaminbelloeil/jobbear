@@ -97,6 +97,10 @@ class Settings(BaseSettings):
     # Product ids of the two one-time products in Polar's dashboard.
     polar_product_pass_30: str = ""
     polar_product_pass_90: str = ""
+    # Product ids of the two recurring products (every 30 and every 90 days). Both empty =
+    # passes still sell, but Settings doesn't offer automatic renewal.
+    polar_product_renew_30: str = ""
+    polar_product_renew_90: str = ""
 
     # Jobs
     scheduler_enabled: bool = False

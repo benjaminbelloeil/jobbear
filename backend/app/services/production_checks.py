@@ -69,4 +69,9 @@ def production_problems(settings: Settings) -> list[str]:
                 f"BILLING_ENABLED is on but {', '.join(missing)} is empty: nobody could "
                 "buy a pass, and every trial would end in a dead end."
             )
+        if bool(settings.polar_product_renew_30) != bool(settings.polar_product_renew_90):
+            problems.append(
+                "Set both POLAR_PRODUCT_RENEW_30 and POLAR_PRODUCT_RENEW_90, or neither: "
+                "automatic renewal is only offered with both."
+            )
     return problems

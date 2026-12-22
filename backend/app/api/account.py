@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
+from app.api.billing import Provider
 from app.api.deps import CurrentUser, DbSession
 from app.models import User
 from app.schemas.account import AccountDelete, AccountRead, AccountUpdate
@@ -15,6 +16,7 @@ from app.services.account import (
     export_data,
     update_name,
 )
+from app.services.billing import PaymentProviderError
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -48,18 +50,28 @@ def export_account(db: DbSession, user: CurrentUser) -> JSONResponse:
 @router.post(
     "/delete",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={400: {"description": "The typed email isn't this account's."}},
+    responses={
+        400: {"description": "The typed email isn't this account's."},
+        502: {"description": "Automatic renewal couldn't be stopped, so nothing was deleted."},
+    },
 )
-def delete_my_account(payload: AccountDelete, db: DbSession, user: CurrentUser) -> None:
+def delete_my_account(
+    payload: AccountDelete, db: DbSession, user: CurrentUser, provider: Provider
+) -> None:
     """Delete your account and everything in it, for good.
 
     A POST with a body, not DELETE: the typed email has to travel in the body (never in a
     URL, which ends up in logs), and some proxies drop the body of a DELETE.
     """
     try:
-        delete_account(db, user, payload.confirm_email)
+        delete_account(db, user, payload.confirm_email, provider)
     except ConfirmationMismatchError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="That isn't this account's email. Nothing was deleted.",
+        ) from e
+    except PaymentProviderError as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Automatic renewal couldn't be stopped, so nothing was deleted. Try again.",
         ) from e

@@ -2,7 +2,11 @@
 
 The model, in plain words:
 
-- A pass is a one-time payment for 30 or 90 days. No subscription, nothing renews.
+- A pass is a one-time payment for 30 or 90 days. By default nothing renews.
+- A user can turn automatic renewal on. That is a subscription at the provider whose first
+  charge waits until the days they already have run out. Each charge arrives as a paid
+  order and adds a pass like any other, so the subscription itself never grants access
+  (`pass_renewals` only remembers when the next charge is and whether it was turned off).
 - Every account starts with a 7-day trial, set by the database when the row is created
   (`users.trial_ends_at`). No card, nothing at the payment provider.
 - `users.pass_ends_at` is where the paid days end. Buying adds the pass's days on top of
@@ -30,8 +34,14 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import PassPurchase, User
-from app.schemas.billing import AccessState, BillingRead, PassPurchaseRead
+from app.models import PassPurchase, PassRenewal, User
+from app.schemas.billing import (
+    AccessState,
+    BillingRead,
+    PassPurchaseRead,
+    RenewalRead,
+    RenewalState,
+)
 from app.services.magic_link import owner_email
 
 logger = logging.getLogger(__name__)
@@ -60,6 +70,23 @@ class OrderEvent:
     user_id: int | None
     amount: int  # smallest currency unit (cents)
     currency: str
+    automatic: bool = False  # charged by a renewal, not bought by hand
+
+
+@dataclass(frozen=True)
+class RenewalEvent:
+    """The state of a user's automatic renewal, from a webhook or from a call we made."""
+
+    subscription_id: str
+    product_id: str
+    user_id: int | None
+    amount: int
+    currency: str
+    next_charge_at: datetime | None
+    cancel_at_period_end: bool
+    payment_failed: bool
+    ended_at: datetime | None
+    updated_at: datetime
 
 
 class PaymentProviderError(Exception):
@@ -75,16 +102,36 @@ class OrderNotRecordedError(Exception):
     the endpoint answers non-2xx so the provider retries after the payment has landed."""
 
 
+class RenewalAlreadyOnError(Exception):
+    """This account already renews automatically: a second subscription would charge twice."""
+
+
+class NoRenewalError(Exception):
+    """There is no automatic renewal to turn off or back on."""
+
+
 class PaymentProvider(Protocol):
     name: str
 
     def create_checkout(
-        self, *, product_id: str, user_id: int, email: str, success_url: str
+        self,
+        *,
+        product_id: str,
+        user_id: int,
+        email: str,
+        success_url: str,
+        first_charge_in_days: int = 0,
     ) -> str: ...
+
+    def set_renewal(self, subscription_id: str, *, enabled: bool) -> RenewalEvent: ...
+
+    def end_renewal(self, subscription_id: str) -> None: ...
+
+    def customer_portal(self, *, user_id: int, return_url: str) -> str: ...
 
     def parse_webhook(
         self, body: bytes, headers: Mapping[str, str], now: datetime
-    ) -> OrderEvent | None: ...
+    ) -> OrderEvent | RenewalEvent | None: ...
 
 
 # --- Access -----------------------------------------------------------------------------
@@ -150,10 +197,19 @@ def product_id_for(kind: PassKind, settings: Settings) -> str:
     }[kind]
 
 
+def renewal_product_id_for(kind: PassKind, settings: Settings) -> str:
+    return {
+        PassKind.PASS_30: settings.polar_product_renew_30,
+        PassKind.PASS_90: settings.polar_product_renew_90,
+    }[kind]
+
+
 def kind_for_product(product_id: str, settings: Settings) -> PassKind | None:
+    """Which pass a product sells, bought by hand or charged by a renewal."""
+    if not product_id:
+        return None
     for kind in PassKind:
-        configured = product_id_for(kind, settings)
-        if configured and configured == product_id:
+        if product_id in (product_id_for(kind, settings), renewal_product_id_for(kind, settings)):
             return kind
     return None
 
@@ -173,13 +229,107 @@ def start_checkout(
     """The provider's payment page for this pass. The buyer comes back to Settings."""
     if not checkout_available(settings):
         raise PaymentProviderError("Passes aren't on sale on this server.")
-    success_url = f"{settings.app_url.rstrip('/')}/settings?tab=billing&checkout=success"
     return provider.create_checkout(
         product_id=product_id_for(kind, settings),
         user_id=user.id,
         email=user.email,
-        success_url=success_url,
+        success_url=_billing_page(settings, "&checkout=success"),
     )
+
+
+def _billing_page(settings: Settings, query: str = "") -> str:
+    return f"{settings.app_url.rstrip('/')}/settings?tab=billing{query}"
+
+
+# --- Automatic renewal ------------------------------------------------------------------
+
+
+def auto_renew_available(settings: Settings) -> bool:
+    return bool(
+        checkout_available(settings)
+        and settings.polar_product_renew_30
+        and settings.polar_product_renew_90
+    )
+
+
+def live_renewal(db: Session, user_id: int) -> PassRenewal | None:
+    """The renewal that hasn't ended, turned off or not. At most one (unique index)."""
+    return db.scalar(
+        select(PassRenewal).where(PassRenewal.user_id == user_id, PassRenewal.ended_at.is_(None))
+    )
+
+
+def start_auto_renew(
+    db: Session,
+    provider: PaymentProvider,
+    user: User,
+    kind: PassKind,
+    settings: Settings,
+    now: datetime,
+) -> str:
+    """The payment page where the user saves a card for automatic renewal.
+
+    Nothing is charged while they still have days: the first charge waits that many whole
+    days. Rounded down, so it lands up to a day before access ends, never after; the pass
+    it buys starts where the old one ends, so no day is lost. With no full day left, the
+    first charge is now.
+    """
+    if not auto_renew_available(settings):
+        raise PaymentProviderError("Automatic renewal isn't available on this server.")
+    if live_renewal(db, user.id) is not None:
+        raise RenewalAlreadyOnError
+    return provider.create_checkout(
+        product_id=renewal_product_id_for(kind, settings),
+        user_id=user.id,
+        email=user.email,
+        success_url=_billing_page(settings, "&checkout=renewal"),
+        first_charge_in_days=max(0, (access_until(user) - now).days),
+    )
+
+
+def set_auto_renew(
+    db: Session,
+    provider: PaymentProvider,
+    user: User,
+    enabled: bool,
+    settings: Settings,
+    now: datetime,
+) -> None:
+    """Turn renewal off, or back on before the period ends. Paid days are never touched.
+
+    The provider is told first and our row follows its answer: if the call fails, we never
+    show "off" while the card would still be charged.
+    """
+    renewal = live_renewal(db, user.id)
+    if renewal is None:
+        raise NoRenewalError
+    if renewal.payment_failed and not enabled:
+        # "Stop at the end of the period" would leave the failed charge being retried for
+        # up to three weeks. The user said stop, so end it now: no paid days hang on it.
+        provider.end_renewal(renewal.provider_subscription_id)
+        renewal.ended_at = now
+        db.commit()
+        return
+    event = provider.set_renewal(renewal.provider_subscription_id, enabled=enabled)
+    apply_renewal_event(db, provider.name, event, settings)
+
+
+def stop_renewal_for_deletion(db: Session, provider: PaymentProvider, user: User) -> None:
+    """End the subscription before its account is deleted, or the card keeps being charged.
+
+    Raises PaymentProviderError if the provider can't be reached: the caller must then not
+    delete the account, since our row is the only link to the subscription.
+    """
+    renewal = live_renewal(db, user.id)
+    if renewal is not None:
+        provider.end_renewal(renewal.provider_subscription_id)
+
+
+def open_portal(provider: PaymentProvider, user: User, settings: Settings) -> str:
+    """The provider's page for changing the card and downloading receipts."""
+    if not checkout_available(settings):
+        raise PaymentProviderError("Payments aren't set up on this server.")
+    return provider.customer_portal(user_id=user.id, return_url=_billing_page(settings))
 
 
 # --- Webhook ----------------------------------------------------------------------------
@@ -234,6 +384,7 @@ def record_paid_order(
             provider_order_id=event.order_id,
             kind=kind.value,
             days=days,
+            automatic=event.automatic,
             amount=event.amount,
             currency=event.currency,
             starts_at=starts_at,
@@ -249,6 +400,68 @@ def record_paid_order(
     db.commit()
     logger.info("User %s bought %s, access until %s", user.id, kind.value, ends_at)
     return "extended"
+
+
+def apply_renewal_event(
+    db: Session, provider: str, event: RenewalEvent, settings: Settings
+) -> Literal["updated", "stale", "ignored"]:
+    """Copy the provider's subscription state into `pass_renewals`. Safe to repeat.
+
+    Webhooks can arrive out of order, so "turned off" could be followed by an older "on".
+    Each event carries the time the provider last changed the subscription; one older than
+    what we stored is skipped.
+    """
+    kind = kind_for_product(event.product_id, settings)
+    if kind is None:
+        logger.warning(
+            "Subscription %s is for unknown product %s", event.subscription_id, event.product_id
+        )
+        return "ignored"
+    user = _lock_user(db, event.user_id)
+    if user is None:
+        # Expected right after an account is deleted. Otherwise someone may be paying for an
+        # account we can't find: the error log makes it visible.
+        level = logging.INFO if event.ended_at else logging.ERROR
+        logger.log(level, "Subscription %s names no known user", event.subscription_id)
+        db.commit()
+        return "ignored"
+
+    renewal = db.scalar(
+        select(PassRenewal).where(
+            PassRenewal.provider == provider,
+            PassRenewal.provider_subscription_id == event.subscription_id,
+        )
+    )
+    if renewal is not None and event.updated_at < renewal.provider_updated_at:
+        db.commit()  # releases the row lock
+        return "stale"
+    if renewal is None:
+        other = live_renewal(db, user.id)
+        if other is not None and event.ended_at is None:
+            # Two subscriptions at once would charge twice. We refuse a second checkout and
+            # Polar allows one per customer, so this needs a person: cancel one there.
+            logger.error(
+                "User %s has two live subscriptions: %s and %s",
+                user.id,
+                other.provider_subscription_id,
+                event.subscription_id,
+            )
+            db.commit()
+            return "ignored"
+        renewal = PassRenewal(
+            user_id=user.id, provider=provider, provider_subscription_id=event.subscription_id
+        )
+        db.add(renewal)
+    renewal.kind = kind.value
+    renewal.amount = event.amount
+    renewal.currency = event.currency
+    renewal.next_charge_at = event.next_charge_at
+    renewal.cancel_at_period_end = event.cancel_at_period_end
+    renewal.payment_failed = event.payment_failed
+    renewal.ended_at = event.ended_at
+    renewal.provider_updated_at = event.updated_at
+    db.commit()
+    return "updated"
 
 
 def record_refund(db: Session, provider: str, order_id: str, now: datetime) -> WebhookOutcome:
@@ -299,6 +512,23 @@ def _lock_user(db: Session, user_id: int | None) -> User | None:
 # --- What the Settings page shows -------------------------------------------------------
 
 
+def _renewal_read(renewal: PassRenewal | None) -> RenewalRead | None:
+    if renewal is None:
+        return None
+    state: RenewalState = "on"
+    if renewal.payment_failed:
+        state = "payment_failed"
+    elif renewal.cancel_at_period_end:
+        state = "canceled"
+    return RenewalRead(
+        kind=PassKind(renewal.kind).value,
+        state=state,
+        amount=renewal.amount,
+        currency=renewal.currency,
+        next_charge_at=renewal.next_charge_at,
+    )
+
+
 def billing_status(db: Session, user: User, settings: Settings, now: datetime) -> BillingRead:
     purchases = db.scalars(
         select(PassPurchase)
@@ -314,5 +544,7 @@ def billing_status(db: Session, user: User, settings: Settings, now: datetime) -
         pass_ends_at=user.pass_ends_at,
         access_until=access_until(user),
         can_buy=checkout_available(settings),
+        can_auto_renew=auto_renew_available(settings),
+        renewal=_renewal_read(live_renewal(db, user.id)),
         purchases=[PassPurchaseRead.model_validate(p) for p in purchases],
     )
