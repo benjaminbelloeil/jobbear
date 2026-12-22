@@ -67,7 +67,7 @@ function TurnOn({ billing }: { billing: Billing }) {
           {first
             ? `Turn it on and nothing is charged until ${date.format(first)}, when your current days run out.`
             : 'Your days have run out, so turning it on charges the first pass today.'}{' '}
-          You can cancel any time.
+          We email you a week before each charge, and you can cancel any time.
         </p>
         <fieldset className="mt-4">
           <legend className="sr-only">Renew every</legend>
@@ -137,7 +137,7 @@ function Manage({ billing, renewal }: { billing: Billing; renewal: Renewal }) {
             ? 'Your last charge didn’t go through. Polar keeps retrying for a few weeks. Update your card, or cancel to stop it now.'
             : canceled
               ? `You won’t be charged again. The days you paid for stay yours until ${until}.`
-              : 'Polar charges your card and the new days are added after your current ones.'}
+              : 'Polar charges your card and the new days are added after your current ones. We email you a week before.'}
         </p>
         {!canceled && (
           <dl className="mt-4 flex flex-wrap gap-x-10 gap-y-3 text-sm">

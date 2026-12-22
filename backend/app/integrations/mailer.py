@@ -1,4 +1,4 @@
-"""Send the emails of the sign-in form: the magic link, or the "no account" notice.
+"""Send JobBear's emails: the magic link, the "no account" notice, the renewal reminder.
 
 Two providers (settings.email_provider):
     - "log": write the link to the server log instead of sending anything. For local
@@ -9,10 +9,12 @@ Two providers (settings.email_provider):
 """
 
 import logging
+from datetime import datetime
 
 import httpx
 
 from app.config import Settings
+from app.integrations.renewal_email import build_renewal_reminder_email
 from app.integrations.sign_in_email import (
     SignInEmail,
     build_no_account_email,
@@ -48,13 +50,46 @@ def send_no_account_notice(settings: Settings, to: str, signup_url: str) -> None
     _send(settings, to, build_no_account_email(signup_url, settings.app_url))
 
 
-def _send(settings: Settings, to: str, email: SignInEmail) -> None:
+def send_renewal_reminder(
+    settings: Settings,
+    to: str,
+    *,
+    days: int,
+    amount: int,
+    currency: str,
+    charge_at: datetime,
+    key: str,
+) -> None:
+    """Tell `to` about the coming automatic charge. Raises EmailNotSentError.
+
+    `key` names this one reminder: Resend sends only one email per key within 24 hours, so
+    trying again after a lost answer can't deliver it twice.
+    """
+    if settings.email_provider == "log":
+        logger.warning("Renewal reminder (EMAIL_PROVIDER=log) for the charge on %s", charge_at)
+        return
+    app_url = settings.app_url.rstrip("/")
+    email = build_renewal_reminder_email(
+        days=days,
+        amount=amount,
+        currency=currency,
+        charge_at=charge_at,
+        manage_url=f"{app_url}/settings?tab=billing",
+        app_url=app_url,
+    )
+    _send(settings, to, email, key=key)
+
+
+def _send(settings: Settings, to: str, email: SignInEmail, key: str | None = None) -> None:
     if not settings.resend_api_key:
         raise EmailNotSentError("EMAIL_PROVIDER=resend but RESEND_API_KEY is not set")
+    headers = {"Authorization": f"Bearer {settings.resend_api_key}"}
+    if key:
+        headers["Idempotency-Key"] = key
     try:
         response = httpx.post(
             RESEND_URL,
-            headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+            headers=headers,
             json={
                 "from": settings.email_from,
                 "to": [to],

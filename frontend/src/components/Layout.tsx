@@ -21,6 +21,7 @@ import {
   SettingsSkeleton,
   type SettingsTab,
 } from './states/skeletons'
+import RenewalToast from './RenewalToast'
 import Sidebar, { RAIL_PADDING } from './Sidebar'
 
 export default function Layout() {
@@ -108,6 +109,7 @@ export default function Layout() {
           </Suspense>
         </div>
       </main>
+      <RenewalToast />
     </div>
   )
 }

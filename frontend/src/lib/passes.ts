@@ -93,6 +93,19 @@ export function accessSpans(billing: Billing): AccessSpan[] {
   return spans.filter((span) => span.end > span.start).sort((a, b) => a.start - b.start)
 }
 
+/** How long before an automatic charge people are told (services/renewal_reminders.py). */
+export const REMIND_DAYS = 7
+
+/** The automatic charge coming within a week, if there is one. */
+export function upcomingCharge(billing: Billing | undefined, now = Date.now()) {
+  const renewal = billing?.renewal
+  if (renewal?.state !== 'on' || !renewal.next_charge_at) return null
+  const at = new Date(renewal.next_charge_at)
+  const left = at.getTime() - now
+  if (left <= 0 || left > REMIND_DAYS * DAY_MS) return null
+  return { at, amount: renewal.amount, currency: renewal.currency }
+}
+
 /** The banner shows from this many days before access ends. */
 export const ENDING_SOON_DAYS = 3
 

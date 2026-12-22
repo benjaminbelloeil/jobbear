@@ -64,6 +64,9 @@ POLAR_READY: dict[str, Any] = {
 }
 
 
+RENEWALS = {"polar_product_renew_30": "r30", "polar_product_renew_90": "r90"}
+
+
 def test_open_sign_up_with_passes_on_sale_is_fine() -> None:
     assert production_problems(cfg(signup_open=True, **POLAR_READY)) == []
 
@@ -113,5 +116,16 @@ def test_automatic_renewal_needs_both_products_or_neither() -> None:
     assert production_problems(cfg(**POLAR_READY)) == []
     half = production_problems(cfg(**{**POLAR_READY, "polar_product_renew_30": "r30"}))
     assert any("POLAR_PRODUCT_RENEW_90" in problem for problem in half)
-    both = {"polar_product_renew_30": "r30", "polar_product_renew_90": "r90"}
-    assert production_problems(cfg(**{**POLAR_READY, **both})) == []
+    assert production_problems(cfg(**{**POLAR_READY, **RENEWALS, "scheduler_enabled": True})) == []
+
+
+def test_automatic_renewal_needs_the_scheduler_that_sends_reminders() -> None:
+    [problem] = production_problems(cfg(**{**POLAR_READY, **RENEWALS, "scheduler_enabled": False}))
+    assert "SCHEDULER_ENABLED" in problem
+
+
+def test_strangers_email_never_goes_through_the_free_gemini_plan() -> None:
+    open_on_gemini = {**POLAR_READY, "signup_open": True, "ai_provider": "gemini"}
+    [problem] = production_problems(cfg(**open_on_gemini))
+    assert "GEMINI_PAID_PLAN" in problem
+    assert production_problems(cfg(**open_on_gemini, gemini_paid_plan=True)) == []

@@ -6,6 +6,8 @@ Jobs:
       services.email_sync. When settings.gmail_enabled, new emails are first fetched from
       Gmail (read-only, services.gmail_sync); forwarded emails are already stored.
     - ghosting: once a day. Calls services.ghosting.mark_ghosted.
+    - renewal_reminders: every hour, only with BILLING_ENABLED. Emails people a week before
+      automatic renewal charges them (services.renewal_reminders).
 
 Each job opens its own session with SessionLocal() (not get_db: there is no request)
 and must close it. Enabled only when settings.scheduler_enabled is true (see main.py
@@ -39,6 +41,7 @@ from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
 from app.services.gmail_sync import default_gmail_query, fetch_gmail
 from app.services.magic_link import get_owner, owner_email
+from app.services.renewal_reminders import send_renewal_reminders
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +49,7 @@ logger = logging.getLogger(__name__)
 # instead of adding a second copy if create_scheduler's jobs are ever added again.
 EMAIL_SYNC_JOB_ID = "email_sync"
 GHOSTING_JOB_ID = "ghosting"
+RENEWAL_REMINDERS_JOB_ID = "renewal_reminders"
 
 # Ghosting runs once a day at this UTC hour. 06:00 UTC is early morning in Europe and the
 # middle of the night in the Americas, so the dashboard is fresh before the user opens it.
@@ -56,6 +60,7 @@ GHOSTING_HOUR_UTC = 6
 # late. A daily job gets a wide window: missing a day's ghosting is worse than running late.
 EMAIL_SYNC_MISFIRE_GRACE_SECONDS = 5 * 60
 GHOSTING_MISFIRE_GRACE_SECONDS = 6 * 60 * 60
+RENEWAL_REMINDERS_MISFIRE_GRACE_SECONDS = 30 * 60
 
 # How long the scheduled sync waits for a running "Sync now" before giving up its turn. A
 # click covers one account, so skipping at once would leave everyone else's email waiting
@@ -210,12 +215,24 @@ def scheduled_ghosting() -> None:
     logger.info("Ghosting: %d application(s) marked ghosted", ghosted)
 
 
+def scheduled_renewal_reminders() -> None:
+    """The scheduler's reminder job, with every error logged and swallowed."""
+    try:
+        with SessionLocal() as db:
+            sent = send_renewal_reminders(db, settings, datetime.now(UTC))
+    except Exception:
+        logger.exception("Renewal reminders failed; the next run will retry")
+        return
+    if sent:
+        logger.info("Renewal reminders: %d sent", sent)
+
+
 def create_scheduler() -> BackgroundScheduler:
-    """Create a BackgroundScheduler (UTC) with the email_sync and ghosting jobs registered.
+    """Create a BackgroundScheduler (UTC) with the jobs registered.
 
     Not started: main.py's lifespan calls start() and shutdown().
 
-    Options on both jobs:
+    Options on every job:
         max_instances=1: never two copies of the same job at once. If a sync is still
             running when the next one is due, APScheduler skips the new one.
         coalesce=True: if several runs were missed (the process was asleep), run once
@@ -244,4 +261,15 @@ def create_scheduler() -> BackgroundScheduler:
         coalesce=True,
         misfire_grace_time=GHOSTING_MISFIRE_GRACE_SECONDS,
     )
+    if settings.billing_enabled:
+        scheduler.add_job(
+            scheduled_renewal_reminders,
+            trigger=IntervalTrigger(hours=1, timezone=UTC),
+            id=RENEWAL_REMINDERS_JOB_ID,
+            name="Renewal reminders",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=RENEWAL_REMINDERS_MISFIRE_GRACE_SECONDS,
+        )
     return scheduler
