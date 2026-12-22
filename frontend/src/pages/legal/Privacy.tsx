@@ -1,0 +1,328 @@
+import { Link } from 'react-router-dom'
+
+import { REPO_URL } from '../../components/landing/siteLinks'
+import Fact from '../../components/legal/Fact'
+import LegalPage, { type LegalSection } from '../../components/legal/LegalPage'
+import { LEGAL } from './legal'
+
+/**
+ * Keep every sentence true to the code. Where each claim comes from:
+ * - what is stored: backend/app/models, services/email_intake.py
+ * - what the AI gets: integrations/classifier.py (subject + 500-character snippet)
+ * - export and delete: services/account.py
+ * - crash reports: integrations/error_tracking.py, src/errorTracking.ts
+ * - waitlist: worker/waitlist.ts
+ * A new service that sees user data must be added to COMPANIES.
+ * PrivacyEs.tsx is the same page in Spanish: change both together.
+ */
+
+const COMPANIES = [
+  {
+    name: 'Railway',
+    does: 'Runs the app and its database',
+    sees: 'everything in your account, plus server logs',
+  },
+  {
+    name: 'Cloudflare',
+    does: 'Serves the website, receives forwarded email, stores the waitlist',
+    sees: 'emails as they pass through, waitlist entries, your IP address',
+  },
+  {
+    name: 'Google (Gemini API)',
+    does: 'AI that sorts your emails',
+    sees: 'the subject and first 500 characters of each email',
+  },
+  {
+    name: 'Anthropic (Claude API)',
+    does: 'AI that sorts your emails when we use it instead of Gemini',
+    sees: 'the subject and first 500 characters of each email',
+  },
+  {
+    name: 'Resend',
+    does: 'Sends sign-in emails and renewal reminders',
+    sees: 'your email address and what those emails say',
+  },
+  {
+    name: 'Polar',
+    does: 'Sells passes and handles payment, tax and invoices',
+    sees: 'your email address, account number and payment details',
+  },
+  {
+    name: 'Sentry',
+    does: 'Collects crash reports, when they are turned on',
+    sees: 'the error and where in the code it happened, without email text or sign-in links',
+  },
+  {
+    name: 'Google Fonts',
+    does: 'Delivers the two fonts on this site',
+    sees: 'your IP address and browser type',
+  },
+  {
+    name: 'Microsoft (Outlook)',
+    does: 'Holds the support inbox',
+    sees: 'what you write to support',
+  },
+]
+
+const contact = <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a>
+
+const SECTIONS: LegalSection[] = [
+  {
+    id: 'who',
+    title: 'Who this covers',
+    body: (
+      <>
+        <p>
+          This policy covers jobbear.org, including its app and demo. It is run by{' '}
+          <Fact value={LEGAL.operator} missing="legal name" />,{' '}
+          <Fact value={LEGAL.address} missing="postal address" />, who is responsible for your data
+          (the “controller”). Write to {contact} about anything here.
+        </p>
+        <p>
+          JobBear is open source, so other people can run their own copy. If you use a copy at
+          another address, whoever runs it is responsible for your data, not us.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'what-we-keep',
+    title: 'What JobBear keeps',
+    body: (
+      <>
+        <ul>
+          <li>
+            <strong>Your account:</strong> your email address, your name if you add it, when you
+            signed up and last signed in, your settings, and your private forwarding address.
+          </li>
+          <li>
+            <strong>Your job search:</strong> the companies, applications, notes and status history
+            you enter, import, or get from email.
+          </li>
+          <li>
+            <strong>Emails you forward:</strong> sender, reply-to address, subject, date, text,
+            links, and what the AI decided. Attachments are not kept. Known job alerts and
+            newsletters, and senders you block, are dropped without being saved.
+          </li>
+          <li>
+            <strong>Payments:</strong> which pass you bought, when, the amount, any refund, and
+            whether automatic renewal is on. Your card details go to Polar and never reach JobBear.
+          </li>
+          <li>
+            <strong>Sign-in requests:</strong> the email address typed in and the time, to limit how
+            many emails one address can be sent. The link itself is stored only in scrambled form.
+          </li>
+          <li>
+            <strong>The waitlist:</strong> your email address, the pass you picked and the date.
+          </li>
+          <li>
+            <strong>Server logs:</strong> technical records that can include your IP address, the
+            page requested, and the subject line of an email that was sorted. Never the email’s
+            text.
+          </li>
+        </ul>
+        <p>
+          Forwarded emails also contain other people’s details, such as a recruiter’s name and
+          address. JobBear uses them only to keep your applications up to date.
+        </p>
+        <p>
+          JobBear never asks for sensitive data, such as your health, beliefs or ethnic origin.
+          Please don’t forward emails or write notes that contain it.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'ai',
+    title: 'What the AI reads',
+    body: (
+      <>
+        <p>
+          For each saved email, the AI gets the{' '}
+          <strong>subject and the first 500 characters</strong>, with links removed. It answers with
+          a label such as “rejection” or “interview”, how sure it is, and which company it thinks
+          wrote. It doesn’t get the rest of the email, your notes, or your other applications.
+        </p>
+        <p>
+          If the AI is sure enough, JobBear changes that application’s status by itself. Otherwise
+          the email waits in your inbox for you to decide. You choose how sure it must be in
+          Settings, and you can change any status by hand.
+        </p>
+        <p>
+          We use Google’s Gemini API or Anthropic’s Claude API. Customers’ emails only go through
+          paid plans. On those, <a href={LEGAL.googleAiTerms}>Google</a> doesn’t use what we send to
+          improve its products, and <a href={LEGAL.anthropicTerms}>Anthropic</a> doesn’t train its
+          models on it. JobBear doesn’t train any AI on your data.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'why',
+    title: 'Why we use it',
+    body: (
+      <>
+        <p>
+          These are the reasons we use your data, each with its legal basis. Only the waitlist needs
+          a separate consent; the rest is needed to run JobBear for you.
+        </p>
+        <ul>
+          <li>
+            <strong>To run the service you signed up for:</strong> your account, applications,
+            forwarded emails, AI sorting, passes and renewal reminders (contract).
+          </li>
+          <li>
+            <strong>To keep it working and safe:</strong> logs, crash reports and sign-in limits
+            (legitimate interest).
+          </li>
+          <li>
+            <strong>To tell you when hosting opens:</strong> the waitlist (your consent, which you
+            can withdraw by writing to us).
+          </li>
+          <li>
+            <strong>To meet tax and accounting rules:</strong> payment records (legal obligation).
+          </li>
+        </ul>
+        <p>We don’t sell your data, show ads, or track you across other websites.</p>
+      </>
+    ),
+  },
+  {
+    id: 'companies',
+    title: 'Companies that handle it',
+    body: (
+      <>
+        <p>JobBear relies on these companies. Each gets only what its job needs.</p>
+        <dl className="divide-y divide-birch-300 border-y border-birch-300">
+          {COMPANIES.map((company) => (
+            <div key={company.name} className="py-4 sm:grid sm:grid-cols-[11rem_1fr] sm:gap-6">
+              <dt className="font-semibold text-bark">{company.name}</dt>
+              <dd>
+                {company.does}.
+                <span className="mt-1 block">
+                  <strong>Sees:</strong> {company.sees}.
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <p>
+          Some of them work outside your country, including in the United States. Polar is the
+          seller of your pass, so it also handles your payment data under its own privacy policy. By
+          making an account you accept that these companies get what’s listed, because JobBear can’t
+          run without it. We share data with anyone else only if the law requires it.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'how-long',
+    title: 'How long we keep it',
+    body: (
+      <>
+        <ul>
+          <li>
+            <strong>Your account and everything in it</strong> stays until you delete it. That
+            includes after a trial or pass ends, so you can still read and export it.
+          </li>
+          <li>
+            <strong>When you delete your account,</strong> it is removed from the live database
+            right away and can’t be brought back. Copies in backups and logs last until those are
+            replaced.
+          </li>
+          <li>
+            <strong>Polar keeps invoices</strong> for as long as tax law requires, even after you
+            delete your JobBear account.
+          </li>
+          <li>
+            <strong>Waitlist entries, and sign-in requests without an account,</strong> stay until
+            you ask us to remove them or we no longer need them.
+          </li>
+        </ul>
+      </>
+    ),
+  },
+  {
+    id: 'your-choices',
+    title: 'Your choices and rights',
+    body: (
+      <>
+        <p>
+          In the app, <Link to="/profile">Profile</Link> lets you download everything in your
+          account as one file, or delete your account. You can also stop forwarding or block a
+          sender at any time.
+        </p>
+        <p>
+          You can ask us for a copy of your data, to correct it, to delete it, or to stop using it
+          in some way (in Mexico, your ARCO rights). You can also ask us to move it elsewhere, or
+          take back a consent you gave. Write to {contact} from the email address on your account
+          and say what you want. If you write from another address, we’ll first check that it’s you.
+          We’ll answer, and do it if the law gives you that right, within 20 days.
+        </p>
+        <p>
+          If you’re not happy with the answer, you can complain to the data protection authority. In
+          Mexico that is the Secretaría Anticorrupción y Buen Gobierno. Elsewhere, it’s the
+          authority where you live.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'cookies',
+    title: 'Cookies and browser storage',
+    body: (
+      <p>
+        JobBear sets no cookies and uses no analytics. It keeps a few things in your browser’s own
+        storage: your sign-in, whether to keep you signed in, layout choices such as a collapsed
+        sidebar, and which notices you closed. Polar’s checkout pages may set their own cookies.
+      </p>
+    ),
+  },
+  {
+    id: 'security',
+    title: 'How it’s protected',
+    body: (
+      <p>
+        Data travels over encrypted connections, there are no passwords to steal, and each account
+        can only open its own data. No service is perfectly safe. If a breach puts you at risk,
+        we’ll tell you. To report a weakness, see our{' '}
+        <a href={`${REPO_URL}/blob/main/.github/SECURITY.md`}>security page</a>.
+      </p>
+    ),
+  },
+  {
+    id: 'changes',
+    title: 'Age and changes',
+    body: (
+      <>
+        <p>JobBear is for people aged 18 or over.</p>
+        <p>
+          If we change something important here, such as a new company that sees your email, we’ll
+          email account holders at least {LEGAL.noticeDays} days before. Every past version is
+          public in <a href={REPO_URL}>the source code</a>.
+        </p>
+      </>
+    ),
+  },
+]
+
+export default function Privacy() {
+  return (
+    <LegalPage
+      title="Privacy policy"
+      summary={
+        <>
+          <p>
+            JobBear keeps your applications and the job emails you forward, so it can track your
+            search. An AI reads the start of each email to sort it.
+          </p>
+          <p>
+            Your data isn’t sold or used for ads. You can download it or delete it all, whenever you
+            like.
+          </p>
+        </>
+      }
+      sections={SECTIONS}
+    />
+  )
+}

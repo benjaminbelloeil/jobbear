@@ -1,4 +1,5 @@
 import type { FormEventHandler } from 'react'
+import { Link } from 'react-router-dom'
 
 import Icon from '../Icon'
 
@@ -144,7 +145,10 @@ export default function WaitlistForm({
             </p>
           ) : (
             <p id="reserve-note" className="text-sm text-bark-500">
-              We’ll email you once, when Cloud opens. Nothing is charged today.
+              We’ll email you once, when Cloud opens. Nothing is charged today.{' '}
+              <Link to="/privacy" className="text-bark underline underline-offset-4">
+                Privacy policy
+              </Link>
             </p>
           )}
         </form>

@@ -20,6 +20,10 @@ const loaders = {
   login: () => import('./Login'),
   verifySignIn: () => import('./VerifySignIn'),
   welcome: () => import('./Welcome'),
+  privacy: () => import('./legal/Privacy'),
+  terms: () => import('./legal/Terms'),
+  privacyEs: () => import('./legal/PrivacyEs'),
+  termsEs: () => import('./legal/TermsEs'),
 }
 
 export const Dashboard = lazy(loaders.dashboard)
@@ -34,6 +38,10 @@ export const Welcome = lazy(loaders.welcome)
 export const Settings = lazy(loaders.settings)
 export const Login = lazy(loaders.login)
 export const VerifySignIn = lazy(loaders.verifySignIn)
+export const Privacy = lazy(loaders.privacy)
+export const Terms = lazy(loaders.terms)
+export const PrivacyEs = lazy(loaders.privacyEs)
+export const TermsEs = lazy(loaders.termsEs)
 
 let prefetched = false
 

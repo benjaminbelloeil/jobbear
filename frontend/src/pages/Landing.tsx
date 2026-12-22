@@ -6,7 +6,8 @@ import AiSwitchboard from '../components/landing/AiSwitchboard'
 import Comparison from '../components/landing/Comparison'
 import HowItWorks from '../components/landing/HowItWorks'
 import SiteFooter from '../components/landing/SiteFooter'
-import SiteHeader, { type NavLink } from '../components/landing/SiteHeader'
+import SiteHeader from '../components/landing/SiteHeader'
+import { NAV_LINKS, REPO_URL } from '../components/landing/siteLinks'
 import WaitlistForm, {
   type WaitlistPass,
   type WaitlistStatus,
@@ -23,7 +24,6 @@ const DEMO_URL = import.meta.env.VITE_DEMO_URL
 // The preview carries the chart library; loading it on demand keeps the first paint light.
 const ProductPreview = lazy(() => import('../components/landing/ProductPreview'))
 
-const REPO_URL = 'https://github.com/benjaminbelloeil/jobbear'
 const INSTALL = `git clone ${REPO_URL}\ncd jobbear && docker compose up -d`
 
 // Each row answers a complaint theme in docs/replica/feedback.md (paraphrased, not quoted).
@@ -110,14 +110,6 @@ const PASS_FEATURES = [
   'Updates and backups handled for you',
   '7-day free trial',
   'Your data stays readable after it ends',
-]
-
-const NAV_LINKS: NavLink[] = [
-  { id: 'compare', label: 'Compare' },
-  { id: 'how', label: 'How it works' },
-  { id: 'why', label: 'Why JobBear' },
-  { id: 'your-ai', label: 'Your AI' },
-  { id: 'pricing', label: 'Pricing' },
 ]
 
 const HEADLINE = ['Know which job', 'applications', 'actually work.']

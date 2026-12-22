@@ -17,9 +17,13 @@ import {
   Inbox,
   Login,
   NewApplication,
+  Privacy,
+  PrivacyEs,
   Profile,
   Resumes,
   Settings,
+  Terms,
+  TermsEs,
   VerifySignIn,
   Welcome,
 } from './pages/lazyPages'
@@ -52,6 +56,10 @@ function AppRoutes() {
         <Routes>
           <Route index element={<Landing />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/privacidad" element={<PrivacyEs />} />
+          <Route path="/terminos" element={<TermsEs />} />
           {/* The emailed sign-in link lands here (backend: services/magic_link.py). */}
           <Route path="/auth/verify" element={<VerifySignIn />} />
           <Route element={<RequireAuth />}>
