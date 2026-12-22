@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.integrations import mailer
-from app.integrations.mailer import EmailNotSentError, send_magic_link
-from app.models import LoginToken, User
+from app.integrations.mailer import EmailNotSentError, send_magic_link, send_no_account_notice
+from app.models import LoginToken, NoAccountNotice, User
 from app.services.auth import decode_access_token
 from app.services.magic_link import InvalidLinkError, hash_token, request_link, verify
 from tests.auth_utils import TEST_ADMIN_EMAIL
@@ -45,8 +45,12 @@ class Outbox:
         return parse_qs(urlsplit(link).query)["token"][0]
 
 
-def ask(db: Session, email: str, outbox: Outbox, now: datetime = NOW) -> None:
-    request_link(db, settings, email, now=now, send=outbox)
+def ask(
+    db: Session, email: str, outbox: Outbox, now: datetime = NOW, notices: Outbox | None = None
+) -> None:
+    """Request a link. Sign-in links land in `outbox`, "no account" notices in `notices`
+    as (to, signup_url)."""
+    request_link(db, settings, email, now=now, send=outbox, send_no_account=notices or Outbox())
 
 
 def tokens(db: Session) -> int:
@@ -77,11 +81,85 @@ def test_only_a_hash_of_the_token_is_stored(db_session: Session) -> None:
     assert stored.expires_at == NOW + timedelta(minutes=15)
 
 
-def test_closed_signup_sends_nothing_to_a_stranger(db_session: Session) -> None:
-    outbox = Outbox()
-    ask(db_session, "stranger@example.com", outbox)
-    assert outbox.sent == []
-    assert tokens(db_session) == 0
+def test_closed_signup_sends_a_stranger_the_no_account_notice(db_session: Session) -> None:
+    outbox, notices = Outbox(), Outbox()
+    ask(db_session, " Stranger@Example.com", outbox, notices=notices)
+
+    assert outbox.sent == []  # no sign-in link
+    assert notices.sent == [("stranger@example.com", "https://app.example/#pricing")]
+    assert tokens(db_session) == 0  # no login token, not even an unusable one
+    assert db_session.scalar(select(func.count()).select_from(NoAccountNotice)) == 1
+    # Still nobody's account: the notice never creates one.
+    assert db_session.scalar(select(User).where(User.email == "stranger@example.com")) is None
+
+
+def test_the_notice_points_to_signup_url_when_set(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "signup_url", "https://app.example/start-trial")
+    notices = Outbox()
+    ask(db_session, "stranger@example.com", Outbox(), notices=notices)
+    assert notices.sent == [("stranger@example.com", "https://app.example/start-trial")]
+
+
+def test_a_stranger_gets_the_notice_only_so_often(db_session: Session) -> None:
+    notices = Outbox()
+    for minute in range(7):
+        ask(
+            db_session,
+            "stranger@example.com",
+            Outbox(),
+            now=NOW + timedelta(minutes=minute),
+            notices=notices,
+        )
+    assert len(notices.sent) == 5  # magic_link_max_per_hour, like sign-in links
+
+    ask(db_session, "stranger@example.com", Outbox(), now=NOW + timedelta(hours=2), notices=notices)
+    assert len(notices.sent) == 6
+
+    # The limit is per address: someone else still gets theirs.
+    ask(db_session, "someone-else@example.com", Outbox(), notices=notices)
+    assert len(notices.sent) == 7
+
+
+def test_owner_and_existing_accounts_never_get_the_notice(
+    db_session: Session, other_user: User
+) -> None:
+    outbox, notices = Outbox(), Outbox()
+    ask(db_session, TEST_ADMIN_EMAIL, outbox, notices=notices)
+    ask(db_session, other_user.email, outbox, notices=notices)
+    assert len(outbox.sent) == 2
+    assert notices.sent == []
+
+
+def test_open_signup_sends_a_link_not_the_notice(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "signup_open", True)
+    outbox, notices = Outbox(), Outbox()
+    ask(db_session, "new@example.com", outbox, notices=notices)
+    assert len(outbox.sent) == 1
+    assert notices.sent == []
+
+
+def test_a_failed_notice_is_not_an_error(db_session: Session) -> None:
+    def broken(_to: str, _url: str) -> None:
+        raise EmailNotSentError("provider down")
+
+    request_link(
+        db_session, settings, "stranger@example.com", now=NOW, send=Outbox(), send_no_account=broken
+    )  # no raise
+
+
+def test_the_notice_log_lines_never_name_the_address(
+    db_session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
+    for _ in range(6):  # five sent, then one refused by the limit
+        ask(db_session, "stranger@example.com", Outbox())
+    assert "No-account notice sent" in caplog.text
+    assert "No-account notice refused" in caplog.text
+    assert "stranger@example.com" not in caplog.text
 
 
 def test_existing_accounts_sign_in_even_when_signup_is_closed(
@@ -113,15 +191,25 @@ def test_a_failed_send_is_not_an_error(db_session: Session) -> None:
     def broken(_to: str, _link: str) -> None:
         raise EmailNotSentError("provider down")
 
-    request_link(db_session, settings, TEST_ADMIN_EMAIL, now=NOW, send=broken)  # no raise
+    request_link(
+        db_session, settings, TEST_ADMIN_EMAIL, now=NOW, send=broken, send_no_account=Outbox()
+    )  # no raise
 
 
-def test_the_api_answers_the_same_whoever_asks(anon_client: TestClient) -> None:
+def test_the_api_answers_the_same_whoever_asks(
+    anon_client: TestClient, db_session: Session, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
     owner = anon_client.post("/auth/magic-link", json={"email": TEST_ADMIN_EMAIL})
     stranger = anon_client.post("/auth/magic-link", json={"email": "stranger@example.com"})
 
     assert owner.status_code == stranger.status_code == 202
     assert owner.json() == stranger.json() == {"sent": True, "delivery": "log"}
+    assert owner.headers["content-type"] == stranger.headers["content-type"]
+    # Different emails went out behind the identical answers.
+    assert "Sign-in link for" in caplog.text
+    assert "No-account notice sent" in caplog.text
+    assert db_session.scalar(select(func.count()).select_from(NoAccountNotice)) == 1
 
 
 def test_the_api_rejects_a_non_email(anon_client: TestClient) -> None:
@@ -234,3 +322,31 @@ def test_resend_refusing_is_email_not_sent(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(httpx, "post", refuse)
     with pytest.raises(EmailNotSentError):
         send_magic_link(settings, "a@example.com", "https://x")
+
+
+def test_log_provider_notice_leaves_the_address_out(caplog: pytest.LogCaptureFixture) -> None:
+    send_no_account_notice(settings, "a@example.com", "https://app.example/#pricing")
+    assert "https://app.example/#pricing" in caplog.text
+    assert "a@example.com" not in caplog.text
+
+
+def test_resend_provider_sends_the_notice(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "email_provider", "resend")
+    monkeypatch.setattr(settings, "resend_api_key", "re_test")
+    calls: list[dict[str, object]] = []
+
+    def fake_post(url: str, **kwargs: object) -> httpx.Response:
+        calls.append({"url": url, **kwargs})
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+
+    send_no_account_notice(settings, "a@example.com", "https://app.example/#pricing")
+
+    (call,) = calls
+    sent = call["json"]
+    assert isinstance(sent, dict)
+    assert sent["to"] == ["a@example.com"]
+    assert sent["subject"] == "There's no JobBear account for this email"
+    assert "https://app.example/#pricing" in sent["text"]
+    assert "auth/verify" not in sent["text"] + sent["html"]

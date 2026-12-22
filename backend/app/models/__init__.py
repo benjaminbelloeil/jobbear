@@ -15,7 +15,7 @@ from app.models.preferences import Preferences
 from app.models.status_event import StatusEvent
 from app.models.sync_checkpoint import SyncCheckpoint
 from app.models.sync_run import SyncRun
-from app.models.user import LoginToken, User
+from app.models.user import LoginToken, NoAccountNotice, User
 
 __all__ = [
     "Application",
@@ -33,4 +33,5 @@ __all__ = [
     "SyncRun",
     "User",
     "LoginToken",
+    "NoAccountNotice",
 ]

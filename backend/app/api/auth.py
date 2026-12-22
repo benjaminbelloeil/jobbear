@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.config import settings
-from app.integrations.mailer import send_magic_link
+from app.integrations.mailer import send_magic_link, send_no_account_notice
 from app.schemas.auth import MagicLinkRequest, MagicLinkSent, Me, TokenResponse, VerifyRequest
 from app.services.auth import create_access_token
 from app.services.magic_link import InvalidLinkError, request_link, verify
@@ -17,7 +17,8 @@ me_router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/magic-link", response_model=MagicLinkSent, status_code=status.HTTP_202_ACCEPTED)
 def send_link(payload: MagicLinkRequest, db: DbSession) -> MagicLinkSent:
-    """Email a one-time sign-in link. Always 202 with the same body.
+    """Email a one-time sign-in link (or, for an address with no account, a notice saying
+    so). Always 202 with the same body.
 
     Whether the address may sign in, has asked too often, or the email failed, the answer
     is identical: a different answer would tell anyone which emails have an account.
@@ -28,6 +29,7 @@ def send_link(payload: MagicLinkRequest, db: DbSession) -> MagicLinkSent:
         str(payload.email),
         now=datetime.now(UTC),
         send=lambda to, link: send_magic_link(settings, to, link),
+        send_no_account=lambda to, url: send_no_account_notice(settings, to, url),
     )
     return MagicLinkSent(delivery="log" if settings.email_provider == "log" else "email")
 

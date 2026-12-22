@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # False: only the owner and accounts that already exist can sign in. Set true to let
     # anyone create an account (hosted JobBear, once passes are on sale).
     signup_open: bool = False
+    # Where someone without an account goes to get one: the button in the "no account for
+    # this email" notice. Empty = the landing page's pricing section ({APP_URL}/#pricing).
+    # The one place to change when sign-up moves (e.g. to an in-app trial).
+    signup_url: str = ""
     # "log" prints the link in the server log (local use, self-hosting without email);
     # "resend" sends a real email through Resend (RESEND_API_KEY, EMAIL_FROM).
     email_provider: Literal["log", "resend"] = "log"
