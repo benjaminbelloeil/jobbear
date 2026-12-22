@@ -2,7 +2,6 @@ import type { Insight } from '../components/InsightList'
 import { GHOST_AFTER_DAYS, goingQuietFrom, insightsFrom, needsYouFrom } from '../lib/dashboard'
 import { isDemo } from '../mode'
 import {
-  SAMPLE_GHOST_AFTER_DAYS,
   sampleGoals,
   sampleGoingQuiet,
   sampleInsights,
@@ -11,6 +10,7 @@ import {
 } from '../sample/data'
 import type { SourceStat, StatsSummary, WeeklyStats } from '../types'
 import { useApplications } from './useApplications'
+import { usePreferences } from './usePreferences'
 import { useWeeklyStats } from './useStats'
 
 /*
@@ -48,13 +48,14 @@ export function useGoingQuiet() {
   // is measured from the last activity; the API has no "oldest activity first" sort, so with
   // more than 100 APPLIED rows a recently-applied but long-silent one could be missed.
   const query = useApplications({ status: ['APPLIED'], sort: 'applied_at', page_size: 100 })
+  const preferences = usePreferences()
   const items = isDemo() ? sampleGoingQuiet : goingQuietFrom(query.data?.items ?? [], new Date())
   return {
     isPending: query.isPending,
     error: query.error,
     refetch: query.refetch,
     items,
-    ghostAfterDays: isDemo() ? SAMPLE_GHOST_AFTER_DAYS : GHOST_AFTER_DAYS,
+    ghostAfterDays: preferences.data?.ghosted_after_days ?? GHOST_AFTER_DAYS,
   }
 }
 

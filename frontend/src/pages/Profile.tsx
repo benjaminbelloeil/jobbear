@@ -1,293 +1,282 @@
-import { useState } from 'react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
 import BearCharacter from '../components/BearCharacter'
-import Icon, { type IconName } from '../components/Icon'
+import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
-import Tabs, { TabPanel, type TabItem } from '../components/Tabs'
-import { SAMPLE_TODAY, SAMPLE_TOTAL, sampleMetrics, sampleProfile } from '../sample/data'
+import ErrorPanel from '../components/states/ErrorPanel'
+import { ProfileSkeleton } from '../components/states/skeletons'
+import { useAccount, useDeleteAccount, useExportData, useUpdateAccount } from '../hooks/useAccount'
+import { useBilling } from '../hooks/useBilling'
+import { useStatsSummary } from '../hooks/useStats'
+import { isDemo } from '../mode'
+import type { Account } from '../types'
 
-const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeZone: 'UTC' })
+const DAY_MS = 24 * 60 * 60 * 1000
+const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' })
+const percent = (rate: number) => `${Math.round(rate * 100)}%`
 
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .map((part) => part.charAt(0))
-    .join('')
+/** "Alex Kim" → "AK"; with no name yet, the email's first letter. */
+function initials(account: Account) {
+  const words = (account.name ?? account.email).split(' ').filter(Boolean)
+  return words
     .slice(0, 2)
-
-const TABS = [
-  { id: 'search', label: 'Your search', icon: 'search' },
-  { id: 'account', label: 'Account', icon: 'user' },
-  { id: 'data', label: 'Your data', icon: 'shield' },
-] as const satisfies readonly TabItem<string>[]
-type TabId = (typeof TABS)[number]['id']
-
-const WORK_STYLES: { label: string; icon: IconName; detail: string }[] = [
-  { label: 'On site', icon: 'building', detail: 'At the office every day' },
-  { label: 'Hybrid', icon: 'swap', detail: 'A few days in, the rest at home' },
-  { label: 'Remote', icon: 'globe', detail: 'From anywhere' },
-]
-
-/** Removable chips for a list like target roles, with a field to add one more. */
-function ChipList({
-  label,
-  icon,
-  items,
-  placeholder,
-}: {
-  label: string
-  icon: IconName
-  items: string[]
-  placeholder: string
-}) {
-  const id = `add-${label.toLowerCase().replace(/\W+/g, '-')}`
-  return (
-    <div>
-      <p className="label">{label}</p>
-      <ul className="mt-2 flex flex-wrap gap-2">
-        {items.map((item) => (
-          <li
-            key={item}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white py-1 pr-1 pl-3 text-sm font-medium text-bark ring-1 ring-birch-300 ring-inset"
-          >
-            <Icon name={icon} size={14} className="text-bark-500" />
-            {item}
-            <button
-              type="button"
-              aria-label={`Remove ${item}`}
-              className="grid h-6 w-6 place-items-center rounded-full text-bark-500 transition-colors hover:bg-birch-200 hover:text-bark"
-            >
-              <Icon name="x" size={13} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <label htmlFor={id} className="sr-only">
-        Add to {label.toLowerCase()}
-      </label>
-      <span className="field-group mt-3">
-        <Icon name="plus" size={16} className="field-icon" />
-        <input id={id} placeholder={placeholder} className="field" />
-      </span>
-    </div>
-  )
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('')
 }
 
+/** /profile: who you are, your search in four numbers, and your data. */
 export default function Profile() {
-  // TODO(me): load and save the profile once users exist (v2). Target roles and skills will
-  //   also feed the keyword match. Export = a JSON download of everything JobBear stores.
-  const profile = sampleProfile
-  const [tab, setTab] = useState<TabId>('search')
-  const responseRate = sampleMetrics.find((m) => m.label === 'Response rate')?.value
-  const interviews = sampleMetrics.find((m) => m.label === 'Reached interview')?.hint
-  const daysSearching = Math.round(
-    (Date.parse(SAMPLE_TODAY) - Date.parse(profile.searching_since)) / (24 * 60 * 60 * 1000),
-  )
-
-  const stats = [
-    { label: 'Applications', value: String(SAMPLE_TOTAL) },
-    { label: 'Response rate', value: String(responseRate ?? '–') },
-    { label: 'Interviews', value: typeof interviews === 'string' ? interviews.split(' ')[0] : '–' },
-    { label: 'Days searching', value: String(daysSearching) },
-  ]
+  const account = useAccount()
+  const { hash } = useLocation()
+  const loaded = account.isSuccess
+  // Settings → Privacy links straight to the export and delete panels (#data). They exist
+  // only once the account has loaded, so the browser's own jump would find nothing.
+  useEffect(() => {
+    if (loaded && hash === '#data') document.getElementById('data')?.scrollIntoView?.()
+  }, [loaded, hash])
+  if (account.isPending) return <ProfileSkeleton />
+  if (account.isError)
+    return (
+      <>
+        <PageHeader title="Profile" description="Your account and your data." />
+        <ErrorPanel
+          error={account.error}
+          what="your account"
+          onRetry={() => void account.refetch()}
+        />
+      </>
+    )
 
   return (
     <>
-      <PageHeader title="Profile" description="Who you are and what you're looking for." />
-
-      <section
-        aria-label="Your search at a glance"
-        className="relative overflow-hidden rounded-panel bg-bark text-birch-50"
-      >
-        <BearCharacter
-          mood="reading"
-          size={120}
-          outlined
-          className="pointer-events-none absolute right-4 -bottom-3 hidden md:block"
-        />
-        <div className="relative flex flex-wrap items-center gap-5 p-6 sm:p-8 md:pr-40">
-          <span
-            aria-hidden
-            className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-honey font-display text-3xl font-extrabold text-bark ring-4 ring-birch/10"
-          >
-            {initials(profile.name)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
-              {profile.name}
-            </p>
-            <p className="mt-1 text-birch-300">
-              Searching since {longDate.format(new Date(profile.searching_since))}
-            </p>
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Target roles">
-              {profile.roles.map((role) => (
-                <li
-                  key={role}
-                  className="rounded-full px-3 py-1 text-sm font-medium text-honey ring-1 ring-honey/40 ring-inset"
-                >
-                  {role}
-                </li>
-              ))}
-            </ul>
-          </div>
+      <PageHeader title="Profile" description="Your account and your data." />
+      <AtAGlance account={account.data} />
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-2">
+        <NamePanel account={account.data} />
+        <div id="data" className="grid scroll-mt-24 gap-6">
+          <ExportPanel />
+          <DeletePanel email={account.data.email} />
         </div>
-        <dl className="relative grid grid-cols-2 border-t border-birch/10 sm:grid-cols-4 md:mr-40">
-          {stats.map((stat, i) => (
-            <div
-              key={stat.label}
-              className={`px-6 py-4 sm:px-8 ${i % 2 === 1 ? 'border-l border-birch/10' : ''} ${
-                i >= 2 ? 'border-t border-birch/10 sm:border-t-0' : ''
-              } ${i === 2 ? 'sm:border-l' : ''}`}
-            >
-              <dt className="text-xs text-birch-300">{stat.label}</dt>
-              <dd className="mt-1 font-display text-2xl font-bold text-honey tabular-nums">
-                {stat.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      <Tabs tabs={TABS} value={tab} onChange={setTab} label="Profile sections" className="mt-8" />
-
-      <TabPanel key={tab} id={tab} className="mt-6">
-        {tab === 'search' && (
-          <div className="grid gap-6 xl:grid-cols-12">
-            <Panel
-              title="What you're looking for"
-              icon="briefcase"
-              description="JobBear uses this to recognise recruiter emails and match postings."
-              className="xl:col-span-7"
-            >
-              <div className="space-y-6">
-                <ChipList
-                  label="Target roles"
-                  icon="briefcase"
-                  items={profile.roles}
-                  placeholder="Add a role"
-                />
-                <ChipList
-                  label="Locations"
-                  icon="pin"
-                  items={profile.locations}
-                  placeholder="Add a city"
-                />
-              </div>
-            </Panel>
-
-            <Panel
-              title="Work style"
-              icon="building"
-              description="Pick every one you'd take."
-              className="xl:col-span-5"
-            >
-              <fieldset>
-                <legend className="sr-only">Work style</legend>
-                <div className="grid gap-2">
-                  {WORK_STYLES.map((style) => (
-                    <label key={style.label} className="choice items-center py-3">
-                      <span className="icon-tile">
-                        <Icon name={style.icon} size={18} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold">{style.label}</span>
-                        <span className="block text-sm text-bark-500">{style.detail}</span>
-                      </span>
-                      <input
-                        type="checkbox"
-                        name="work-style"
-                        defaultChecked={profile.work_styles.includes(style.label)}
-                        className="checkbox"
-                      />
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </Panel>
-          </div>
-        )}
-
-        {tab === 'account' && (
-          <div className="grid gap-6 xl:grid-cols-2">
-            <Panel title="Account" icon="user" description="How JobBear addresses you.">
-              <div className="space-y-5">
-                <label className="block">
-                  <span className="label">Name</span>
-                  <span className="field-group mt-1.5">
-                    <Icon name="user" size={17} className="field-icon" />
-                    <input defaultValue={profile.name} className="field" />
-                  </span>
-                </label>
-                <label className="block">
-                  <span className="label">Email</span>
-                  <span className="field-group mt-1.5">
-                    <Icon name="mail" size={17} className="field-icon" />
-                    <input type="email" defaultValue={profile.email} className="field" />
-                  </span>
-                </label>
-                <button type="button" className="btn-primary">
-                  Save changes
-                </button>
-              </div>
-            </Panel>
-
-            <Panel title="Password" icon="key" description="Use one you don't use anywhere else.">
-              <div className="space-y-5">
-                <label className="block">
-                  <span className="label">Current password</span>
-                  <input type="password" autoComplete="current-password" className="mt-1.5 field" />
-                </label>
-                <label className="block">
-                  <span className="label">New password</span>
-                  <input type="password" autoComplete="new-password" className="mt-1.5 field" />
-                  <span className="hint mt-1.5 block">At least 12 characters.</span>
-                </label>
-                <button type="button" className="btn-soft">
-                  <Icon name="key" size={15} />
-                  Change password
-                </button>
-              </div>
-            </Panel>
-          </div>
-        )}
-
-        {tab === 'data' && (
-          <div className="grid gap-6 xl:grid-cols-2">
-            <Panel
-              title="Export"
-              icon="download"
-              description="Everything JobBear stores about your search, as one file."
-            >
-              <p className="text-sm leading-relaxed text-bark-700">
-                Applications, their history, notes, saved postings and resume versions. Yours to
-                keep or take somewhere else.
-              </p>
-              <button type="button" className="btn-soft mt-5">
-                <Icon name="download" size={15} />
-                Export my data
-              </button>
-            </Panel>
-
-            <Panel
-              title="Delete everything"
-              icon="x"
-              description="Removes your account and every application. This can't be undone."
-            >
-              <p className="text-sm leading-relaxed text-bark-700">
-                Export first if you might want any of it back. Your inbox is disconnected and saved
-                keys are erased.
-              </p>
-              <button
-                type="button"
-                className="btn mt-5 border border-berry/40 text-berry hover:bg-berry-50"
-              >
-                Delete my account
-              </button>
-            </Panel>
-          </div>
-        )}
-      </TabPanel>
+      </div>
     </>
+  )
+}
+
+function AtAGlance({ account }: { account: Account }) {
+  const summary = useStatsSummary()
+  const [now] = useState(() => Date.now())
+  const joined = new Date(account.created_at)
+  const days = Math.max(1, Math.ceil((now - joined.getTime()) / DAY_MS))
+  const stats = [
+    { label: 'Applications', value: summary.data?.total },
+    { label: 'Response rate', value: summary.data && percent(summary.data.response_rate) },
+    { label: 'Reached interview', value: summary.data && percent(summary.data.interview_rate) },
+    { label: 'Days with JobBear', value: days },
+  ]
+  return (
+    <section
+      aria-label="Your search at a glance"
+      className="relative overflow-hidden rounded-panel bg-bark text-birch-50"
+    >
+      <BearCharacter
+        mood="reading"
+        size={120}
+        outlined
+        className="pointer-events-none absolute right-4 -bottom-3 hidden md:block"
+      />
+      <div className="relative flex flex-wrap items-center gap-5 p-6 sm:p-8 md:pr-40">
+        <span
+          aria-hidden
+          className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-honey font-display text-3xl font-extrabold text-bark ring-4 ring-birch/10"
+        >
+          {initials(account)}
+        </span>
+        <div className="min-w-0 flex-1 basis-52">
+          <p className="font-display text-2xl font-bold tracking-tight break-words sm:text-4xl">
+            {account.name ?? account.email}
+          </p>
+          <p className="mt-1 text-birch-300">With JobBear since {longDate.format(joined)}</p>
+        </div>
+      </div>
+      <dl className="relative grid grid-cols-2 border-t border-birch/10 sm:grid-cols-4 md:mr-40">
+        {stats.map((stat, i) => (
+          <div
+            key={stat.label}
+            className={`px-6 py-4 sm:px-8 ${i % 2 === 1 ? 'border-l border-birch/10' : ''} ${
+              i >= 2 ? 'border-t border-birch/10 sm:border-t-0' : ''
+            } ${i === 2 ? 'sm:border-l' : ''}`}
+          >
+            <dt className="text-xs text-birch-300">{stat.label}</dt>
+            <dd className="mt-1 font-display text-2xl font-bold text-honey tabular-nums">
+              {stat.value ?? '–'}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function NamePanel({ account }: { account: Account }) {
+  const update = useUpdateAccount()
+  const [name, setName] = useState(account.name ?? '')
+  const changed = name.trim() !== (account.name ?? '')
+
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    if (changed && !update.isPending) update.mutate(name.trim() || null)
+  }
+
+  return (
+    <Panel title="Account" icon="user">
+      <form onSubmit={save} className="space-y-5">
+        <label className="block">
+          <span className="label">Name</span>
+          <input
+            value={name}
+            maxLength={100}
+            autoComplete="name"
+            onChange={(event) => setName(event.target.value)}
+            className="mt-1.5 field"
+          />
+        </label>
+        <div>
+          <p className="label">Email</p>
+          <p className="mt-1.5 flex items-center gap-2 text-sm break-all text-bark-700">
+            <Icon name="mail" size={16} className="shrink-0 text-bark-500" />
+            {account.email}
+          </p>
+          <p className="hint">
+            Your sign-in links go here. There’s no password to remember or to lose.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <button type="submit" className="btn-honey" aria-disabled={!changed || update.isPending}>
+            {update.isPending ? 'Saving…' : 'Save name'}
+          </button>
+          <p role="status" className="text-sm text-pine-700">
+            {update.isSuccess && !changed ? 'Saved.' : ''}
+          </p>
+        </div>
+        {update.isError && (
+          <p role="alert" className="text-sm text-berry">
+            Your name wasn’t saved. Try again in a moment.
+          </p>
+        )}
+      </form>
+    </Panel>
+  )
+}
+
+function ExportPanel() {
+  const download = useExportData()
+  return (
+    <Panel title="Export your data" icon="download">
+      <p className="text-sm leading-relaxed text-bark-700">
+        One JSON file with your applications and their history, companies, notes, forwarded emails
+        and settings. Yours to keep or take somewhere else.
+      </p>
+      <button
+        type="button"
+        className="btn-soft mt-5"
+        aria-disabled={download.isPending}
+        onClick={() => {
+          if (!download.isPending) download.mutate()
+        }}
+      >
+        <Icon name="download" size={15} />
+        {download.isPending ? 'Preparing…' : 'Download my data'}
+      </button>
+      <p role="status" className="sr-only">
+        {download.isSuccess ? 'Your data was downloaded.' : ''}
+      </p>
+      {download.isError && (
+        <p role="alert" className="mt-3 text-sm text-berry">
+          The export didn’t finish. Try again in a moment.
+        </p>
+      )}
+    </Panel>
+  )
+}
+
+/** Two steps on purpose: open it, then type your email. There is no undo on the server. */
+function DeletePanel({ email }: { email: string }) {
+  const remove = useDeleteAccount()
+  const billing = useBilling()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const inputId = useId()
+  const matches = typed.trim().toLowerCase() === email.toLowerCase()
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!matches || remove.isPending) return
+    remove.mutate(email)
+  }
+
+  return (
+    <Panel title="Delete your account" icon="x">
+      <p className="text-sm leading-relaxed text-bark-700">
+        Removes your account, every application and every forwarded email, right away. It can’t be
+        undone, so download your data first if you might want it.
+      </p>
+      {isDemo() ? (
+        <p className="mt-4 text-sm text-bark-500">There’s no account to delete in the demo.</p>
+      ) : !open ? (
+        <button
+          type="button"
+          className="btn mt-5 border border-berry/40 text-berry hover:bg-berry-50"
+          onClick={() => setOpen(true)}
+        >
+          Delete my account
+        </button>
+      ) : (
+        <form onSubmit={submit} className="mt-5 border-t border-birch-200 pt-5">
+          {billing.data?.state === 'pass' && (
+            <p className="mb-4 text-sm font-semibold text-berry">
+              Your pass is still active. The days left on it are lost with the account.
+            </p>
+          )}
+          <label htmlFor={inputId} className="label">
+            Type <span className="break-all">{email}</span> to confirm
+          </label>
+          <input
+            id={inputId}
+            type="email"
+            autoComplete="off"
+            autoFocus
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            className="mt-1.5 field"
+          />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="submit"
+              className="btn bg-berry text-white hover:bg-berry/90 aria-disabled:opacity-50"
+              aria-disabled={!matches || remove.isPending}
+            >
+              {remove.isPending ? 'Deleting…' : 'Delete everything'}
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => {
+                setOpen(false)
+                setTyped('')
+              }}
+            >
+              Keep my account
+            </button>
+          </div>
+          {remove.isError && (
+            <p role="alert" className="mt-3 text-sm text-berry">
+              Nothing was deleted. Try again in a moment.
+            </p>
+          )}
+        </form>
+      )}
+    </Panel>
   )
 }

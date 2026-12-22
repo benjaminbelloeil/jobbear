@@ -28,14 +28,17 @@ import type {
   SystemStatus,
   WeeklyStats,
   Forwarding,
+  Account,
 } from '../types'
 import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
 import {
+  SAMPLE_GHOST_AFTER_DAYS,
   SAMPLE_TOTAL,
   sampleApplications,
   sampleEmails,
   sampleEvents,
   sampleFunnel,
+  sampleProfile,
   sampleStatusCounts,
   sampleWeekly,
 } from './data'
@@ -54,7 +57,14 @@ const db = {
   preferences: {
     weekly_goal: sampleWeekly.goal,
     weekly_goal_chosen: true,
+    ghosted_after_days: SAMPLE_GHOST_AFTER_DAYS,
+    auto_update_above: 80,
     onboarding_completed_at: '2026-10-01T09:00:00Z' as string | null,
+  },
+  account: {
+    email: sampleProfile.email,
+    name: sampleProfile.name as string | null,
+    created_at: `${sampleProfile.searching_since}T09:00:00Z`,
   },
   applications: [...sampleApplications],
   events: [...sampleEvents],
@@ -358,12 +368,36 @@ export const demoApi = {
       db.preferences.weekly_goal = body.weekly_goal
       db.preferences.weekly_goal_chosen = true
     }
+    if (body.ghosted_after_days !== undefined)
+      db.preferences.ghosted_after_days = body.ghosted_after_days
+    if (body.auto_update_above !== undefined)
+      db.preferences.auto_update_above = body.auto_update_above
     if (body.onboarding_completed === true) {
       db.preferences.onboarding_completed_at ??= nowIso()
     } else if (body.onboarding_completed === false) {
       db.preferences.onboarding_completed_at = null
     }
     return demoApi.preferences()
+  },
+
+  account(): Account {
+    return { ...db.account }
+  },
+
+  updateAccount(name: string | null): Account {
+    db.account.name = name
+    return demoApi.account()
+  },
+
+  exportData() {
+    return {
+      account: demoApi.account(),
+      preferences: demoApi.preferences(),
+      companies: db.companies,
+      applications: db.applications,
+      status_events: db.events,
+      emails: db.emails,
+    }
   },
 
   onboarding(): OnboardingStatus {
@@ -426,6 +460,8 @@ export const demoApi = {
     const now = Date.now()
     return {
       enabled: true,
+      hosted: true,
+      operator: false,
       state: passEnd > now ? 'pass' : trialEnd > now ? 'trial' : 'expired',
       trial_ends_at: db.trialEndsAt,
       pass_ends_at: db.passEndsAt,

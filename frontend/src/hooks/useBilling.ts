@@ -65,8 +65,8 @@ export function useCheckout() {
 /**
  * Is this the hosted app (jobbear.org), where AI and email intake come with the pass?
  *
- * Read from GET /billing's `enabled`: BILLING_ENABLED is only on where people pay, and
- * that is the hosted server. A self-hosted server answers false, and one too old to have
+ * The server says so in GET /billing (`hosted`: it sells passes or hands out personal
+ * forwarding addresses). A self-hosted server answers false, and one too old to have
  * /billing answers 404, which means the same. Any other failure leaves the question open:
  * `error` is set, so the page can offer a retry instead of guessing and showing a
  * customer the self-hosting steps.
@@ -75,7 +75,9 @@ export function useIsHosted() {
   const { data, error, isPending, refetch } = useBilling()
   const noBilling = error instanceof ApiError && error.status === 404
   return {
-    hosted: data?.enabled === true,
+    hosted: data?.hosted === true,
+    // On a hosted server, only its owner sees how the machine itself is doing.
+    isOperator: data?.operator === true || noBilling,
     isPending,
     error: data || noBilling ? null : error,
     refetch,

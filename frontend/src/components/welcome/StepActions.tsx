@@ -56,7 +56,7 @@ function SyncNow({ primary }: { primary: boolean }) {
         {sync.isPending ? 'Syncing…' : 'Sync now'}
       </button>
       <p className="w-full text-sm text-bark-500" aria-live="polite">
-        {sync.isError ? 'The sync didn’t go through. Is the API running?' : ''}
+        {sync.isError ? 'The sync didn’t go through. Try again in a moment.' : ''}
         {sync.isSuccess && !sync.data.fetch_error ? 'Sync finished.' : ''}
         {sync.data?.fetch_error ? `Gmail: ${sync.data.fetch_error}` : ''}
       </p>
@@ -298,7 +298,7 @@ export function GoalForm({ current }: { current: number }) {
       </p>
       {update.isError && (
         <p role="alert" className="field-error mt-2">
-          The goal wasn’t saved. Check the API is running, then try again.
+          The goal wasn’t saved. Try again in a moment.
         </p>
       )}
     </form>

@@ -45,6 +45,7 @@ from app.models import (
     StatusEvent,
 )
 from app.services.status_rules import change_status
+from app.services.user_settings import effective_threshold
 
 # Labels that imply a status change (OA_INVITE, INTERVIEW_INVITE, REJECTION, OFFER), taken
 # from the classifier's own mapping so the two can't drift apart.
@@ -109,9 +110,9 @@ class NoApplicationError(Exception):
 
 def list_review_queue(db: Session, user_id: int, threshold: float | None = None) -> list[Email]:
     """Unreviewed emails that are unmatched or below the confidence threshold, newest first,
-    minus the settled ones (is_settled)."""
+    minus the settled ones (is_settled). The threshold defaults to the user's own."""
     if threshold is None:
-        threshold = settings.classifier_confidence_threshold
+        threshold = effective_threshold(db, settings, user_id)
     stmt = (
         select(Email)
         .where(

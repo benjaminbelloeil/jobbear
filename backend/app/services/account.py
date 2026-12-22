@@ -1,0 +1,102 @@
+"""Your account: your name, a copy of everything JobBear stores, and deleting it all.
+
+Export and delete are promises made to people who forward their email here, so both cover
+every table that holds a user's data. A new table with a `user_id` belongs in `export_data`
+too; deletion follows by itself, because every such foreign key is ON DELETE CASCADE
+(tests/test_account.py checks both).
+"""
+
+import logging
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import delete, inspect, select
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.models import Application, Company, Email, PassPurchase, StatusEvent, User
+from app.models.preferences import Preferences
+from app.models.user import LoginToken, NoAccountNotice
+
+logger = logging.getLogger(__name__)
+
+EXPORT_VERSION = 1
+
+
+class ConfirmationMismatchError(Exception):
+    """The typed email isn't this account's: nothing was deleted."""
+
+
+def update_name(db: Session, user: User, name: str | None) -> User:
+    user.name = name
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def _row(instance: Base, *, skip: frozenset[str] = frozenset({"user_id"})) -> dict[str, Any]:
+    """Every column of a row, by name. Reading them off the mapper means a column added
+    later is exported without anyone remembering to list it here."""
+    return {
+        column.key: getattr(instance, column.key)
+        for column in inspect(instance).mapper.column_attrs
+        if column.key not in skip
+    }
+
+
+def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
+    """Everything stored about this user, as plain data ready for JSON."""
+    mine = user.id
+    prefs = db.get(Preferences, mine)
+    events = (
+        select(StatusEvent)
+        .join(Application, Application.id == StatusEvent.application_id)
+        .where(Application.user_id == mine)
+        .order_by(StatusEvent.occurred_at, StatusEvent.id)
+    )
+    return {
+        "version": EXPORT_VERSION,
+        "exported_at": now,
+        "account": _row(user),
+        "preferences": _row(prefs) if prefs is not None else None,
+        "companies": [
+            _row(row)
+            for row in db.scalars(
+                select(Company).where(Company.user_id == mine).order_by(Company.id)
+            )
+        ],
+        "applications": [
+            _row(row)
+            for row in db.scalars(
+                select(Application).where(Application.user_id == mine).order_by(Application.id)
+            )
+        ],
+        "status_events": [_row(row) for row in db.scalars(events)],
+        "emails": [
+            _row(row)
+            for row in db.scalars(select(Email).where(Email.user_id == mine).order_by(Email.id))
+        ],
+        "pass_purchases": [
+            _row(row)
+            for row in db.scalars(
+                select(PassPurchase).where(PassPurchase.user_id == mine).order_by(PassPurchase.id)
+            )
+        ],
+    }
+
+
+def delete_account(db: Session, user: User, confirm_email: str) -> None:
+    """Delete the user and everything that belongs to them. Can't be undone.
+
+    One DELETE on `users`: the database cascades to every table with a user_id, in one
+    transaction, so it either all goes or nothing does. The sign-in rows are keyed by
+    email instead (a link can be requested before an account exists), so they go here.
+    """
+    if confirm_email.strip().lower() != user.email:
+        raise ConfirmationMismatchError
+    user_id, email = user.id, user.email
+    db.execute(delete(LoginToken).where(LoginToken.email == email))
+    db.execute(delete(NoAccountNotice).where(NoAccountNotice.email == email))
+    db.execute(delete(User).where(User.id == user_id))
+    db.commit()
+    logger.info("Account %s deleted by its owner", user_id)  # never the address

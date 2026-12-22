@@ -21,7 +21,6 @@ import {
   validateApplication,
 } from '../lib/applicationForm'
 import { errorMessage, fieldErrors, hasStatus } from '../lib/apiErrors'
-import { GHOST_AFTER_DAYS } from '../lib/dashboard'
 import { isDemo } from '../mode'
 import { APPLICATION_SOURCES, type ApplicationSource } from '../types'
 
@@ -41,7 +40,7 @@ const NEXT_STEPS: { icon: IconName; title: string; detail: string }[] = [
   {
     icon: 'hourglass',
     title: 'Silence gets noticed',
-    detail: `No reply after ${GHOST_AFTER_DAYS} days and it’s marked ghosted. You can undo it.`,
+    detail: 'It’s marked ghosted after the wait you set in Settings. You can undo it.',
   },
 ]
 

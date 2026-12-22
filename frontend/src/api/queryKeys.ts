@@ -45,6 +45,9 @@ export const queryKeys = {
     status: () => [...queryKeys.system.all, 'status'] as const,
   },
   // Both read the preferences row, so a preferences change refreshes both.
+  account: {
+    all: ['account'] as const,
+  },
   preferences: {
     all: ['preferences'] as const,
     read: () => [...queryKeys.preferences.all, 'read'] as const,

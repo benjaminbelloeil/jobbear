@@ -613,7 +613,7 @@ export default function Welcome() {
         )}
         {finish.isError && (
           <p role="alert" className="mt-4 text-sm text-berry">
-            That didn’t save. Check the API is running, then try again.
+            That didn’t save. Try again in a moment.
           </p>
         )}
       </main>
