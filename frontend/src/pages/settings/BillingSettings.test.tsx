@@ -2,9 +2,9 @@ import { fireEvent, screen } from '@testing-library/react'
 
 import { tokenStorage } from '../../api/client'
 import AccessBanner from '../../components/AccessBanner'
-import { accessNotice, daysLeft } from '../../lib/passes'
+import { accessAfter, accessNotice, accessSpans, daysLeft } from '../../lib/passes'
 import { LocationProbe, mockFetch, renderWithProviders } from '../../test/utils'
-import type { Billing } from '../../types'
+import type { Billing, PassPurchase } from '../../types'
 import BillingSettings from './BillingSettings'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -25,7 +25,45 @@ function billing(overrides: Partial<Billing> = {}): Billing {
   }
 }
 
+const bought = (overrides: Partial<PassPurchase> = {}): PassPurchase => ({
+  id: 1,
+  kind: 'pass_30',
+  days: 30,
+  amount: 1200,
+  currency: 'usd',
+  starts_at: inDays(-20),
+  ends_at: inDays(10),
+  created_at: inDays(-20),
+  refunded_at: null,
+  ...overrides,
+})
+
 describe('passes helpers', () => {
+  it('adds new days after the current ones, or from today once access has ended', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    const until = (access_until: string) =>
+      accessAfter(billing({ access_until }), 30, now).toISOString()
+    expect(until('2026-12-25T12:00:00Z')).toBe('2027-01-24T12:00:00.000Z')
+    expect(until('2026-12-01T12:00:00Z')).toBe('2027-01-21T12:00:00.000Z')
+  })
+
+  it('leaves refunded passes off the timeline and never draws past the end of access', () => {
+    const spans = accessSpans(
+      billing({
+        trial_ends_at: inDays(-20),
+        access_until: inDays(10),
+        purchases: [
+          bought({ id: 2, starts_at: inDays(10), ends_at: inDays(40), refunded_at: inDays(-1) }),
+          // Bought after the refunded one: its row still carries the later dates.
+          bought({ id: 3, starts_at: inDays(5), ends_at: inDays(35) }),
+          bought(),
+        ],
+      }),
+    )
+    expect(spans.map((span) => span.id)).toEqual(['trial', 'pass-1', 'pass-3'])
+    expect(Math.max(...spans.map((span) => span.end))).toBeLessThanOrEqual(Date.now() + 10 * DAY)
+  })
+
   it('rounds days left up and never below zero', () => {
     const now = Date.parse('2026-12-17T12:00:00Z')
     expect(daysLeft('2026-12-17T13:00:00Z', now)).toBe(1)
@@ -50,6 +88,34 @@ describe('BillingSettings', () => {
     expect(await screen.findByText(/Free trial: 5 days left/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Buy 30 days' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Buy 90 days' })).toBeEnabled()
+  })
+
+  it('offers to renew once a pass was bought, with what it cost last time', async () => {
+    mockFetch({
+      'GET /billing': {
+        body: billing({ state: 'pass', access_until: inDays(10), purchases: [bought()] }),
+      },
+    })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+
+    expect(await screen.findByRole('button', { name: 'Renew 30 days' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Renew 90 days' })).toBeEnabled()
+    expect(screen.getByText('You paid last time')).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeInTheDocument()
+  })
+
+  it('doesn’t count a refunded pass in the total', async () => {
+    mockFetch({
+      'GET /billing': {
+        body: billing({
+          purchases: [bought(), bought({ id: 2, amount: 2900, refunded_at: inDays(-1) })],
+        }),
+      },
+    })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+    const total = await screen.findByRole('row', { name: /Total paid/ })
+    expect(total).toHaveTextContent('$12.00')
+    expect(screen.getByText('Refunded')).toBeInTheDocument()
   })
 
   it('asks the API for a checkout of the chosen pass', async () => {
@@ -83,11 +149,22 @@ describe('BillingSettings', () => {
   })
 
   it('has nothing to sell on a self-hosted server', async () => {
-    mockFetch({ 'GET /billing': { body: billing({ state: 'unlimited', can_buy: false }) } })
+    mockFetch({
+      'GET /billing': { body: billing({ enabled: false, state: 'unlimited', can_buy: false }) },
+    })
     renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
 
     expect(await screen.findByText(/No pass needed/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Buy/ })).not.toBeInTheDocument()
+  })
+
+  it('tells the owner of a server that sells passes why they need none', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ state: 'unlimited', can_buy: false }) } })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+
+    expect(await screen.findByText(/You run this server/)).toBeInTheDocument()
+    expect(screen.queryByText(/Billing is off/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/aren’t on sale/)).not.toBeInTheDocument()
   })
 
   it('confirms the pass once the payment has landed', async () => {
@@ -110,8 +187,8 @@ describe('BillingSettings', () => {
     renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing&checkout=success' })
 
     expect(await screen.findByText('Pass added.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Past passes' })).toBeInTheDocument()
-    expect(screen.getByText(/\$12.00/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Payments' })).toBeInTheDocument()
+    expect(screen.getAllByText('$12.00').length).toBeGreaterThan(0)
   })
 })
 

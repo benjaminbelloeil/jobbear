@@ -9,7 +9,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.integrations.email_parsing import email_address
 from app.models.preferences import Preferences
+
+# A follow-up is worth sending after a week without a reply.
+FOLLOW_UP_AFTER_DAYS = 7
 
 
 def effective_ghosted_after_days(db: Session, settings: Settings, user_id: int) -> int:
@@ -41,3 +45,20 @@ def chosen_thresholds(db: Session) -> dict[int, float]:
         )
     )
     return {user_id: percent / 100 for user_id, percent in rows if percent is not None}
+
+
+def is_blocked_sender(db: Session, user_id: int, sender: str) -> bool:
+    """Did this user choose never to read email from this sender?
+
+    An entry with an "@" is one address. A domain covers its subdomains too, compared at the
+    dot, so "indeed.com" blocks "mail.indeed.com" but not "notindeed.com".
+    """
+    blocked = db.scalar(select(Preferences.blocked_senders).where(Preferences.user_id == user_id))
+    if not blocked:
+        return False
+    address = email_address(sender)
+    domain = address.rpartition("@")[2]
+    return any(
+        address == entry if "@" in entry else domain == entry or domain.endswith(f".{entry}")
+        for entry in blocked
+    )

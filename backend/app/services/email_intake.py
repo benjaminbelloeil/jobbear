@@ -26,6 +26,7 @@ from app.integrations.email_parsing import body_text, extract_links, unwrap_forw
 from app.integrations.matching import is_ignored_sender
 from app.models.email import Email
 from app.schemas.email import InboundEmail
+from app.services.user_settings import is_blocked_sender
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,10 @@ def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Ema
 
     if is_ignored_sender(sender):
         logger.info("Inbound email %s skipped: job alert or newsletter", payload.message_id)
+        return None
+
+    if is_blocked_sender(db, user_id, sender):
+        logger.info("Inbound email %s skipped: sender blocked by the user", payload.message_id)
         return None
 
     email = Email(

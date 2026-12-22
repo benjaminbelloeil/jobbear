@@ -8,7 +8,7 @@ import { useIsHosted } from '../hooks/useBilling'
 
 // Each tab is its own chunk, loaded when it's first opened.
 const BillingSettings = lazy(() => import('./settings/BillingSettings'))
-const ForwardingSetup = lazy(() => import('../components/ForwardingSetup'))
+const EmailSettings = lazy(() => import('./settings/EmailSettings'))
 const GoalSettings = lazy(() => import('./settings/GoalSettings'))
 const ImportSettings = lazy(() => import('./settings/ImportSettings'))
 const PrivacySettings = lazy(() => import('./settings/PrivacySettings'))
@@ -30,7 +30,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id']
 
 const VIEWS: Record<TabId, ComponentType> = {
-  email: ForwardingSetup,
+  email: EmailSettings,
   goals: GoalSettings,
   tracking: TrackingSettings,
   privacy: PrivacySettings,

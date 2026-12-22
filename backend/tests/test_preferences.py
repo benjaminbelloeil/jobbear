@@ -181,6 +181,8 @@ def test_preferences_endpoints(client: TestClient) -> None:
         "weekly_goal_chosen": False,
         "ghosted_after_days": 21,
         "auto_update_above": 80,
+        "follow_up_after_days": 7,
+        "blocked_senders": [],
         "onboarding_completed_at": None,
     }
 

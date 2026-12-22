@@ -127,6 +127,36 @@ export interface Email {
   processed_at: string | null
 }
 
+/**
+ * Where an email ended up. updated: the AI changed a status by itself. asked: it needed you.
+ * filed: read, nothing to change. unread: waiting for the next sync.
+ */
+export type EmailOutcome = 'updated' | 'asked' | 'filed' | 'unread'
+
+export type EmailDay = { day: string } & Record<EmailOutcome, number>
+
+export interface EmailRecord {
+  id: number
+  sender: string
+  received_at: string
+  classification: EmailClassification | null
+  confidence: number | null
+  outcome: EmailOutcome
+}
+
+/** GET /emails/activity: the last 30 days (UTC), oldest first, empty days included. */
+export type EmailActivity = {
+  days: EmailDay[]
+  received: number
+  /** In the Inbox right now, whenever they arrived. */
+  waiting: number
+  /** Whole percents, one per email that could change a status. */
+  sureness: number[]
+  recent: EmailRecord[]
+  /** Rows kept for this account, all time. */
+  stored: { emails: number; applications: number; status_changes: number }
+} & Record<EmailOutcome, number>
+
 export interface EmailSyncResult {
   /** New emails fetched from Gmail first (0 when Gmail is off). */
   fetched?: number
@@ -226,6 +256,10 @@ export interface Preferences {
   ghosted_after_days: number
   /** Percent: how sure the AI must be to change a status by itself. */
   auto_update_above: number
+  /** Quiet days before the dashboard suggests a follow-up. */
+  follow_up_after_days: number
+  /** Addresses and domains JobBear drops without reading. */
+  blocked_senders: string[]
   onboarding_completed_at: string | null
 }
 
@@ -233,6 +267,9 @@ export interface PreferencesUpdate {
   weekly_goal?: number
   ghosted_after_days?: number
   auto_update_above?: number
+  follow_up_after_days?: number
+  /** The whole list, not one entry to add. */
+  blocked_senders?: string[]
   /** true = finished or skipped setup; false = run it again. */
   onboarding_completed?: boolean
 }

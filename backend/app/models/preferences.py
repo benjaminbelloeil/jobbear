@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -18,6 +19,7 @@ class Preferences(Base):
         CheckConstraint("weekly_goal BETWEEN 1 AND 200", name="ck_weekly_goal"),
         CheckConstraint("ghosted_after_days BETWEEN 7 AND 90", name="ck_ghosted_after_days"),
         CheckConstraint("auto_update_above BETWEEN 50 AND 99", name="ck_auto_update_above"),
+        CheckConstraint("follow_up_after_days BETWEEN 3 AND 60", name="ck_follow_up_after_days"),
     )
 
     user_id: Mapped[int] = mapped_column(
@@ -29,5 +31,12 @@ class Preferences(Base):
     # Percent: how sure the AI must be to change a status by itself. Below it, the email
     # waits in the inbox. A whole percent, because that is what the slider picks.
     auto_update_above: Mapped[int | None]
+    # Quiet days before the dashboard suggests a follow-up.
+    follow_up_after_days: Mapped[int | None]
+    # Addresses and domains whose email is dropped at intake, lowercase, without "@" in
+    # front of a domain. A short list read whole each time, so an array and not a table.
+    blocked_senders: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), default=list, server_default=text("'{}'")
+    )
     # Set when the user finishes or skips onboarding; the app stops sending them there.
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

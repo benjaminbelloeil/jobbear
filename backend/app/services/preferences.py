@@ -27,7 +27,11 @@ from app.schemas.preferences import (
 )
 from app.schemas.system import StatusCheck
 from app.services.system_status import check_ai, check_email_connection
-from app.services.user_settings import effective_ghosted_after_days, effective_threshold
+from app.services.user_settings import (
+    FOLLOW_UP_AFTER_DAYS,
+    effective_ghosted_after_days,
+    effective_threshold,
+)
 
 
 def get_preferences(db: Session, user_id: int) -> Preferences:
@@ -57,6 +61,8 @@ def read_preferences(db: Session, settings: Settings, user_id: int) -> Preferenc
         weekly_goal_chosen=prefs.weekly_goal is not None,
         ghosted_after_days=effective_ghosted_after_days(db, settings, user_id),
         auto_update_above=round(effective_threshold(db, settings, user_id) * 100),
+        follow_up_after_days=prefs.follow_up_after_days or FOLLOW_UP_AFTER_DAYS,
+        blocked_senders=prefs.blocked_senders,
         onboarding_completed_at=prefs.onboarding_completed_at,
     )
 
@@ -71,6 +77,10 @@ def update_preferences(
         prefs.ghosted_after_days = update.ghosted_after_days
     if update.auto_update_above is not None:
         prefs.auto_update_above = update.auto_update_above
+    if update.follow_up_after_days is not None:
+        prefs.follow_up_after_days = update.follow_up_after_days
+    if update.blocked_senders is not None:
+        prefs.blocked_senders = update.blocked_senders
     if update.onboarding_completed is True and prefs.onboarding_completed_at is None:
         prefs.onboarding_completed_at = now  # keep the first time; finishing twice is a no-op
     elif update.onboarding_completed is False:

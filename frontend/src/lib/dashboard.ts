@@ -17,7 +17,7 @@ import { APPLICATION_STATUSES } from '../types'
  * the default.
  */
 export const GHOST_AFTER_DAYS = 21
-/** A follow-up is worth sending after a week without a reply. */
+/** Until the user picks their own in Settings: a week without a reply. */
 export const FOLLOW_UP_AFTER_DAYS = 7
 /** Below this many applications a channel's rate is noise, so insights skip it. */
 const MIN_FOR_COMPARISON = 3
@@ -99,17 +99,21 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
 
 /**
  * "Needs you": applications whose next step is yours, most recent first. WAITING and NONE are not. A follow-up
- * only counts once the application has been quiet for a week, otherwise every new application
+ * only counts once the application has been quiet for `followUpAfterDays`, otherwise every new application
  * would be on the list; those are due now, so they show under "Today".
  */
-export function needsYouFrom(apps: Application[], now: Date): NeedsYouItem[] {
+export function needsYouFrom(
+  apps: Application[],
+  now: Date,
+  followUpAfterDays = FOLLOW_UP_AFTER_DAYS,
+): NeedsYouItem[] {
   const rows: { item: NeedsYouItem; rank: number; quiet: number }[] = []
   for (const app of apps) {
     const meta = NEEDS_YOU[app.next_action]
     if (!meta) continue
     const lastMove = app.last_activity_at ?? app.applied_at
     const quiet = daysSince(lastMove, now)
-    if (app.next_action === 'FOLLOW_UP' && quiet < FOLLOW_UP_AFTER_DAYS) continue
+    if (app.next_action === 'FOLLOW_UP' && quiet < followUpAfterDays) continue
     const followUp = app.next_action === 'FOLLOW_UP'
     rows.push({
       rank: meta.rank,

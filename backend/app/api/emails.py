@@ -2,19 +2,21 @@ import hmac
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 
 from app.api.deps import CurrentUser, DbSession
 from app.config import settings
 from app.integrations.classifier import ClassifierConfigError
 from app.jobs.scheduler import SyncAlreadyRunningError, run_email_sync
 from app.schemas.email import (
+    EmailActivity,
     EmailRead,
     EmailSyncResult,
     InboundEmail,
     InboundEmailResult,
     ReviewApplyRequest,
 )
+from app.services.email_activity import email_activity
 from app.services.email_intake import store_inbound_email
 from app.services.forwarding import (
     UnknownRecipientError,
@@ -131,6 +133,14 @@ def sync_emails_now() -> EmailSyncResult:
         ) from e
     except ClassifierConfigError as e:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
+
+
+@router.get("/activity", response_model=EmailActivity)
+def activity(
+    db: DbSession, user: CurrentUser, days: Annotated[int, Query(ge=7, le=90)] = 30
+) -> EmailActivity:
+    """What happened to your email over the last `days` days, for the Settings graphs."""
+    return email_activity(db, user.id, days, datetime.now(UTC))
 
 
 @router.get("/review", response_model=list[EmailRead])
