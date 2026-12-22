@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
@@ -60,4 +60,24 @@ export function useCheckout() {
       else void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
     },
   })
+}
+
+/**
+ * Is this the hosted app (jobbear.org), where AI and email intake come with the pass?
+ *
+ * Read from GET /billing's `enabled`: BILLING_ENABLED is only on where people pay, and
+ * that is the hosted server. A self-hosted server answers false, and one too old to have
+ * /billing answers 404, which means the same. Any other failure leaves the question open:
+ * `error` is set, so the page can offer a retry instead of guessing and showing a
+ * customer the self-hosting steps.
+ */
+export function useIsHosted() {
+  const { data, error, isPending, refetch } = useBilling()
+  const noBilling = error instanceof ApiError && error.status === 404
+  return {
+    hosted: data?.enabled === true,
+    isPending,
+    error: data || noBilling ? null : error,
+    refetch,
+  }
 }

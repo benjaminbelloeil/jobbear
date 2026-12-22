@@ -86,7 +86,7 @@ function Progress({ data }: { data: Forwarding }) {
     )
   }
   return (
-    <p className="bg-birch-100 flex items-start gap-3 rounded-control px-4 py-3 text-sm text-bark-700">
+    <p className="flex items-start gap-3 rounded-control bg-birch px-4 py-3 text-sm text-bark-700">
       <Icon name="clock" size={18} className="mt-0.5 shrink-0 text-bark-500" />
       <span>
         <span className="font-semibold text-bark">Waiting for your first email.</span> This updates
@@ -101,7 +101,7 @@ function Steps({ provider, address }: { provider: Provider; address: string }) {
   const filter = provider === 'gmail' ? FORWARD_FILTER : OUTLOOK_WORDS
   const filterBox = (
     <div className="mt-2 flex flex-wrap items-start gap-2">
-      <code className="bg-birch-100 min-w-0 flex-1 rounded-control px-3 py-2 font-mono text-xs leading-relaxed break-words text-bark">
+      <code className="min-w-0 flex-1 rounded-control bg-birch px-3 py-2 font-mono text-xs leading-relaxed break-words text-bark">
         {filter}
       </code>
       <button type="button" className="btn-soft" onClick={() => void copy('filter', filter)}>
@@ -219,15 +219,13 @@ function RotateAddress() {
  */
 export default function ForwardingSetup() {
   const forwarding = useForwarding()
-  const { copied, copy } = useCopy()
-  const [provider, setProvider] = useState<Provider>('gmail')
 
   if (forwarding.isPending) {
     return (
       <Panel title="Your forwarding address" icon="send">
         <div className="space-y-3" aria-busy="true" aria-label="Loading your address">
-          <div className="bg-birch-100 h-11 animate-pulse rounded-control motion-reduce:animate-none" />
-          <div className="bg-birch-100 h-16 animate-pulse rounded-control motion-reduce:animate-none" />
+          <div className="h-11 animate-pulse rounded-control bg-birch motion-reduce:animate-none" />
+          <div className="h-16 animate-pulse rounded-control bg-birch motion-reduce:animate-none" />
         </div>
       </Panel>
     )
@@ -274,7 +272,6 @@ export default function ForwardingSetup() {
     )
   }
 
-  const address = data.address
   return (
     <Panel
       id="forwarding"
@@ -283,13 +280,28 @@ export default function ForwardingSetup() {
       description="Forward job email here and JobBear sorts it. Only you know this address."
       actions={<RotateAddress />}
     >
+      <ForwardingGuide data={data} address={data.address} />
+    </Panel>
+  )
+}
+
+/**
+ * The address with a copy button, where the setup stands, and the Gmail/Outlook steps.
+ * Shared by Settings → Email and the onboarding email step on the hosted app.
+ */
+export function ForwardingGuide({ data, address }: { data: Forwarding; address: string }) {
+  const { copied, copy } = useCopy()
+  const [provider, setProvider] = useState<Provider>('gmail')
+  return (
+    <>
       <div className="flex flex-wrap items-center gap-2">
-        <output
+        <input
+          readOnly
+          value={address}
           aria-label="Your forwarding address"
-          className="w-full min-w-0 rounded-control border border-birch-200 bg-white px-3.5 py-2.5 font-mono text-sm break-all text-bark sm:w-auto sm:flex-1"
-        >
-          {address}
-        </output>
+          onFocus={(event) => event.currentTarget.select()}
+          className="w-full min-w-0 rounded-control border border-birch-200 bg-white px-3.5 py-2.5 font-mono text-sm text-bark focus-visible:outline-2 focus-visible:outline-honey sm:w-auto sm:flex-1"
+        />
         <button type="button" className="btn-honey" onClick={() => void copy('address', address)}>
           <Icon name={copied === 'address' ? 'check' : 'note'} size={15} />
           {copied === 'address' ? 'Copied' : 'Copy address'}
@@ -309,7 +321,7 @@ export default function ForwardingSetup() {
           <div
             role="group"
             aria-label="Your email provider"
-            className="bg-birch-100 flex gap-1 rounded-control p-1"
+            className="flex gap-1 rounded-control bg-birch p-1"
           >
             {(['gmail', 'outlook'] as const).map((id) => (
               <button
@@ -328,6 +340,6 @@ export default function ForwardingSetup() {
         </div>
         <Steps provider={provider} address={address} />
       </div>
-    </Panel>
+    </>
   )
 }
