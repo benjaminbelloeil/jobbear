@@ -25,6 +25,8 @@ const billing = (overrides: Partial<Billing> = {}): { body: Billing } => ({
     pass_ends_at: null,
     access_until: '2026-12-24T12:00:00Z',
     can_buy: true,
+    can_auto_renew: false,
+    renewal: null,
     purchases: [],
     ...overrides,
   },
@@ -58,13 +60,45 @@ describe('Settings', () => {
     fireEvent.change(days, { target: { value: '30' } })
     fireEvent.click(button)
 
-    expect(await screen.findByText('Saved.')).toBeInTheDocument()
-    expect(saved).toHaveBeenCalledWith({
-      follow_up_after_days: 7,
-      ghosted_after_days: 30,
-      auto_update_above: 80,
-    })
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(saved).toHaveBeenCalledWith({ ghosted_after_days: 30 })
     expect(document.body).not.toHaveTextContent('.env')
+  })
+
+  it('keeps edits while you move between tabs, and one save covers both', async () => {
+    const saved = vi.fn()
+    mockFetch({
+      'GET /billing': billing(),
+      'GET /preferences': { body: prefs },
+      'PATCH /preferences': (body) => {
+        saved(body)
+        return { body: { ...prefs, ...(body as object) } }
+      },
+    })
+    renderWithProviders(<Settings />, { route: '/settings?tab=goals' })
+    await screen.findByRole('spinbutton', { name: 'Applications a week' })
+    fireEvent.click(screen.getByRole('button', { name: 'One more a week' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Tracking' }))
+    const days = await screen.findByRole('slider', { name: 'Mark as ghosted after' })
+    fireEvent.change(days, { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() =>
+      expect(saved).toHaveBeenCalledWith({ weekly_goal: 36, ghosted_after_days: 30 }),
+    )
+  })
+
+  it('won’t save an empty goal', async () => {
+    const fetchMock = mockFetch({ 'GET /billing': billing(), 'GET /preferences': { body: prefs } })
+    renderWithProviders(<Settings />, { route: '/settings?tab=goals' })
+    const goal = await screen.findByRole('spinbutton', { name: 'Applications a week' })
+    fireEvent.click(screen.getByRole('button', { name: 'One more a week' }))
+    fireEvent.change(goal, { target: { value: '' } })
+    const button = screen.getByRole('button', { name: 'Save changes' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(button)
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false)
+    fireEvent.blur(goal) // goes back to the last goal that made sense
+    expect(goal).toHaveValue(36)
   })
 
   it('says so when saving fails, and keeps the choice', async () => {

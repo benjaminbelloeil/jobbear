@@ -29,6 +29,8 @@ import type {
   StatusCheck,
   StatusEvent,
   SystemStatus,
+  ImportResult,
+  Renewal,
   WeeklyStats,
   Forwarding,
   Account,
@@ -88,6 +90,7 @@ function samplePurchase(id: number, bought: number, starts: number, ends: number
     id,
     kind: 'pass_30',
     days: PASS_DAYS.pass_30,
+    automatic: false,
     amount: PASS_PRICES.pass_30,
     currency: 'usd',
     starts_at: daysFromNow(starts),
@@ -122,6 +125,7 @@ const db = {
   trialEndsAt: daysFromNow(-71),
   passEndsAt: daysFromNow(19) as string | null,
   purchases: [samplePurchase(1, -73, -71, -41), samplePurchase(2, -11, -11, 19)] as PassPurchase[],
+  renewal: null as Renewal | null, // off, as for every new account
 }
 
 function uniqueCompanies(apps: Application[]): Company[] {
@@ -435,6 +439,12 @@ export const demoApi = {
           state: 'ok',
           message: 'On, every 60 minutes.',
         }),
+        check({
+          id: 'payments',
+          label: 'Payments',
+          state: 'ok',
+          message: 'Passes and automatic renewal are on sale through Polar.',
+        }),
       ],
     }
   },
@@ -550,6 +560,8 @@ export const demoApi = {
       pass_ends_at: db.passEndsAt,
       access_until: new Date(Math.max(passEnd, trialEnd)).toISOString(),
       can_buy: true,
+      can_auto_renew: true,
+      renewal: db.renewal ? { ...db.renewal } : null,
       purchases: [...db.purchases].reverse(),
     }
   },
@@ -562,6 +574,7 @@ export const demoApi = {
       id: db.purchases.length + 1,
       kind,
       days: PASS_DAYS[kind],
+      automatic: false,
       amount: PASS_PRICES[kind],
       currency: 'usd',
       starts_at: new Date(start).toISOString(),
@@ -571,6 +584,51 @@ export const demoApi = {
     })
     db.passEndsAt = end
     return demoApi.billing()
+  },
+
+  startAutoRenew(kind: PassKind): Billing {
+    db.renewal = {
+      kind,
+      state: 'on',
+      amount: PASS_PRICES[kind],
+      currency: 'usd',
+      next_charge_at: demoApi.billing().access_until,
+    }
+    return demoApi.billing()
+  },
+
+  setAutoRenew(enabled: boolean): Billing {
+    if (db.renewal) db.renewal.state = enabled ? 'on' : 'canceled'
+    return demoApi.billing()
+  },
+
+  /** A made-up three-row Notion file. The second run finds all three already here. */
+  importNotion(dryRun: boolean): ImportResult {
+    const rows = [
+      { company: 'Juniper Labs', position: 'Backend Engineer Intern' },
+      { company: 'Tidewater', position: 'Junior Python Developer' },
+      { company: 'Fernway', position: 'Software Engineer, New Grad' },
+    ]
+    const fresh = rows.filter(
+      (row) => !db.companies.some((company) => company.name === row.company),
+    )
+    if (!dryRun)
+      for (const { company, position } of fresh)
+        demoApi.createApplication({
+          company_id: demoApi.createCompany({ name: company }).id,
+          position,
+          applied_at: daysFromNow(-4),
+          source: 'LINKEDIN',
+        })
+    return {
+      dry_run: dryRun,
+      created: fresh.length,
+      companies_created: fresh.length,
+      duplicates: rows.length - fresh.length,
+      filled: 0,
+      skipped: 0,
+      warnings: [],
+    }
   },
 
   aiTest(): StatusCheck {

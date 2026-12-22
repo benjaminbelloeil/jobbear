@@ -1,5 +1,7 @@
+import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import ProjectionDots from '../../components/charts/ProjectionDots'
 import RateTable from '../../components/charts/RateTable'
 import WeeklyVolumeChart from '../../components/charts/WeeklyVolumeChart'
 import Icon from '../../components/Icon'
@@ -7,19 +9,20 @@ import Panel from '../../components/Panel'
 import ErrorPanel from '../../components/states/ErrorPanel'
 import { SettingsTabSkeleton } from '../../components/states/skeletons'
 import { SOURCE_LABELS } from '../../components/statusStyles'
-import { GoalForm } from '../../components/welcome/StepActions'
 import { usePreferences } from '../../hooks/usePreferences'
 import { useSourceStats, useStatsSummary, useWeeklyStats } from '../../hooks/useStats'
 import { goalProgress, MIN_FOR_PROJECTION, projectGoal } from '../../lib/goals'
 import { plural } from '../../lib/time'
+import type { Preferences } from '../../types'
+import { useSettingsDraft } from './draft'
+
+const MAX_GOAL = 200
+/** Up to this goal, the week is drawn as one block per application. */
+const MAX_BLOCKS = 40
 
 /** Settings → Goals: the weekly goal, how it has gone, and what it is likely to lead to. */
 export default function GoalSettings() {
   const preferences = usePreferences()
-  const weekly = useWeeklyStats()
-  const summary = useStatsSummary()
-  const sources = useSourceStats()
-
   if (preferences.isPending) return <SettingsTabSkeleton tab="goals" />
   if (preferences.isError)
     return (
@@ -30,8 +33,16 @@ export default function GoalSettings() {
         compact
       />
     )
+  return <Goals saved={preferences.data} />
+}
 
-  const goal = preferences.data.weekly_goal
+/** Everything here is drawn against the goal in the stepper, before it's saved. */
+function Goals({ saved }: { saved: Preferences }) {
+  const goal = useSettingsDraft(saved).values.weekly_goal
+  const weekly = useWeeklyStats()
+  const summary = useStatsSummary()
+  const sources = useSourceStats()
+
   const progress = weekly.data ? goalProgress(weekly.data.weeks, goal) : null
   const projection = summary.data ? projectGoal(summary.data, goal) : null
   const used = (sources.data ?? [])
@@ -40,44 +51,14 @@ export default function GoalSettings() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Panel
-          title="Weekly goal"
-          icon="target"
-          description="Drawn on the dashboard chart and counted in the sidebar."
-        >
-          <GoalForm current={goal} />
-          {progress && (
-            <div className="mt-6 border-t border-birch-200 pt-5">
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-semibold">This week</span>
-                <span className="text-bark-500 tabular-nums">
-                  <span className="font-semibold text-bark">{progress.thisWeek}</span> of {goal}
-                </span>
-              </div>
-              <div
-                role="meter"
-                aria-label="Applications this week"
-                aria-valuemin={0}
-                aria-valuemax={goal}
-                aria-valuenow={Math.min(goal, progress.thisWeek)}
-                className="mt-2 h-2.5 overflow-hidden rounded-full bg-birch-200"
-              >
-                <span
-                  className="block h-full fill-in rounded-full bg-honey"
-                  style={{ width: `${Math.min(100, (progress.thisWeek / goal) * 100)}%` }}
-                />
-              </div>
-              <p className="mt-2 text-sm text-bark-500">
-                {progress.thisWeek >= goal
-                  ? 'Goal met. Anything more is a bonus.'
-                  : `${goal - progress.thisWeek} to go by Sunday.`}
-              </p>
-            </div>
-          )}
-        </Panel>
+      <ThisWeek saved={saved} goal={goal} progress={progress} />
 
-        <Panel title="How it’s going" icon="chart" description="Applications sent each week.">
+      <section className="grid panel lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 p-5 sm:p-6">
+          <h2 className="text-lg font-bold tracking-tight">Your last weeks</h2>
+          <p className="mt-0.5 mb-5 text-sm text-bark-500">
+            Change the goal above to see which weeks would have met it.
+          </p>
           {weekly.isError ? (
             <ErrorPanel
               error={weekly.error}
@@ -86,97 +67,33 @@ export default function GoalSettings() {
               compact
             />
           ) : weekly.data ? (
-            <WeeklyVolumeChart weeks={weekly.data.weeks} goal={goal} height={230} />
+            <WeeklyVolumeChart weeks={weekly.data.weeks} goal={goal} height={260} />
           ) : (
-            <div className="h-64" aria-busy="true" aria-label="Loading your weeks" />
+            <div className="h-72" aria-busy="true" aria-label="Loading your weeks" />
           )}
-        </Panel>
-      </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Panel
-          title="Your rhythm"
-          icon="calendar"
-          description="Finished weeks only, against the goal you have now."
-        >
-          {progress && progress.finished > 0 ? (
-            <dl className="divide-y divide-birch-200 text-sm">
-              {[
-                {
-                  label: 'Weeks you met it',
-                  value: `${progress.met} of ${progress.finished}`,
-                },
-                {
-                  label: 'Current streak',
-                  value: progress.streak ? plural(progress.streak, 'week') : 'None yet',
-                },
-                { label: 'A usual week', value: plural(progress.average, 'application') },
-                { label: 'Best week', value: plural(progress.best, 'application') },
-              ].map((row) => (
-                <div key={row.label} className="flex justify-between gap-4 py-3 first:pt-0">
-                  <dt className="text-bark-700">{row.label}</dt>
-                  <dd className="font-semibold tabular-nums">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p className="text-sm text-bark-500">Your first full week shows up here.</p>
-          )}
-          {progress && progress.finished >= 4 && progress.average < goal / 2 && (
-            <p className="mt-2 text-sm leading-relaxed text-bark-700">
-              Your usual week is under half the goal. A lower one you hit often tends to be easier
-              to keep.
-            </p>
-          )}
-        </Panel>
-
-        <Panel
-          title="What it adds up to"
-          icon="interview"
-          description={`Four weeks at ${goal} a week, at the rates you’ve had so far.`}
-        >
+        </div>
+        <div className="min-w-0 border-birch-200 p-5 max-lg:border-t sm:p-6 lg:border-l">
+          <h2 className="text-lg font-bold tracking-tight">A month at {goal} a week</h2>
           {projection ? (
             <>
-              <ol className="space-y-4">
-                {[
-                  { label: 'Applications', value: projection.applications, color: 'bg-bark-700' },
-                  { label: 'Replies', value: projection.replies, color: 'bg-lake' },
-                  { label: 'Interviews', value: projection.interviews, color: 'bg-honey' },
-                ].map((row) => (
-                  <li key={row.label}>
-                    <div className="flex items-baseline justify-between text-sm">
-                      <span className="text-bark-700">{row.label}</span>
-                      <span className="font-semibold tabular-nums">
-                        {row.label === 'Applications' ? '' : 'about '}
-                        {row.value}
-                      </span>
-                    </div>
-                    <div aria-hidden className="mt-1.5 h-2.5 rounded-full bg-birch-200">
-                      <span
-                        className={`block h-full fill-in rounded-full ${row.color}`}
-                        style={{ width: `${(row.value / projection.applications) * 100}%` }}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              <p className="mt-4 text-sm text-bark-500">
-                An estimate from your own numbers, not a promise.
+              <p className="mt-0.5 mb-5 text-sm text-bark-500">
+                {projection.applications} applications, at the rates you’ve had so far.
               </p>
+              <ProjectionDots projection={projection} />
+              <p className="mt-5 text-sm text-bark-500">An estimate, not a promise.</p>
             </>
           ) : (
-            <p className="text-sm leading-relaxed text-bark-500">
+            <p className="mt-2 max-w-[50ch] text-sm leading-relaxed text-bark-500">
               After {MIN_FOR_PROJECTION} applications, this shows how many replies and interviews a
               month at your goal usually brings.
             </p>
           )}
-        </Panel>
-      </div>
+        </div>
+      </section>
 
       {used.length > 0 && (
         <Panel
-          title="Where to spend it"
-          icon="funnel"
+          title="Where your applications work best"
           description="How each place you apply has worked for you."
           actions={
             <Link to="/applications/new" className="btn-soft">
@@ -197,6 +114,195 @@ export default function GoalSettings() {
           />
         </Panel>
       )}
+    </div>
+  )
+}
+
+type Progress = ReturnType<typeof goalProgress>
+
+/** The dark band: this week against the goal, and the goal itself. */
+function ThisWeek({
+  saved,
+  goal,
+  progress,
+}: {
+  saved: Preferences
+  goal: number
+  progress: Progress | null
+}) {
+  // Days left in the week, today included. Weeks run Monday to Sunday, as in the chart.
+  const [days] = useState(() => 7 - ((new Date().getDay() + 6) % 7))
+  const sent = progress?.thisWeek ?? 0
+  const left = Math.max(0, goal - sent)
+  const pace = Math.ceil(left / days)
+
+  return (
+    <section aria-labelledby="week-title" className="rounded-panel bg-bark text-birch-50">
+      <div className="grid gap-x-12 gap-y-8 p-6 sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="flex min-w-0 flex-col">
+          <h2 id="week-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
+            {progress ? `${sent} of ${goal} sent this week` : 'This week'}
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-birch-300">
+            {!progress
+              ? 'Counting your applications.'
+              : left === 0
+                ? 'Goal met. Anything more is a bonus.'
+                : days === 1
+                  ? `${left} to go today.`
+                  : `${left} to go by Sunday. ${pace === 1 ? 'One a day' : `About ${pace} a day`} gets you there.`}
+          </p>
+          <div
+            role="meter"
+            aria-label="Applications this week"
+            aria-valuemin={0}
+            aria-valuemax={goal}
+            aria-valuenow={Math.min(goal, sent)}
+            className="mt-6 flex h-11 gap-1 lg:mt-auto"
+          >
+            {goal <= MAX_BLOCKS ? (
+              Array.from({ length: goal }, (_, i) => (
+                <span
+                  key={i}
+                  className={`min-w-0 flex-1 rounded-[5px] transition-colors duration-300 ${
+                    i < sent ? 'bg-honey' : 'bg-birch/10'
+                  }`}
+                />
+              ))
+            ) : (
+              <span className="flex-1 overflow-hidden rounded-[5px] bg-birch/10">
+                <span
+                  className="block h-full fill-in bg-honey"
+                  style={{ width: `${Math.min(100, (sent / goal) * 100)}%` }}
+                />
+              </span>
+            )}
+          </div>
+        </div>
+        <GoalStepper saved={saved} goal={goal} progress={progress} />
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-birch/15 px-6 py-5 sm:grid-cols-4 sm:px-7">
+        {[
+          {
+            label: 'Weeks you met it',
+            value: progress?.finished ? `${progress.met} of ${progress.finished}` : 'None yet',
+          },
+          {
+            label: 'Current streak',
+            value: progress?.streak ? plural(progress.streak, 'week') : 'None yet',
+          },
+          { label: 'A usual week', value: progress?.finished ? progress.average : 'Not known yet' },
+          { label: 'Best week', value: progress?.finished ? progress.best : 'Not known yet' },
+        ].map((stat) => (
+          <div key={stat.label}>
+            <dt className="text-xs text-birch-300">{stat.label}</dt>
+            <dd className="mt-1 font-semibold tabular-nums">{stat.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+/** The goal as a number you can type or step, with shortcuts from your own weeks. */
+function GoalStepper({
+  saved,
+  goal,
+  progress,
+}: {
+  saved: Preferences
+  goal: number
+  progress: Progress | null
+}) {
+  const { change, setInvalid } = useSettingsDraft(saved)
+  // Set only while the field holds something that isn't a goal ("" while retyping it).
+  const [invalidText, setInvalidText] = useState<string | null>(null)
+  const inputId = useId()
+  const errorId = useId()
+
+  const set = (value: number) => {
+    setInvalidText(null)
+    setInvalid(false)
+    change({ weekly_goal: Math.min(MAX_GOAL, Math.max(1, value)) })
+  }
+  const type = (text: string) => {
+    const value = Number(text)
+    if (text !== '' && Number.isInteger(value) && value >= 1 && value <= MAX_GOAL) set(value)
+    else {
+      setInvalidText(text)
+      setInvalid(true)
+    }
+  }
+
+  const shortcuts = progress?.finished
+    ? [
+        { label: 'Usual week', value: progress.average },
+        { label: 'Best week', value: progress.best },
+      ].filter((s, i, all) => s.value > 0 && all.findIndex((o) => o.value === s.value) === i)
+    : [10, 20, 35].map((value) => ({ label: '', value }))
+  const step =
+    'grid h-12 w-12 place-items-center rounded-full border border-birch/25 text-birch-50 transition duration-150 hover:border-birch/50 hover:bg-birch/10 active:scale-95 disabled:opacity-40'
+
+  return (
+    <div className="border-birch/15 max-lg:border-t max-lg:pt-6 lg:border-l lg:pl-12">
+      <label htmlFor={inputId} className="block text-sm font-semibold">
+        Applications a week
+      </label>
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          type="button"
+          className={step}
+          aria-label="One fewer a week"
+          disabled={goal <= 1}
+          onClick={() => set(goal - 1)}
+        >
+          <Icon name="minus" size={18} />
+        </button>
+        <input
+          id={inputId}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={MAX_GOAL}
+          value={invalidText ?? goal}
+          onChange={(event) => type(event.target.value)}
+          // Left empty or out of range: go back to the last goal that made sense.
+          onBlur={() => {
+            if (invalidText !== null) set(goal)
+          }}
+          aria-invalid={invalidText !== null}
+          aria-describedby={invalidText !== null ? errorId : undefined}
+          className="h-16 w-28 [appearance:textfield] rounded-control border border-transparent bg-birch/10 text-center font-display text-4xl font-bold text-honey tabular-nums caret-honey hover:border-birch/25 [&::-webkit-inner-spin-button]:appearance-none"
+        />
+        <button
+          type="button"
+          className={step}
+          aria-label="One more a week"
+          disabled={goal >= MAX_GOAL}
+          onClick={() => set(goal + 1)}
+        >
+          <Icon name="plus" size={18} />
+        </button>
+      </div>
+      {invalidText !== null && (
+        <p id={errorId} className="mt-2 text-sm font-medium text-honey">
+          Pick a whole number from 1 to {MAX_GOAL}.
+        </p>
+      )}
+      <div role="group" aria-label="Suggested goals" className="mt-4 flex flex-wrap gap-2">
+        {shortcuts.map(({ label, value }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={goal === value}
+            onClick={() => set(value)}
+            className="rounded-full border border-birch/25 px-3 py-1.5 text-xs font-medium text-birch-50 tabular-nums transition-colors duration-150 hover:border-birch/50 hover:bg-birch/10 aria-pressed:border-honey aria-pressed:text-honey"
+          >
+            {label ? `${label}: ${value}` : value}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

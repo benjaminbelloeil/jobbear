@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import { isDemo } from '../mode'
+import { demoApi } from '../sample/demoApi'
 import type { ImportResult } from '../types'
 
 /**
@@ -14,7 +16,8 @@ import type { ImportResult } from '../types'
 export function useNotionImport() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ file, dryRun }: { file: File; dryRun: boolean }) => {
+    mutationFn: async ({ file, dryRun }: { file: File; dryRun: boolean }) => {
+      if (isDemo()) return demoApi.importNotion(dryRun)
       const form = new FormData()
       form.append('file', file)
       return api.post<ImportResult>('/import/notion', form, { query: { dry_run: dryRun } })

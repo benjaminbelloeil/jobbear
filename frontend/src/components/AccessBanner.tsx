@@ -27,7 +27,7 @@ export default function AccessBanner() {
     ? `Your ${wasTrial ? 'free trial' : 'pass'} has ended. Everything you tracked is still here to read; buy a pass to add applications and sync email again.`
     : `Your ${wasTrial ? 'free trial' : 'pass'} ends ${
         notice.days === 0 ? 'today' : `in ${notice.days} day${notice.days === 1 ? '' : 's'}`
-      }. Passes are one-time payments and stop on their own.`
+      }. It stops on its own unless you renew.`
 
   return (
     <div

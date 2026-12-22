@@ -2,9 +2,9 @@ import { fireEvent, screen } from '@testing-library/react'
 
 import { tokenStorage } from '../../api/client'
 import AccessBanner from '../../components/AccessBanner'
-import { accessAfter, accessNotice, accessSpans, daysLeft } from '../../lib/passes'
+import { accessAfter, accessNotice, accessSpans, daysLeft, firstChargeDate } from '../../lib/passes'
 import { LocationProbe, mockFetch, renderWithProviders } from '../../test/utils'
-import type { Billing, PassPurchase } from '../../types'
+import type { Billing, PassPurchase, Renewal } from '../../types'
 import BillingSettings from './BillingSettings'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -20,6 +20,8 @@ function billing(overrides: Partial<Billing> = {}): Billing {
     pass_ends_at: null,
     access_until: inDays(5),
     can_buy: true,
+    can_auto_renew: true,
+    renewal: null,
     purchases: [],
     ...overrides,
   }
@@ -29,6 +31,7 @@ const bought = (overrides: Partial<PassPurchase> = {}): PassPurchase => ({
   id: 1,
   kind: 'pass_30',
   days: 30,
+  automatic: false,
   amount: 1200,
   currency: 'usd',
   starts_at: inDays(-20),
@@ -38,7 +41,24 @@ const bought = (overrides: Partial<PassPurchase> = {}): PassPurchase => ({
   ...overrides,
 })
 
+const renewal = (overrides: Partial<Renewal> = {}): Renewal => ({
+  kind: 'pass_30',
+  state: 'on',
+  amount: 1200,
+  currency: 'usd',
+  next_charge_at: inDays(10),
+  ...overrides,
+})
+
 describe('passes helpers', () => {
+  it('waits for the whole days left before the first charge, or charges today', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z')
+    const first = (access_until: string) => firstChargeDate(billing({ access_until }), now)
+    expect(first('2026-12-25T18:00:00Z')?.toISOString()).toBe('2026-12-25T12:00:00.000Z')
+    expect(first('2026-12-23T00:00:00Z')).toBeNull()
+    expect(first('2026-12-01T00:00:00Z')).toBeNull()
+  })
+
   it('adds new days after the current ones, or from today once access has ended', () => {
     const now = Date.parse('2026-12-22T12:00:00Z')
     const until = (access_until: string) =>
@@ -75,6 +95,7 @@ describe('passes helpers', () => {
     expect(accessNotice(billing({ access_until: inDays(2.5) }))).toEqual({ tone: 'soon', days: 3 })
     expect(accessNotice(billing({ state: 'expired' }))).toEqual({ tone: 'ended' })
     expect(accessNotice(billing({ state: 'unlimited' }))).toBeNull()
+    expect(accessNotice(billing({ access_until: inDays(2.5), renewal: renewal() }))).toBeNull()
   })
 })
 
@@ -100,7 +121,7 @@ describe('BillingSettings', () => {
 
     expect(await screen.findByRole('button', { name: 'Renew 30 days' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Renew 90 days' })).toBeEnabled()
-    expect(screen.getByText('You paid last time')).toBeInTheDocument()
+    expect(screen.getByText('You paid $12.00 last time')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
   })
 
@@ -172,6 +193,7 @@ describe('BillingSettings', () => {
       id: 1,
       kind: 'pass_30' as const,
       days: 30,
+      automatic: false,
       amount: 1200,
       currency: 'usd',
       starts_at: inDays(5),
@@ -189,6 +211,84 @@ describe('BillingSettings', () => {
     expect(await screen.findByText('Pass added.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Payments' })).toBeInTheDocument()
     expect(screen.getAllByText('$12.00').length).toBeGreaterThan(0)
+  })
+})
+
+describe('Automatic renewal', () => {
+  beforeEach(() => tokenStorage.set('t'))
+  const open = (query = '') =>
+    renderWithProviders(<BillingSettings />, { route: `/settings?tab=billing${query}` })
+
+  it('is off until you turn it on, and opens Polar for the chosen pass', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const fetchMock = mockFetch({
+      'GET /billing': {
+        body: billing({ state: 'pass', access_until: inDays(10), purchases: [bought()] }),
+      },
+      'POST /billing/auto-renew': { body: { url: 'https://sandbox.polar.sh/checkout/r' } },
+    })
+    open()
+    expect(await screen.findByText('Off')).toBeInTheDocument()
+    expect(screen.getByText(/nothing is charged until/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /Every 90 days/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on automatic renewal' }))
+    await vi.waitFor(() =>
+      expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/r'),
+    )
+    const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ kind: 'pass_90' })
+  })
+
+  it('warns that it charges today once the days have run out', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ state: 'expired', access_until: inDays(-1) }) } })
+    open()
+    expect(await screen.findByText(/charges the first pass today/)).toBeInTheDocument()
+  })
+
+  it('cancels in one click and can be turned back on', async () => {
+    let state: Renewal['state'] = 'on'
+    const body = () => billing({ state: 'pass', renewal: renewal({ state }) })
+    const fetchMock = mockFetch({
+      'GET /billing': () => ({ body: body() }),
+      'PATCH /billing/auto-renew': (sent) => {
+        state = (sent as { enabled: boolean }).enabled ? 'on' : 'canceled'
+        return { body: body() }
+      },
+    })
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel automatic renewal' }))
+    expect(await screen.findByText(/You won’t be charged again/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Turn back on' }))
+    expect(await screen.findByText('Next charge')).toBeInTheDocument()
+    const sent = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'PATCH')
+      .map(([, init]) => JSON.parse(String(init?.body)) as unknown)
+    expect(sent).toEqual([{ enabled: false }, { enabled: true }])
+  })
+
+  it('says nothing changed when cancelling fails', async () => {
+    mockFetch({
+      'GET /billing': { body: billing({ state: 'pass', renewal: renewal() }) },
+      'PATCH /billing/auto-renew': { status: 502, body: { detail: 'Polar did not answer.' } },
+    })
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel automatic renewal' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing changed')
+    expect(screen.getByText('On')).toBeInTheDocument()
+  })
+
+  it('confirms it is on after Polar, without waiting for a payment', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ state: 'pass', renewal: renewal() }) } })
+    open('&checkout=renewal')
+    expect(await screen.findByText('Automatic renewal is on.')).toBeInTheDocument()
+  })
+
+  it('isn’t offered where it isn’t set up', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ can_auto_renew: false }) } })
+    open()
+    expect(await screen.findByRole('button', { name: 'Buy 30 days' })).toBeInTheDocument()
+    expect(screen.queryByText('Automatic renewal')).not.toBeInTheDocument()
   })
 })
 

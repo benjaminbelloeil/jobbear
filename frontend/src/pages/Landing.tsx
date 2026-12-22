@@ -50,7 +50,7 @@ const ANSWERS = [
   {
     heard: 'Too expensive, prices go up, and cancelling is hard.',
     answer:
-      'Self-hosting is free. The hosted pass ends on its own: no auto-renew, nothing to cancel.',
+      'Self-hosting is free. The hosted pass ends on its own. It only renews if you turn that on, and you can cancel any time.',
   },
 ]
 
@@ -357,7 +357,8 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* Pricing: free to self-host, or a hosted pass that ends on its own. No subscriptions.
+        {/* Pricing: free to self-host, or a hosted pass that ends on its own unless its
+          owner turns on automatic renewal in Settings.
           The business model behind this lives in CLAUDE.md ("Business model"). */}
         <section
           id="pricing"
@@ -367,9 +368,9 @@ export default function Landing() {
             <div className="max-w-3xl">
               <h2 className={H2}>Free to run yourself. A pass if you’d rather not.</h2>
               <p className="mt-5 max-w-2xl text-lg leading-relaxed text-bark-700">
-                No subscription either way. Self-host it for free, or let us host it for the 30 or
-                90 days you’re searching. Every pass starts with a 7-day free trial and ends on its
-                own.
+                Self-host it for free, or let us host it for the 30 or 90 days you’re searching.
+                Hosting starts with a 7-day free trial, and a pass ends on its own unless you choose
+                to renew it.
               </p>
             </div>
             {/* The demo build opens its own dashboard. A real build sends visitors to the
