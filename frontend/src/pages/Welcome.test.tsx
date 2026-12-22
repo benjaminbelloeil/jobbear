@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router-dom'
 import { tokenStorage } from '../api/client'
 import OnboardingGate from '../auth/OnboardingGate'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
-import type { OnboardingItem, OnboardingStatus, Preferences } from '../types'
+import type { Billing, Forwarding, OnboardingItem, OnboardingStatus, Preferences } from '../types'
 import Welcome from './Welcome'
 
 const item = (
@@ -34,6 +34,26 @@ function onboarding(
 const prefs: { body: Preferences } = {
   body: { weekly_goal: 35, weekly_goal_chosen: false, onboarding_completed_at: null },
 }
+
+/** GET /billing: `enabled` is what tells the hosted app (billing on) from a self-host. */
+const billing = (enabled: boolean): { body: Billing } => ({
+  body: {
+    enabled,
+    state: 'trial',
+    trial_ends_at: '2026-12-24T12:00:00Z',
+    pass_ends_at: null,
+    access_until: '2026-12-24T12:00:00Z',
+    can_buy: enabled,
+    purchases: [],
+  },
+})
+
+const forwarding = (address: string | null): { body: Forwarding } => ({
+  body: { enabled: address !== null, address, confirmation: null, last_email_at: null },
+})
+
+const SELF_HOST = { 'GET /billing': billing(false) }
+const HOSTED = { 'GET /billing': billing(true) }
 
 function renderWelcome(route = '/welcome') {
   // The dashboard sits behind the real gate, as in App.tsx, so a stale cached
@@ -171,6 +191,134 @@ describe('Welcome', () => {
     await screen.findByText('Saved: 20 a week.')
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ weekly_goal: 20 })
+  })
+})
+
+describe('Welcome on the hosted app', () => {
+  beforeEach(() => tokenStorage.set('t'))
+
+  it('leaves out the AI step: the AI comes with the pass', async () => {
+    mockFetch({ ...HOSTED, 'GET /onboarding': onboarding({}), 'GET /preferences': prefs })
+    renderWelcome()
+
+    expect(await screen.findByText(/Three short steps/)).toBeInTheDocument()
+    expect(screen.getByText(/AI that sorts your email is already included/)).toBeInTheDocument()
+    const rail = screen.getByRole('navigation', { name: 'Setup steps' })
+    expect(
+      within(rail)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual([
+      expect.stringContaining('Email'),
+      expect.stringContaining('Applications'),
+      expect.stringContaining('Weekly goal'),
+    ])
+    expect(rail).toHaveTextContent('0 of 3 steps done')
+  })
+
+  it('goes from email straight to applications, and counts three steps', async () => {
+    mockFetch({
+      ...HOSTED,
+      'GET /onboarding': onboarding({}),
+      'GET /preferences': prefs,
+      'GET /forwarding': forwarding(null),
+    })
+    renderWelcome('/welcome?step=email')
+
+    expect(await screen.findByText('1 of 3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Skip for now/ }))
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Add what you’ve applied to' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('2 of 3')).toBeInTheDocument()
+  })
+
+  it('a link to the AI step opens the hello screen instead', async () => {
+    mockFetch({ ...HOSTED, 'GET /onboarding': onboarding({}), 'GET /preferences': prefs })
+    renderWelcome('/welcome?step=ai')
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Let’s get JobBear ready' }),
+    ).toBeInTheDocument()
+  })
+
+  it('never offers the self-hosting Gmail fallback, even when the server sends it', async () => {
+    mockFetch({
+      ...HOSTED,
+      'GET /onboarding': onboarding({}, false, 'connect'),
+      'GET /preferences': prefs,
+      'GET /forwarding': forwarding(null),
+    })
+    renderWelcome('/welcome?step=email')
+
+    expect(await screen.findByText(/forwarding address isn’t ready yet/)).toBeInTheDocument()
+    expect(screen.queryByText('email detail')).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /How to connect Gmail/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Check again/ })).toBeInTheDocument()
+  })
+
+  it('offers a retry, not the self-hosting steps, when /billing fails', async () => {
+    let up = false
+    mockFetch({
+      'GET /billing': () => (up ? billing(true) : { status: 500, body: { detail: 'boom' } }),
+      'GET /onboarding': onboarding({}),
+      'GET /preferences': prefs,
+    })
+    renderWelcome('/welcome?step=ai')
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('Let the AI sort them')).not.toBeInTheDocument()
+
+    up = true
+    fireEvent.click(screen.getByRole('button', { name: /Try again/ }))
+    expect(await screen.findByText(/Three short steps/)).toBeInTheDocument()
+  })
+
+  it('shows the personal forwarding address with the Gmail steps', async () => {
+    mockFetch({
+      ...HOSTED,
+      'GET /onboarding': onboarding({}, false, 'forwarding'),
+      'GET /preferences': prefs,
+      'GET /forwarding': forwarding('u-abc123@in.jobbear.org'),
+    })
+    renderWelcome('/welcome?step=email')
+
+    expect(await screen.findByRole('textbox', { name: 'Your forwarding address' })).toHaveValue(
+      'u-abc123@in.jobbear.org',
+    )
+    expect(screen.getByRole('button', { name: /Copy address/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Outlook' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Set up forwarding/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('Welcome when self-hosted', () => {
+  beforeEach(() => tokenStorage.set('t'))
+
+  it('keeps the AI step and the Gmail fallback', async () => {
+    mockFetch({
+      ...SELF_HOST,
+      'GET /onboarding': onboarding({}, false, 'connect'),
+      'GET /preferences': prefs,
+    })
+    renderWelcome('/welcome?step=email')
+
+    expect(await screen.findByRole('link', { name: /How to connect Gmail/ })).toBeInTheDocument()
+    expect(screen.getByText('email detail')).toBeInTheDocument()
+    expect(screen.getByText('1 of 4')).toBeInTheDocument()
+    const rail = screen.getByRole('navigation', { name: 'Setup steps' })
+    expect(within(rail).getByRole('button', { name: /AI/ })).toBeInTheDocument()
+  })
+
+  it('shows every step on an older API without /billing', async () => {
+    mockFetch({
+      'GET /billing': { status: 404, body: { detail: 'Not Found' } },
+      'GET /onboarding': onboarding({}),
+      'GET /preferences': prefs,
+    })
+    renderWelcome()
+
+    expect(await screen.findByText(/Four short steps/)).toBeInTheDocument()
   })
 })
 

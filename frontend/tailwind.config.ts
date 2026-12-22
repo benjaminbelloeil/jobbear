@@ -25,7 +25,7 @@ export default {
           600: '#C98A0E',
           800: '#7A5208',
         },
-        pine: { DEFAULT: '#2E5E4E', 50: '#E7F0EC', 700: '#214539' },
+        pine: { DEFAULT: '#2E5E4E', 50: '#E7F0EC', 200: '#9CC7B6', 700: '#214539' },
         lake: { DEFAULT: '#3F6E8C', 50: '#E8F0F5' },
         heather: { DEFAULT: '#6D5A9E', 50: '#EFECF6' },
         berry: { DEFAULT: '#B23A55', 50: '#F8E8EC' },

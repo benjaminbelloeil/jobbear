@@ -1,10 +1,12 @@
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { useForwarding } from '../../hooks/useForwarding'
 import { useSyncEmails } from '../../hooks/useMutations'
 import { useOnboarding, useUpdatePreferences } from '../../hooks/usePreferences'
 import { useAiTest } from '../../hooks/useSystemStatus'
 import type { OnboardingItem } from '../../types'
+import { ForwardingGuide } from '../ForwardingSetup'
 import Icon from '../Icon'
 import NotionImport from '../NotionImport'
 
@@ -113,6 +115,80 @@ export function EmailActions({ item }: { item: OnboardingItem }) {
         </>
       )
   }
+}
+
+/**
+ * The email step on the hosted app: the user's own forwarding address and the Gmail or
+ * Outlook steps, right here. Never the self-hosting advice (connect Gmail, read the docs):
+ * a customer can't change the server's .env.
+ *
+ * GET /forwarding polls while it waits for the first email. When one lands, the checklist
+ * is read again so the step ticks without a reload.
+ */
+export function HostedEmailActions({ item }: { item: OnboardingItem }) {
+  const forwarding = useForwarding()
+  const { refetch: refetchOnboarding } = useOnboarding()
+  const [checked, setChecked] = useState(false)
+  const arrived = forwarding.data?.last_email_at ?? null
+  useEffect(() => {
+    if (arrived && !item.done) void refetchOnboarding()
+  }, [arrived, item.done, refetchOnboarding])
+
+  if (forwarding.isPending) {
+    return (
+      <div className="w-full space-y-3" aria-busy="true" aria-label="Loading your address">
+        <div className="h-11 animate-pulse rounded-control bg-birch-200/70 motion-reduce:animate-none" />
+        <div className="h-24 animate-pulse rounded-control bg-birch-200/50 motion-reduce:animate-none" />
+      </div>
+    )
+  }
+  if (forwarding.isError) {
+    return (
+      <p role="alert" className="w-full rounded-control bg-berry-50 px-4 py-3 text-sm text-berry">
+        Couldn’t load your forwarding address.{' '}
+        <button
+          type="button"
+          className="font-semibold underline underline-offset-2"
+          onClick={() => void forwarding.refetch()}
+        >
+          Try again
+        </button>
+      </p>
+    )
+  }
+  const { data } = forwarding
+  if (!data.enabled || !data.address) {
+    return (
+      <>
+        <button
+          type="button"
+          className="btn-soft"
+          aria-disabled={forwarding.isFetching}
+          onClick={() => {
+            if (forwarding.isFetching) return
+            setChecked(true)
+            void forwarding.refetch()
+            void refetchOnboarding()
+          }}
+        >
+          <Icon
+            name="refresh"
+            size={15}
+            className={forwarding.isFetching ? 'animate-spin motion-reduce:animate-none' : ''}
+          />
+          {forwarding.isFetching ? 'Checking…' : 'Check again'}
+        </button>
+        <p className="w-full text-sm text-bark-500" role="status">
+          {checked && !forwarding.isFetching ? 'Checked just now: not ready yet.' : ''}
+        </p>
+      </>
+    )
+  }
+  return (
+    <div className="w-full">
+      <ForwardingGuide data={data} address={data.address} />
+    </div>
+  )
 }
 
 export function AiActions({ item }: { item: OnboardingItem }) {
