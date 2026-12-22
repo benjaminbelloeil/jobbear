@@ -21,6 +21,7 @@ import { useWeeklyStats } from './useStats'
 
 /** How many "Needs you" rows the panel shows; the header pill counts them all. */
 const NEEDS_YOU_SHOWN = 6
+const GOING_QUIET_SHOWN = 5
 
 /** "Needs you": applications whose next step is yours. */
 export function useNeedsYou() {
@@ -29,7 +30,10 @@ export function useNeedsYou() {
     sort: '-last_activity_at',
     page_size: 100,
   })
-  const all = isDemo() ? sampleNeedsYou : needsYouFrom(query.data?.items ?? [], new Date())
+  const preferences = usePreferences()
+  const all = isDemo()
+    ? sampleNeedsYou
+    : needsYouFrom(query.data?.items ?? [], new Date(), preferences.data?.follow_up_after_days)
   // Only the fields the page reads: spreading the whole result would subscribe the page to
   // every query field and re-render it on each change.
   return {
@@ -49,12 +53,17 @@ export function useGoingQuiet() {
   // more than 100 APPLIED rows a recently-applied but long-silent one could be missed.
   const query = useApplications({ status: ['APPLIED'], sort: 'applied_at', page_size: 100 })
   const preferences = usePreferences()
-  const items = isDemo() ? sampleGoingQuiet : goingQuietFrom(query.data?.items ?? [], new Date())
+  // Everything first, then the top of it: Settings previews the cut-off against all of them.
+  const quiet = isDemo()
+    ? sampleGoingQuiet
+    : goingQuietFrom(query.data?.items ?? [], new Date(), Infinity)
   return {
     isPending: query.isPending,
     error: query.error,
     refetch: query.refetch,
-    items,
+    items: quiet.slice(0, GOING_QUIET_SHOWN),
+    /** Days of silence for every application still waiting, longest first. */
+    daysQuiet: quiet.map((item) => item.daysQuiet),
     ghostAfterDays: preferences.data?.ghosted_after_days ?? GHOST_AFTER_DAYS,
   }
 }

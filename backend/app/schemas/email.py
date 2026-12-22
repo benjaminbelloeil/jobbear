@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
@@ -44,6 +45,56 @@ class EmailSyncResult(BaseModel):
     errors: int = 0
     stopped_early: bool = False
     fetch_error: str | None = None
+
+
+# Where an email ended up (services.email_activity explains each one).
+EmailOutcome = Literal["updated", "asked", "filed", "unread"]
+
+
+class EmailDay(BaseModel):
+    """Emails received on one UTC day, by where they ended up."""
+
+    day: date
+    updated: int
+    asked: int
+    filed: int
+    unread: int
+
+
+class EmailRecord(BaseModel):
+    """One email and what the AI made of it. No subject or text: the log doesn't need them."""
+
+    id: int
+    sender: str
+    received_at: datetime
+    classification: EmailClassification | None
+    confidence: float | None
+    outcome: EmailOutcome
+
+
+class StoredCounts(BaseModel):
+    """Rows kept for this account, all time."""
+
+    emails: int
+    applications: int
+    status_changes: int
+
+
+class EmailActivity(BaseModel):
+    """GET /emails/activity. received = updated + asked + filed + unread, over the period."""
+
+    days: list[EmailDay]
+    received: int
+    updated: int
+    asked: int
+    filed: int
+    unread: int
+    # In the Inbox right now, whenever they arrived.
+    waiting: int
+    # Whole percents, one per email that could change a status. For the threshold preview.
+    sureness: list[int]
+    recent: list[EmailRecord]
+    stored: StoredCounts
 
 
 class InboundEmail(BaseModel):

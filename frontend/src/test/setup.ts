@@ -1,5 +1,9 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
+
+// The first test to open a lazy-loaded page also waits for its import, which can take over
+// the default second when the machine is busy.
+configure({ asyncUtilTimeout: 4000 })
 
 // jsdom doesn't lay out pages, so it has no scrollIntoView; the Select menu calls it.
 Element.prototype.scrollIntoView = () => {}

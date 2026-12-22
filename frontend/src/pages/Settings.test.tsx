@@ -10,6 +10,8 @@ const prefs: Preferences = {
   weekly_goal_chosen: false,
   ghosted_after_days: 21,
   auto_update_above: 80,
+  follow_up_after_days: 7,
+  blocked_senders: [],
   onboarding_completed_at: null,
 }
 
@@ -57,7 +59,11 @@ describe('Settings', () => {
     fireEvent.click(button)
 
     expect(await screen.findByText('Saved.')).toBeInTheDocument()
-    expect(saved).toHaveBeenCalledWith({ ghosted_after_days: 30, auto_update_above: 80 })
+    expect(saved).toHaveBeenCalledWith({
+      follow_up_after_days: 7,
+      ghosted_after_days: 30,
+      auto_update_above: 80,
+    })
     expect(document.body).not.toHaveTextContent('.env')
   })
 
@@ -71,7 +77,7 @@ describe('Settings', () => {
     const sure = await screen.findByRole('slider', { name: 'Only when the AI is at least' })
     fireEvent.change(sure, { target: { value: '95' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('weren’t saved')
+    expect(await screen.findByText(/changes weren’t saved/)).toHaveAttribute('role', 'alert')
     expect(sure).toHaveValue('95')
   })
 

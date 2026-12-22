@@ -6,7 +6,7 @@ import { useSyncEmails } from '../../hooks/useMutations'
 import { useOnboarding, useUpdatePreferences } from '../../hooks/usePreferences'
 import { useAiTest } from '../../hooks/useSystemStatus'
 import type { OnboardingItem } from '../../types'
-import { ForwardingGuide } from '../ForwardingSetup'
+import { AddressRow, ForwardingGuide } from '../ForwardingSetup'
 import Icon from '../Icon'
 import NotionImport from '../NotionImport'
 
@@ -185,7 +185,8 @@ export function HostedEmailActions({ item }: { item: OnboardingItem }) {
     )
   }
   return (
-    <div className="w-full">
+    <div className="w-full space-y-6">
+      <AddressRow address={data.address} />
       <ForwardingGuide data={data} address={data.address} />
     </div>
   )

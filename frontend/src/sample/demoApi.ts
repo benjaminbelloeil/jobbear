@@ -13,6 +13,9 @@ import type {
   ApplicationPage,
   Company,
   Email,
+  EmailActivity,
+  EmailDay,
+  EmailRecord,
   EmailSyncResult,
   OnboardingStatus,
   PassKind,
@@ -52,6 +55,48 @@ const PASS_DAYS: Record<PassKind, number> = { pass_30: 30, pass_90: 90 }
 // The regular prices on the landing page, in cents, so the demo's history reads true.
 const PASS_PRICES: Record<PassKind, number> = { pass_30: 1200, pass_90: 2900 }
 
+// [status changed, asked you, nothing to change] per day, oldest first.
+// prettier-ignore
+const SAMPLE_EMAIL_DAYS: [number, number, number][] = [
+  [1, 0, 2], [0, 1, 1], [2, 0, 3], [0, 0, 0], [0, 0, 1], [1, 1, 2], [3, 0, 2], [1, 0, 4],
+  [0, 1, 2], [2, 0, 1], [0, 0, 1], [0, 0, 0], [1, 0, 3], [2, 1, 2], [1, 0, 5], [3, 1, 2],
+  [0, 0, 3], [0, 0, 1], [0, 0, 0], [2, 1, 3], [1, 0, 2], [1, 1, 4], [2, 0, 2], [0, 1, 3],
+  [0, 0, 1], [0, 0, 1], [3, 0, 3], [1, 1, 2], [2, 0, 4], [1, 1, 2],
+]
+// prettier-ignore
+const SAMPLE_SURENESS = [
+  52, 58, 61, 64, 68, 72, 72, 77, 79, 81, 83, 84, 86, 87, 88, 88, 89, 90, 91, 91, 92, 92, 93, 93,
+  94, 94, 95, 95, 95, 96, 96, 96, 97, 97, 97, 98, 98, 98, 99, 99,
+]
+// prettier-ignore
+const SAMPLE_AI_LOG: (Omit<EmailRecord, 'id' | 'received_at'> & { hoursAgo: number })[] = [
+  { hoursAgo: 2, sender: 'Northwind <jobs@northwind.example>', classification: 'INTERVIEW_INVITE', confidence: 0.96, outcome: 'updated' },
+  { hoursAgo: 5, sender: 'talent@halcyon.example', classification: 'OA_INVITE', confidence: 0.64, outcome: 'asked' },
+  { hoursAgo: 21, sender: 'Lumen Ledger <people@lumen.example>', classification: 'CONFIRMATION', confidence: 0.98, outcome: 'filed' },
+  { hoursAgo: 29, sender: 'no-reply@greenhouse-mail.example', classification: 'REJECTION', confidence: 0.93, outcome: 'updated' },
+  { hoursAgo: 50, sender: 'careers@meridian.example', classification: 'INTERVIEW_INVITE', confidence: 0.58, outcome: 'asked' },
+  { hoursAgo: 74, sender: 'Fernhill <offers@fernhill.example>', classification: 'OFFER', confidence: 0.94, outcome: 'updated' },
+]
+
+function daysFromNow(days: number) {
+  return new Date(Date.now() + days * DAY_MS).toISOString()
+}
+
+/** A past 30-day pass; the numbers are days from today. */
+function samplePurchase(id: number, bought: number, starts: number, ends: number): PassPurchase {
+  return {
+    id,
+    kind: 'pass_30',
+    days: PASS_DAYS.pass_30,
+    amount: PASS_PRICES.pass_30,
+    currency: 'usd',
+    starts_at: daysFromNow(starts),
+    ends_at: daysFromNow(ends),
+    created_at: daysFromNow(bought),
+    refunded_at: null,
+  }
+}
+
 const db = {
   // The demo starts set up, so it opens on the dashboard; /welcome still works.
   preferences: {
@@ -59,6 +104,8 @@ const db = {
     weekly_goal_chosen: true,
     ghosted_after_days: SAMPLE_GHOST_AFTER_DAYS,
     auto_update_above: 80,
+    follow_up_after_days: 7,
+    blocked_senders: ['alerts@jobboard.example', 'careers-newsletter.example'],
     onboarding_completed_at: '2026-10-01T09:00:00Z' as string | null,
   },
   account: {
@@ -71,10 +118,10 @@ const db = {
   emails: [...sampleEmails],
   companies: uniqueCompanies(sampleApplications),
   forwardingAddress: 'u-k7m2xq9prt4h@in.jobbear.org',
-  // A hosted account five days into its seven-day trial. "Buy" adds a pass on the spot.
-  trialEndsAt: new Date(Date.now() + 2 * DAY_MS).toISOString(),
-  passEndsAt: null as string | null,
-  purchases: [] as PassPurchase[],
+  // A hosted account on its second pass, 19 days from the end. "Renew" adds one on the spot.
+  trialEndsAt: daysFromNow(-71),
+  passEndsAt: daysFromNow(19) as string | null,
+  purchases: [samplePurchase(1, -73, -71, -41), samplePurchase(2, -11, -11, 19)] as PassPurchase[],
 }
 
 function uniqueCompanies(apps: Application[]): Company[] {
@@ -197,6 +244,39 @@ export const demoApi = {
 
   reviewQueue(): Email[] {
     return db.emails.filter((email) => email.reviewed_at === null)
+  },
+
+  /** A month of email for the Settings graphs, always ending today. */
+  emailActivity(): EmailActivity {
+    const today = Date.now()
+    const days: EmailDay[] = SAMPLE_EMAIL_DAYS.map(([updated, asked, filed], index) => ({
+      day: new Date(today - (SAMPLE_EMAIL_DAYS.length - 1 - index) * DAY_MS)
+        .toISOString()
+        .slice(0, 10),
+      updated,
+      asked,
+      filed,
+      unread: 0,
+    }))
+    const sum = (key: 'updated' | 'asked' | 'filed') =>
+      days.reduce((total, day) => total + day[key], 0)
+    const recent: EmailRecord[] = SAMPLE_AI_LOG.map((row, index) => ({
+      ...row,
+      id: index + 1,
+      received_at: new Date(today - row.hoursAgo * 60 * 60 * 1000).toISOString(),
+    }))
+    return {
+      days,
+      received: sum('updated') + sum('asked') + sum('filed'),
+      updated: sum('updated'),
+      asked: sum('asked'),
+      filed: sum('filed'),
+      unread: 0,
+      waiting: demoApi.reviewQueue().length,
+      sureness: [...SAMPLE_SURENESS],
+      recent,
+      stored: { emails: 112, applications: SAMPLE_TOTAL, status_changes: 93 },
+    }
   },
 
   // --- Writes (6.8). Each mirrors its endpoint's rules and errors. ---
@@ -360,7 +440,7 @@ export const demoApi = {
   },
 
   preferences(): Preferences {
-    return { ...db.preferences }
+    return { ...db.preferences, blocked_senders: [...db.preferences.blocked_senders] }
   },
 
   updatePreferences(body: PreferencesUpdate): Preferences {
@@ -372,6 +452,9 @@ export const demoApi = {
       db.preferences.ghosted_after_days = body.ghosted_after_days
     if (body.auto_update_above !== undefined)
       db.preferences.auto_update_above = body.auto_update_above
+    if (body.follow_up_after_days !== undefined)
+      db.preferences.follow_up_after_days = body.follow_up_after_days
+    if (body.blocked_senders !== undefined) db.preferences.blocked_senders = body.blocked_senders
     if (body.onboarding_completed === true) {
       db.preferences.onboarding_completed_at ??= nowIso()
     } else if (body.onboarding_completed === false) {

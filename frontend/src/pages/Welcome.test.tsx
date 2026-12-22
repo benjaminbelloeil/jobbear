@@ -37,6 +37,8 @@ const prefs: { body: Preferences } = {
     weekly_goal_chosen: false,
     ghosted_after_days: 21,
     auto_update_above: 80,
+    follow_up_after_days: 7,
+    blocked_senders: [],
     onboarding_completed_at: null,
   },
 }
@@ -294,8 +296,9 @@ describe('Welcome on the hosted app', () => {
     expect(await screen.findByRole('textbox', { name: 'Your forwarding address' })).toHaveValue(
       'u-abc123@in.jobbear.org',
     )
-    expect(screen.getByRole('button', { name: /Copy address/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Outlook' })).toBeInTheDocument()
+    // Once beside the address, once inside the Gmail step that asks for it.
+    expect(screen.getAllByRole('button', { name: /Copy address/ })).toHaveLength(2)
+    expect(screen.getByRole('radio', { name: /Outlook/ })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Set up forwarding/ })).not.toBeInTheDocument()
   })
 })

@@ -33,6 +33,51 @@ export function daysLeft(iso: string, now = Date.now()): number {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / DAY_MS))
 }
 
+/** When access would end after buying `days` more: they go on top of what's left. */
+export function accessAfter(billing: Billing, days: number, now = Date.now()): Date {
+  return new Date(Math.max(now, new Date(billing.access_until).getTime()) + days * DAY_MS)
+}
+
+/** The free trial every account starts with (services/billing.py TRIAL_DAYS). */
+export const TRIAL_DAYS = 7
+
+export interface AccessSpan {
+  id: string
+  label: string
+  kind: 'trial' | 'pass'
+  start: number
+  end: number
+}
+
+/**
+ * The stretches of access an account has had, oldest first: the trial, then each pass.
+ * Refunded passes are left out, and nothing runs past `access_until`: a refund moves that
+ * date back but keeps the dates written on later passes.
+ */
+export function accessSpans(billing: Billing): AccessSpan[] {
+  const limit = new Date(billing.access_until).getTime()
+  const trialEnd = new Date(billing.trial_ends_at).getTime()
+  const spans: AccessSpan[] = [
+    {
+      id: 'trial',
+      label: 'Free trial',
+      kind: 'trial',
+      start: trialEnd - TRIAL_DAYS * DAY_MS,
+      end: trialEnd,
+    },
+    ...billing.purchases
+      .filter((purchase) => !purchase.refunded_at)
+      .map((purchase) => ({
+        id: `pass-${purchase.id}`,
+        label: passName(purchase.kind),
+        kind: 'pass' as const,
+        start: new Date(purchase.starts_at).getTime(),
+        end: Math.min(limit, new Date(purchase.ends_at).getTime()),
+      })),
+  ]
+  return spans.filter((span) => span.end > span.start).sort((a, b) => a.start - b.start)
+}
+
 /** The banner shows from this many days before access ends. */
 export const ENDING_SOON_DAYS = 3
 

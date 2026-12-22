@@ -33,6 +33,7 @@ export const queryKeys = {
   emails: {
     all: ['emails'] as const,
     review: () => [...queryKeys.emails.all, 'review'] as const,
+    activity: () => [...queryKeys.emails.all, 'activity'] as const,
   },
   forwarding: {
     all: ['forwarding'] as const,

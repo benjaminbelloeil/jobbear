@@ -14,20 +14,20 @@ export const sampleMetrics: Metric[] = [
   { label: 'Days to first reply', value: '6.5', hint: 'median 5' },
 ]
 
+/** The Monday `weeksAgo` weeks back, as an ISO date, so the demo's chart always ends today. */
+function mondayOf(weeksAgo: number): string {
+  const day = new Date()
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7) - weeksAgo * 7)
+  return day.toISOString().slice(0, 10)
+}
+
 export const sampleWeekly: WeeklyStats = {
   goal: 8,
-  weeks: [
-    { week_start: '2026-07-27', applications: 3, goal: 8 },
-    { week_start: '2026-08-03', applications: 6, goal: 8 },
-    { week_start: '2026-08-10', applications: 2, goal: 8 },
-    { week_start: '2026-08-17', applications: 5, goal: 8 },
-    { week_start: '2026-08-24', applications: 9, goal: 8 },
-    { week_start: '2026-08-31', applications: 7, goal: 8 },
-    { week_start: '2026-09-07', applications: 11, goal: 8 },
-    { week_start: '2026-09-14', applications: 4, goal: 8 },
-    { week_start: '2026-09-21', applications: 8, goal: 8 },
-    { week_start: '2026-09-28', applications: 4, goal: 8 },
-  ],
+  weeks: [3, 6, 2, 5, 9, 7, 11, 4, 8, 4].map((applications, index, all) => ({
+    week_start: mondayOf(all.length - 1 - index),
+    applications,
+    goal: 8,
+  })),
 }
 
 /** This week's goals, shown in the sidebar and set in Settings → Goals. */

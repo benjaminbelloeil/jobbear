@@ -566,22 +566,51 @@ export function SettingsTabSkeleton({ tab = 'email' }: { tab?: SettingsTab }) {
   switch (tab) {
     case 'billing':
       return (
-        <Panel className="max-w-4xl">
-          <PanelHead />
-          <Skeleton className="h-12 w-full rounded-control" />
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <Skeleton className="h-44 rounded-panel" />
-            <Skeleton className="h-44 rounded-panel" />
+        <div className="space-y-6">
+          <DarkPanel>
+            <Skeleton className="h-8 w-72 max-w-full" />
+            <Skeleton className="mt-3 h-3.5 w-96 max-w-full" />
+            <Skeleton className="mt-12 h-4 w-full rounded-full" />
+            <Skeleton className="mt-8 h-3 w-32" />
+          </DarkPanel>
+          <Panel>
+            <PanelHead />
+            <div className="grid gap-4 md:grid-cols-2">
+              <Skeleton className="h-52 rounded-control" />
+              <Skeleton className="h-52 rounded-control" />
+            </div>
+          </Panel>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <Panel className="h-80">
+              <PanelHead />
+              <Lines count={5} />
+            </Panel>
+            <Panel className="h-80">
+              <PanelHead />
+              <Lines count={5} />
+            </Panel>
           </div>
-        </Panel>
+        </div>
       )
     case 'import':
       return (
-        <Panel className="max-w-4xl">
-          <PanelHead />
-          <Skeleton className="h-11 w-56 rounded-control" />
-          <Skeleton className="mt-3 h-3 w-2/3" />
-        </Panel>
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="space-y-6">
+            <Panel>
+              <PanelHead />
+              <Skeleton className="h-10 w-56 rounded-control" />
+              <Skeleton className="mt-3 h-3 w-2/3" />
+            </Panel>
+            <Panel>
+              <PanelHead />
+              <Lines count={4} />
+            </Panel>
+          </div>
+          <Panel>
+            <PanelHead />
+            <Lines count={11} />
+          </Panel>
+        </div>
       )
     case 'status':
       return (
@@ -600,30 +629,55 @@ export function SettingsTabSkeleton({ tab = 'email' }: { tab?: SettingsTab }) {
       )
     case 'email':
       return (
-        <Panel>
-          <PanelHead />
-          <Skeleton className="h-11 w-full rounded-control" />
-          <Skeleton className="mt-4 h-12 w-full rounded-control" />
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
+        <div className="space-y-6">
+          <DarkPanel>
+            <Skeleton className="h-5 w-52" />
+            <Skeleton className="mt-3 h-3.5 w-96 max-w-full" />
+            <Skeleton className="mt-6 h-9 w-[28rem] max-w-full" />
+            <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-4">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Skeleton key={i} className="h-10 w-28" />
+              ))}
+            </div>
+          </DarkPanel>
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <Panel>
+              <PanelHead />
+              <Skeleton className="h-64 w-full rounded-control" />
+            </Panel>
+            <Panel>
+              <PanelHead />
+              <Fields count={2} />
+            </Panel>
           </div>
-          <div className="mt-6">
-            <Lines count={6} />
-          </div>
-        </Panel>
+        </div>
+      )
+    case 'privacy':
+      return (
+        <div className="space-y-6">
+          <DarkPanel>
+            <Skeleton className="h-6 w-80 max-w-full" />
+            <div className="mt-6 grid gap-6 md:grid-cols-3">
+              {Array.from({ length: 3 }, (_, i) => (
+                <Lines key={i} count={4} />
+              ))}
+            </div>
+          </DarkPanel>
+          <Panel>
+            <PanelHead action />
+            <Lines count={9} />
+          </Panel>
+        </div>
       )
     case 'goals':
     case 'tracking':
-    case 'privacy':
       return (
-        <div className="grid max-w-4xl gap-6 lg:grid-cols-2">
-          {Array.from({ length: 2 }, (_, i) => (
-            <Panel key={i}>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Panel key={i} className="min-h-72">
               <PanelHead />
-              <Skeleton className="h-3.5 w-40" />
-              <Skeleton className="mt-3 h-10 w-full" />
-              <Skeleton className="mt-3 h-3 w-2/3" />
+              <Fields count={2} />
+              <Skeleton className="mt-5 h-3 w-2/3" />
             </Panel>
           ))}
         </div>
