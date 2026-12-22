@@ -14,9 +14,10 @@ from sqlalchemy import delete, inspect, select
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.models import Application, Company, Email, PassPurchase, StatusEvent, User
+from app.models import Application, Company, Email, PassPurchase, PassRenewal, StatusEvent, User
 from app.models.preferences import Preferences
 from app.models.user import LoginToken, NoAccountNotice
+from app.services.billing import PaymentProvider, stop_renewal_for_deletion
 
 logger = logging.getLogger(__name__)
 
@@ -82,18 +83,29 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
                 select(PassPurchase).where(PassPurchase.user_id == mine).order_by(PassPurchase.id)
             )
         ],
+        "pass_renewals": [
+            _row(row)
+            for row in db.scalars(
+                select(PassRenewal).where(PassRenewal.user_id == mine).order_by(PassRenewal.id)
+            )
+        ],
     }
 
 
-def delete_account(db: Session, user: User, confirm_email: str) -> None:
+def delete_account(db: Session, user: User, confirm_email: str, provider: PaymentProvider) -> None:
     """Delete the user and everything that belongs to them. Can't be undone.
 
     One DELETE on `users`: the database cascades to every table with a user_id, in one
     transaction, so it either all goes or nothing does. The sign-in rows are keyed by
     email instead (a link can be requested before an account exists), so they go here.
+
+    Automatic renewal is ended at the payment provider first. If that fails the error goes
+    up and nothing is deleted: better an account that is still there than a card that keeps
+    being charged for one that isn't.
     """
     if confirm_email.strip().lower() != user.email:
         raise ConfirmationMismatchError
+    stop_renewal_for_deletion(db, provider, user)
     user_id, email = user.id, user.email
     db.execute(delete(LoginToken).where(LoginToken.email == email))
     db.execute(delete(NoAccountNotice).where(NoAccountNotice.email == email))

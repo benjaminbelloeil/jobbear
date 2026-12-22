@@ -11,8 +11,13 @@ import httpx
 import pytest
 
 from app.config import Settings
-from app.integrations.polar import PolarProvider, order_event_from_payload, verify_signature
-from app.services.billing import InvalidWebhookError, PaymentProviderError
+from app.integrations.polar import (
+    PolarProvider,
+    order_event_from_payload,
+    renewal_event_from_subscription,
+    verify_signature,
+)
+from app.services.billing import InvalidWebhookError, OrderEvent, PaymentProviderError
 
 NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
 KEY = b"0123456789abcdef0123456789abcdef"
@@ -147,7 +152,7 @@ def test_parse_webhook_checks_the_signature_first() -> None:
     body = json.dumps(order_payload()).encode()
 
     event = provider.parse_webhook(body, sign(body), NOW)
-    assert event is not None and event.order_id == "ord_1"
+    assert isinstance(event, OrderEvent) and event.order_id == "ord_1"
     with pytest.raises(InvalidWebhookError):
         provider.parse_webhook(body, sign(body, key=b"forged"), NOW)
 
@@ -194,3 +199,137 @@ def test_a_refused_checkout_raises() -> None:
     provider = provider_answering(422, {"detail": "bad product"}, [])
     with pytest.raises(PaymentProviderError, match="422"):
         provider.create_checkout(product_id="x", user_id=1, email="a@b.test", success_url="u")
+
+
+def test_a_first_charge_later_is_sent_as_a_trial() -> None:
+    seen: list[httpx.Request] = []
+    provider = provider_answering(201, {"url": "https://polar/x"}, seen)
+    common = {"product_id": "renew_30", "user_id": 1, "email": "a@b.test", "success_url": "u"}
+
+    provider.create_checkout(**common, first_charge_in_days=12)  # type: ignore[arg-type]
+    provider.create_checkout(**common, first_charge_in_days=5000)  # type: ignore[arg-type]
+    provider.create_checkout(**common)  # type: ignore[arg-type]
+
+    later, capped, today = (json.loads(request.content) for request in seen)
+    assert (later["trial_interval"], later["trial_interval_count"]) == ("day", 12)
+    assert capped["trial_interval_count"] == 1000  # Polar's limit
+    assert "trial_interval" not in today
+
+
+# --- Automatic renewal ------------------------------------------------------------------
+
+
+def subscription(**data: Any) -> dict[str, Any]:
+    return {
+        "id": "sub_1",
+        "status": "active",
+        "product_id": "renew_30",
+        "amount": 1200,
+        "currency": "usd",
+        "created_at": "2026-12-01T00:00:00Z",
+        "modified_at": "2026-12-17T00:00:00Z",
+        "current_period_end": "2027-01-10T00:00:00Z",
+        "trial_end": None,
+        "cancel_at_period_end": False,
+        "ended_at": None,
+        "customer": {"external_id": "42"},
+        "metadata": {},
+        **data,
+    }
+
+
+def test_an_active_subscription_says_when_it_charges_next() -> None:
+    event = renewal_event_from_subscription(subscription())
+    assert event is not None
+    assert (event.subscription_id, event.user_id, event.amount) == ("sub_1", 42, 1200)
+    assert event.next_charge_at == datetime(2027, 1, 10, tzinfo=UTC)
+    assert not (event.cancel_at_period_end or event.payment_failed or event.ended_at)
+
+
+def test_before_the_first_charge_the_date_is_the_trials_end() -> None:
+    event = renewal_event_from_subscription(
+        subscription(status="trialing", trial_end="2026-12-29T00:00:00Z", current_period_end=None)
+    )
+    assert event is not None and event.next_charge_at == datetime(2026, 12, 29, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("status", ["past_due", "trial_ended"])
+def test_a_failed_charge_is_marked(status: str) -> None:
+    event = renewal_event_from_subscription(subscription(status=status))
+    assert event is not None and event.payment_failed and event.ended_at is None
+
+
+@pytest.mark.parametrize("status", ["canceled", "unpaid", "incomplete_expired"])
+def test_an_ended_subscription_has_an_end_even_if_polar_sends_none(status: str) -> None:
+    event = renewal_event_from_subscription(subscription(status=status))
+    assert event is not None and event.ended_at is not None
+
+
+def test_an_unfinished_checkout_is_not_a_renewal_yet() -> None:
+    assert renewal_event_from_subscription(subscription(status="incomplete")) is None
+
+
+def test_a_subscription_without_an_id_is_invalid() -> None:
+    with pytest.raises(InvalidWebhookError):
+        renewal_event_from_subscription(subscription(id=None))
+
+
+def test_a_renewal_charge_is_marked_automatic() -> None:
+    by_hand = order_event_from_payload(order_payload())
+    charged = order_event_from_payload(
+        order_payload(subscription_id="sub_1", billing_reason="subscription_cycle")
+    )
+    assert by_hand is not None and not by_hand.automatic
+    assert charged is not None and charged.automatic
+
+
+def test_turning_renewal_on_with_days_left_adds_no_free_pass() -> None:
+    """Polar sends a $0 paid order when a trial starts; it must not count as a purchase."""
+    free = order_payload(
+        total_amount=0, subscription_id="sub_1", subscription=subscription(status="trialing")
+    )
+    assert order_event_from_payload(free) is None
+    # A 100% discount is also $0 but isn't a trial: that one is a real pass.
+    discounted = order_payload(
+        total_amount=0, subscription_id="sub_1", subscription=subscription(status="active")
+    )
+    assert order_event_from_payload(discounted) is not None
+
+
+def test_a_plan_change_is_not_a_pass() -> None:
+    assert order_event_from_payload(order_payload(billing_reason="subscription_update")) is None
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_set_renewal_patches_the_subscription(enabled: bool) -> None:
+    seen: list[httpx.Request] = []
+    provider = provider_answering(200, subscription(cancel_at_period_end=not enabled), seen)
+
+    event = provider.set_renewal("sub_1", enabled=enabled)
+
+    (request,) = seen
+    assert (request.method, request.url.path) == ("PATCH", "/v1/subscriptions/sub_1")
+    assert json.loads(request.content) == {"cancel_at_period_end": not enabled}
+    assert event.cancel_at_period_end is not enabled
+
+
+def test_ending_a_subscription_that_is_already_over_is_fine() -> None:
+    seen: list[httpx.Request] = []
+    provider_answering(403, {"error": "AlreadyCanceledSubscription"}, seen).end_renewal("sub_1")
+    provider_answering(404, {"error": "ResourceNotFound"}, seen).end_renewal("sub_1")
+    assert [request.method for request in seen] == ["DELETE", "DELETE"]
+
+
+def test_a_token_without_permission_is_not_mistaken_for_already_over() -> None:
+    provider = provider_answering(403, {"error": "insufficient_scope"}, [])
+    with pytest.raises(PaymentProviderError, match="403"):
+        provider.end_renewal("sub_1")
+
+
+def test_portal_link_is_for_this_customer() -> None:
+    seen: list[httpx.Request] = []
+    provider = provider_answering(201, {"customer_portal_url": "https://polar/portal"}, seen)
+    url = provider.customer_portal(user_id=42, return_url="https://app/s")
+    assert url == "https://polar/portal"
+    body = json.loads(seen[0].content)
+    assert body == {"external_customer_id": "42", "return_url": "https://app/s"}

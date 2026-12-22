@@ -305,7 +305,8 @@ The Gmail OAuth client needs the deployed redirect URI added in Google Cloud Con
 ## 10. Passes and payments (Polar)
 
 Hosted accounts get a 7-day free trial, tracked by JobBear (no card). After that they need a
-pass: a one-time payment for 30 or 90 days that never renews. [Polar](https://polar.sh) sells
+pass: a one-time payment for 30 or 90 days. It ends on its own, unless the user turns on automatic
+renewal in **Settings → Billing**, which they can cancel there at any time. [Polar](https://polar.sh) sells
 the passes as merchant of record, so it handles the card, the receipt and sales tax. Only
 `backend/app/integrations/polar.py` talks to it.
 
@@ -318,24 +319,35 @@ Do everything in the **sandbox** first: it is a separate Polar with test cards, 
 products, keys and webhook secret.
 
 1. **Sandbox account:** sign up at `https://sandbox.polar.sh/start` and create an organization.
-2. **Products:** **Products → New product**, twice: a one-time product (no recurring interval)
-   named Hunt Pass for 30 days and one named Season Pass for 90 days, priced as on the landing
-   page. Copy each product's id.
-3. **Access token:** **Settings → Developers → New token** with the `checkouts:write` scope.
-4. **Webhook:** **Settings → Webhooks → Add endpoint**:
-   - URL: `https://api.jobbear.org/billing/webhooks/polar`
-   - Format: raw
-   - Events: `order.paid` and `order.refunded`
-   - Copy the secret (`whsec_…`).
+2. **Access token:** **Settings → Developers → New token** with these scopes: `checkouts:write`,
+   `subscriptions:write`, `customer_sessions:write`, `products:read`, `products:write`,
+   `webhooks:read` and `webhooks:write`. Put it in `.env` as `POLAR_ACCESS_TOKEN`, with
+   `POLAR_SERVER=sandbox`.
+3. **Products and webhook:** a script makes them, so the ids can't be mixed up. Without
+   `--apply` it only prints what it would do:
+
+   ```bash
+   cd backend && uv run python -m app.scripts.polar_setup --price-30 12 --price-90 29 \
+     --webhook-url https://api.jobbear.org/billing/webhooks/polar --apply
+   ```
+
+   It creates four products (each pass once as a one-time product, and once recurring every 30 or
+   90 days for automatic renewal) and a webhook with the events `order.paid`, `order.refunded`,
+   `subscription.created`, `subscription.updated` and `subscription.revoked`. Then it prints the
+   settings for step 5. Running it again reuses what is already there.
+4. **Polar settings:** keep **Prevent trial abuse** off: JobBear uses Polar's trial to delay the
+   first charge until the user's paid days run out, and that setting would charge at once. In the
+   **Customer Portal** settings, turn off changing plans and pausing: JobBear handles neither.
 5. **Railway variables** (it redeploys):
 
    | Variable | Value |
    |---|---|
    | `BILLING_ENABLED` | `true` |
    | `POLAR_SERVER` | `sandbox` (then `production`) |
-   | `POLAR_ACCESS_TOKEN` | the token from step 3 |
-   | `POLAR_WEBHOOK_SECRET` | the secret from step 4 |
-   | `POLAR_PRODUCT_PASS_30` / `POLAR_PRODUCT_PASS_90` | the product ids from step 2 |
+   | `POLAR_ACCESS_TOKEN` | the token from step 2 |
+   | `POLAR_WEBHOOK_SECRET` | the `whsec_…` secret from step 3 |
+   | `POLAR_PRODUCT_PASS_30` / `POLAR_PRODUCT_PASS_90` | the one-time product ids from step 3 |
+   | `POLAR_PRODUCT_RENEW_30` / `POLAR_PRODUCT_RENEW_90` | the recurring product ids from step 3. Leave both empty to sell passes without automatic renewal |
 
    With `ENVIRONMENT=production` the API refuses to start if billing is on and any of these is
    missing, and refuses `SIGNUP_OPEN=true` unless billing is on with `POLAR_SERVER=production`
@@ -344,10 +356,11 @@ products, keys and webhook secret.
    `4242 4242 4242 4242` (any future date, any CVC). You come back to the Billing tab, and the
    pass appears within seconds. In Polar, **Webhooks → your endpoint → Deliveries** shows
    `202` for the `order.paid` delivery. Refund it from Polar's order page: the days come back
-   off the pass.
+   off the pass. Then turn on automatic renewal and cancel it again: the Billing tab should follow
+   both within seconds.
 7. **Go live:** repeat steps 2–4 in the production Polar (`https://polar.sh`), whose payouts need
-   its account review, then set `POLAR_SERVER=production` and the production token, secret and
-   product ids. Only then set `SIGNUP_OPEN=true`.
+   its account review, with `POLAR_SERVER=production` in `.env` while the script runs. Then set
+   the production token, secret and product ids on Railway. Only then set `SIGNUP_OPEN=true`.
 
 What the webhook does, and why it's safe to retry:
 - It checks Polar's signature (Standard Webhooks: HMAC-SHA256 over the id, timestamp and raw
@@ -355,4 +368,7 @@ What the webhook does, and why it's safe to retry:
 - Each paid order is stored once (unique order id). Polar retries until it gets a `2xx`, and a
   retry of an order already recorded changes nothing.
 - A new pass starts where the current trial or pass ends, so buying early never loses a day.
+- Automatic renewal never grants access by itself. Each charge arrives as a paid order and adds a
+  pass like any other, so a failed charge simply adds nothing.
+- Refunding an order in Polar doesn't cancel the renewal: cancel the subscription there too.
 - A refund that arrives before its payment answers `409`, and Polar delivers it again later.

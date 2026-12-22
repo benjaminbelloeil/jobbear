@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -31,6 +31,8 @@ class PassPurchase(Base):
     # "pass_30" or "pass_90" (services.billing.PassKind) and the days it added.
     kind: Mapped[str] = mapped_column(String(20))
     days: Mapped[int] = mapped_column(Integer)
+    # True when an automatic renewal (pass_renewals) charged this, False when bought by hand.
+    automatic: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # What the buyer paid, in the smallest unit (cents), as the provider reported it.
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3))

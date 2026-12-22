@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict
 # access_until. expired: read-only until a pass is bought.
 AccessState = Literal["unlimited", "trial", "pass", "expired"]
 PassKindName = Literal["pass_30", "pass_90"]
+# on: the next charge is coming. canceled: turned off, can be turned back on until the
+# period ends. payment_failed: the last charge failed and is being retried.
+RenewalState = Literal["on", "canceled", "payment_failed"]
 
 
 class PassPurchaseRead(BaseModel):
@@ -15,12 +18,21 @@ class PassPurchaseRead(BaseModel):
     id: int
     kind: PassKindName
     days: int
+    automatic: bool
     amount: int
     currency: str
     starts_at: datetime
     ends_at: datetime
     created_at: datetime
     refunded_at: datetime | None
+
+
+class RenewalRead(BaseModel):
+    kind: PassKindName
+    state: RenewalState
+    amount: int  # per charge, before tax, in cents
+    currency: str
+    next_charge_at: datetime | None
 
 
 class BillingRead(BaseModel):
@@ -36,11 +48,19 @@ class BillingRead(BaseModel):
     access_until: datetime
     # Passes are on sale on this server (billing on and Polar configured).
     can_buy: bool
+    # Automatic renewal can be turned on (its two recurring products are configured too).
+    can_auto_renew: bool
+    # None = off, which is how every account starts.
+    renewal: RenewalRead | None
     purchases: list[PassPurchaseRead]
 
 
 class CheckoutRequest(BaseModel):
     kind: PassKindName
+
+
+class RenewalUpdate(BaseModel):
+    enabled: bool
 
 
 class CheckoutResponse(BaseModel):

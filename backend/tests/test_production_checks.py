@@ -107,3 +107,11 @@ def test_development_starts_with_defaults(monkeypatch: pytest.MonkeyPatch) -> No
 
     with TestClient(create_app()) as client:
         assert client.get("/health").status_code in (200, 503)
+
+
+def test_automatic_renewal_needs_both_products_or_neither() -> None:
+    assert production_problems(cfg(**POLAR_READY)) == []
+    half = production_problems(cfg(**{**POLAR_READY, "polar_product_renew_30": "r30"}))
+    assert any("POLAR_PRODUCT_RENEW_90" in problem for problem in half)
+    both = {"polar_product_renew_30": "r30", "polar_product_renew_90": "r90"}
+    assert production_problems(cfg(**{**POLAR_READY, **both})) == []
