@@ -90,14 +90,14 @@ describe('Inbox actions', () => {
     await waitFor(() => expect(screen.queryByText('Newsletter')).not.toBeInTheDocument())
   })
 
-  it('treats a 409 from Sync now as "already running", not an error', async () => {
+  it('treats a 409 from Sync now as "busy, try again", not an error', async () => {
     mockFetch({
       'GET /emails/review': { body: [] },
       'POST /emails/sync': { status: 409, body: { detail: 'Sync already running.' } },
     })
     renderWithProviders(<Inbox />)
     fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('A sync is already running.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Try again in a minute.')
     expect(screen.getByRole('alert')).toBeEmptyDOMElement()
   })
 
