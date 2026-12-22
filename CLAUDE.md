@@ -72,7 +72,7 @@ Business model and the post-v1 roadmap are in `CLAUDE.local.md` (gitignored, loc
 
 ## Design: Impeccable, always on
 
-The [Impeccable](https://github.com/pbakaus/impeccable) skill lives in `.claude/skills/impeccable/` (Apache 2.0, v4.5.0). Use it for **every** frontend change, however small:
+The [Impeccable](https://github.com/pbakaus/impeccable) skill lives in `.claude/skills/impeccable/` (Apache 2.0, v4.13.20). Use it for **every** frontend change, however small:
 
 - Before any UI edit, read `.claude/skills/impeccable/reference/craft-floor.md` and follow it. Mode for app screens is **Operate**; a future landing page is **Persuade**.
 - The brand is a bear: **JobBear**. Keep the bear mark (`frontend/src/components/BearMark.tsx`), the birch/bark/honey tokens in `frontend/tailwind.config.ts`, and Bricolage Grotesque + Onest. Honey is the only accent.
