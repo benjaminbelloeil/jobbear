@@ -2,8 +2,9 @@
  * The facts in the privacy policy and terms that the code can't know: who runs jobbear.org
  * and what they decided. A null shows as a highlighted blank on the page.
  *
- * Before publishing: fill in every null, check the rest is true in production, then set
- * `draft` to false (that removes the "Draft" notice).
+ * In force since December 22, 2026. To change something important: update the text and both
+ * dates, and email everyone with an account `noticeDays` before it applies. Setting `draft`
+ * to true brings back the "Draft" notice.
  *
  * The pages promise that customers' email only goes through paid AI plans. The API enforces
  * that: it refuses to open sign-up on Gemini without GEMINI_PAID_PLAN (production_checks.py).
@@ -22,7 +23,7 @@ export const LEGAL: {
   refundDays: number
   noticeDays: number
 } = {
-  draft: true,
+  draft: false,
   updated: 'December 22, 2026',
   updatedEs: '22 de diciembre de 2026',
   /** Full legal name of the person or company behind jobbear.org. */
@@ -33,7 +34,7 @@ export const LEGAL: {
   /** Country whose law applies: where the operator lives or is registered. */
   country: 'Mexico',
   /** Mexican law asks for one before a purchase (LFPC, article 76 Bis III). */
-  phone: null,
+  phone: '+52 81 2640 9231',
   contact: 'support@jobbear.org',
   googleAiTerms: 'https://ai.google.dev/gemini-api/terms',
   anthropicTerms: 'https://www.anthropic.com/legal/commercial-terms',
