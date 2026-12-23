@@ -29,6 +29,12 @@ class Application(Base):
     source: Mapped[ApplicationSource] = mapped_column(
         Enum(ApplicationSource, name="application_source"), default=ApplicationSource.ATS
     )
+    resume_id: Mapped[int | None] = mapped_column(
+        # Deleting a version keeps the applications sent with it.
+        ForeignKey("resumes.id", ondelete="SET NULL"),
+        # serves: ?resume_id=, the per-version counts, and the SET NULL above
+        index=True,
+    )
     location: Mapped[str | None] = mapped_column(String(200))
     remote: Mapped[bool] = mapped_column(default=False)
     status: Mapped[ApplicationStatus] = mapped_column(
@@ -44,6 +50,9 @@ class Application(Base):
     )
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
+    # The job description, as pasted. deferred: long, and only the detail page shows it.
+    posting_text: Mapped[str | None] = mapped_column(Text, deferred=True)
+    posting_saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

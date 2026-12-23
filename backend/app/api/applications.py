@@ -9,9 +9,11 @@ from app.api.deps import CurrentUser, DbSession
 from app.models.application import Application
 from app.models.company import Company
 from app.models.enums import ApplicationStatus, EventSource
+from app.models.resume import Resume
 from app.models.status_event import StatusEvent
 from app.schemas.application import (
     ApplicationCreate,
+    ApplicationDetail,
     ApplicationPage,
     ApplicationRead,
     ApplicationSort,
@@ -25,12 +27,19 @@ from app.services.status_rules import InvalidTransitionError, default_next_actio
 router = APIRouter(prefix="/applications", tags=["applications"])
 
 
+def _check_resume(db: DbSession, resume_id: int | None, user_id: int) -> None:
+    """404 unless the resume version is this user's (or none was given)."""
+    if resume_id is not None and get_owned(db, Resume, resume_id, user_id) is None:
+        raise HTTPException(status_code=404, detail=f"Resume with id '{resume_id}' not found.")
+
+
 @router.get("", response_model=ApplicationPage)
 def list_applications(
     db: DbSession,
     user: CurrentUser,
     status_filter: Annotated[list[ApplicationStatus] | None, Query(alias="status")] = None,
     company_id: int | None = None,
+    resume_id: int | None = None,
     applied_from: date | None = None,
     applied_to: date | None = None,
     sort: ApplicationSort = ApplicationSort.APPLIED_AT_DESC,
@@ -48,6 +57,8 @@ def list_applications(
         db_query = db_query.where(Application.status.in_(status_filter))
     if company_id is not None:
         db_query = db_query.where(Application.company_id == company_id)
+    if resume_id is not None:
+        db_query = db_query.where(Application.resume_id == resume_id)
     if applied_from is not None:
         db_query = db_query.where(Application.applied_at >= applied_from)
     if applied_to is not None:
@@ -75,26 +86,28 @@ def list_applications(
     )
 
 
-@router.post("", response_model=ApplicationRead, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ApplicationDetail, status_code=status.HTTP_201_CREATED)
 def create_application(
     payload: ApplicationCreate, db: DbSession, user: CurrentUser
-) -> ApplicationRead:
+) -> ApplicationDetail:
     """Create an application in APPLIED with the default next action.
 
     Also write the initial status_events row (from_status=None → APPLIED, source=MANUAL)
-    and set last_activity_at. 404 if company_id doesn't exist.
+    and set last_activity_at. 404 if company_id or resume_id doesn't exist.
     """
     if get_owned(db, Company, payload.company_id, user.id) is None:
         raise HTTPException(
             status_code=404,
             detail=f"Company with id '{payload.company_id}' not found.",
         )
+    _check_resume(db, payload.resume_id, user.id)
     application = Application(
         **payload.model_dump(),
         user_id=user.id,
         status=ApplicationStatus.APPLIED,
         next_action=default_next_action(ApplicationStatus.APPLIED),
         last_activity_at=datetime.now(UTC),
+        posting_saved_at=datetime.now(UTC) if payload.posting_text else None,
     )
     status_event = StatusEvent(
         from_status=None,
@@ -105,11 +118,11 @@ def create_application(
     db.add(application)
     db.commit()
     db.refresh(application)
-    return ApplicationRead.model_validate(application)
+    return ApplicationDetail.model_validate(application)
 
 
-@router.get("/{application_id}", response_model=ApplicationRead)
-def get_application(application_id: int, db: DbSession, user: CurrentUser) -> ApplicationRead:
+@router.get("/{application_id}", response_model=ApplicationDetail)
+def get_application(application_id: int, db: DbSession, user: CurrentUser) -> ApplicationDetail:
     """Return one application (with its company) or 404."""
     db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
@@ -117,13 +130,13 @@ def get_application(application_id: int, db: DbSession, user: CurrentUser) -> Ap
             status_code=404,
             detail=f"Application with id '{application_id}' not found.",
         )
-    return ApplicationRead.model_validate(db_application)
+    return ApplicationDetail.model_validate(db_application)
 
 
-@router.patch("/{application_id}", response_model=ApplicationRead)
+@router.patch("/{application_id}", response_model=ApplicationDetail)
 def update_application(
     application_id: int, payload: ApplicationUpdate, db: DbSession, user: CurrentUser
-) -> ApplicationRead:
+) -> ApplicationDetail:
     """Partial update of non-status fields."""
     db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
@@ -146,31 +159,43 @@ def update_application(
             detail=f"Company with id '{changes['company_id']}' not found.",
         )
 
+    _check_resume(db, changes.get("resume_id"), user.id)
+
+    if "posting_text" in changes and changes["posting_text"] != db_application.posting_text:
+        # "Saved on" is when this text was saved, not when the application was last edited.
+        changes["posting_saved_at"] = datetime.now(UTC) if changes["posting_text"] else None
+
     for field, value in changes.items():
         setattr(db_application, field, value)
 
     db.commit()
     db.refresh(db_application)
-    return ApplicationRead.model_validate(db_application)
+    return ApplicationDetail.model_validate(db_application)
 
 
 @router.delete("/{application_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_application(application_id: int, db: DbSession, user: CurrentUser) -> None:
-    """Delete an application; its status_events are removed by the FK cascade."""
+    """Delete an application; its status_events are removed by the FK cascade.
+
+    Its emails stay, marked as handled: without that, each one would turn up in the Inbox
+    again, asking about the application the user just deleted.
+    """
     db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
         raise HTTPException(
             status_code=404,
             detail=f"Application with id '{application_id}' not found.",
         )
+    for email in db_application.emails:
+        email.reviewed_at = email.reviewed_at or datetime.now(UTC)
     db.delete(db_application)
     db.commit()
 
 
-@router.post("/{application_id}/status", response_model=ApplicationRead)
+@router.post("/{application_id}/status", response_model=ApplicationDetail)
 def change_status(
     application_id: int, payload: StatusChangeRequest, db: DbSession, user: CurrentUser
-) -> ApplicationRead:
+) -> ApplicationDetail:
     """Change status and write a status_events row (source=MANUAL).
 
     Keep this thin: delegate to `services.status_rules.change_status`, which validates
@@ -197,4 +222,4 @@ def change_status(
         ) from e
     db.commit()
     db.refresh(db_application)
-    return ApplicationRead.model_validate(db_application)
+    return ApplicationDetail.model_validate(db_application)

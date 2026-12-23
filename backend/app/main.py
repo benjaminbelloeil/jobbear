@@ -22,6 +22,7 @@ from app.api import (
     forwarding,
     imports,
     preferences,
+    resumes,
     stats,
     system,
 )
@@ -47,12 +48,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             raise RuntimeError("Unsafe production settings:\n- " + "\n- ".join(problems))
     scheduler = None
     if settings.scheduler_enabled:
-        from app.jobs.scheduler import create_scheduler
+        from app.jobs import scheduler as jobs
 
-        scheduler = create_scheduler()
+        scheduler = jobs.create_scheduler()
         scheduler.start()
+        jobs.active_scheduler = scheduler
     yield
     if scheduler is not None:
+        jobs.active_scheduler = None
         scheduler.shutdown(wait=False)
 
 
@@ -96,6 +99,7 @@ def create_app() -> FastAPI:
     for router in (
         companies.router,
         applications.router,
+        resumes.router,
         events.router,
         stats.router,
         emails.router,

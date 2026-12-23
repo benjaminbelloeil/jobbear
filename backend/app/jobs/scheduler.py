@@ -11,6 +11,9 @@ Jobs:
     - backup: every hour, only with the BACKUP_* settings. Stores one encrypted copy of the
       database per day; the other runs find it there and do nothing (services.backup).
 
+One more is added on demand: sort_soon() runs a pass a few seconds after a forwarded email
+arrives, so nobody waits for the interval.
+
 Each job opens its own session with SessionLocal() (not get_db: there is no request)
 and must close it. Enabled only when settings.scheduler_enabled is true (see main.py
 lifespan).
@@ -22,10 +25,11 @@ while it works, so there is one sync at a time.
 
 import logging
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy.orm import Session
 
@@ -57,6 +61,7 @@ EMAIL_SYNC_JOB_ID = "email_sync"
 GHOSTING_JOB_ID = "ghosting"
 RENEWAL_REMINDERS_JOB_ID = "renewal_reminders"
 BACKUP_JOB_ID = "backup"
+NEW_EMAIL_JOB_ID = "new_email"
 
 # Ghosting runs once a day at this UTC hour. 06:00 UTC is early morning in Europe and the
 # middle of the night in the Americas, so the dashboard is fresh before the user opens it.
@@ -78,6 +83,12 @@ BACKUP_MINUTE = 17
 # for the next interval. Short, so a stuck sync can't hold up a restart for long.
 SCHEDULED_SYNC_WAIT_SECONDS = 60
 
+# How long after an email arrives it is sorted. Emails that arrive together share one pass.
+NEW_EMAIL_DELAY = timedelta(seconds=3)
+
+# The running scheduler, set by main.py's lifespan. None when jobs are off (and in tests).
+active_scheduler: BackgroundScheduler | None = None
+
 # Held for the whole of one email sync. Shared by the scheduled job and POST /emails/sync.
 _sync_lock = threading.Lock()
 
@@ -90,7 +101,7 @@ def record_sync_run(db: Session, result: EmailSyncResult, now: datetime) -> None
     """Save the pass's counts for the status page. A failure here must not fail the sync:
     the emails are already processed and committed."""
     try:
-        fields = result.model_dump(exclude={"over_limit"})  # logged, not stored
+        fields = result.model_dump(exclude={"over_limit", "created"})  # logged, not stored
         fields["fetch_error"] = (result.fetch_error or "")[:500] or None
         # Now, not the pass's start time: a long sync must not look older than it is.
         db.add(SyncRun(finished_at=datetime.now(UTC), **fields))
@@ -138,6 +149,7 @@ def run_email_sync(
     now: datetime | None = None,
     *,
     user: User | None = None,
+    stored_only: bool = False,
     wait_seconds: float = 0,
 ) -> EmailSyncResult:
     """One email sync pass. Called by the scheduled job and by POST /emails/sync (5.3).
@@ -147,6 +159,9 @@ def run_email_sync(
     not to a customer, so a customer's click leaves them out: the Gmail fetch (the login is
     the owner's), and the SyncRun row behind the status page's "Last sync" (a customer's
     click would hide a schedule that has stopped).
+
+    `stored_only` is the pass after an email arrives: every account, but without those two
+    server parts, since nothing was scheduled.
 
     Only one sync runs at a time. The button and the scheduler (or two quick clicks) could
     otherwise pick up the same unprocessed emails, classify them twice (paying the AI twice)
@@ -171,7 +186,7 @@ def run_email_sync(
         if classify is None:
             classify = metered(make_classifier(settings), SessionLocal)
         now = now or datetime.now(UTC)
-        for_server = user is None or user.email == owner_email(settings)
+        for_server = not stored_only and (user is None or user.email == owner_email(settings))
         with SessionLocal() as db:
             fetched, fetch_error = fetch_gmail_now(db, now) if for_server else (0, None)
             result = sync_emails(
@@ -214,6 +229,39 @@ def scheduled_email_sync() -> None:
         logger.info("Scheduled email sync skipped: a sync is already running")
     except Exception:
         logger.exception("Scheduled email sync failed; the next run will retry")
+
+
+def sort_new_email() -> None:
+    """The pass sort_soon() asked for, with every error logged and swallowed."""
+    try:
+        run_email_sync(stored_only=True, wait_seconds=SCHEDULED_SYNC_WAIT_SECONDS)
+    except SyncAlreadyRunningError:
+        logger.info("New email left for the next scheduled sync: a sync is already running")
+    except Exception:
+        logger.exception("Sorting new email failed; the next scheduled sync will retry")
+
+
+def sort_soon() -> None:
+    """Sort the email that just arrived in a few seconds, in the background.
+
+    Not inside the request: the AI can take seconds, and the Email Worker would bounce the
+    email if the API were slow to answer. One job id, replaced each time, so ten emails at
+    once mean one pass, not ten threads waiting for the lock.
+
+    max_instances=2: an email that arrives during a pass was not in its list, so a second
+    pass has to be allowed to queue behind it.
+    """
+    if active_scheduler is None:
+        return
+    active_scheduler.add_job(
+        sort_new_email,
+        trigger=DateTrigger(run_date=datetime.now(UTC) + NEW_EMAIL_DELAY),
+        id=NEW_EMAIL_JOB_ID,
+        name="Sort new email",
+        replace_existing=True,
+        max_instances=2,
+        misfire_grace_time=EMAIL_SYNC_MISFIRE_GRACE_SECONDS,
+    )
 
 
 def scheduled_ghosting() -> None:

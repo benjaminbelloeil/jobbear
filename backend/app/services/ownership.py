@@ -6,10 +6,10 @@ Another user's row is reported exactly like a missing one (None, so the router a
 
 from sqlalchemy.orm import Session
 
-from app.models import Application, Company, Email
+from app.models import Application, Company, Email, Resume
 
 
-def get_owned[Owned: (Application, Company, Email)](
+def get_owned[Owned: (Application, Company, Email, Resume)](
     db: Session, model: type[Owned], row_id: int, user_id: int
 ) -> Owned | None:
     row = db.get(model, row_id)

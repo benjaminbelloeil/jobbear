@@ -1,10 +1,23 @@
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.models.enums import ApplicationSource, ApplicationStatus, NextAction
 from app.schemas.company import CompanyRead
+
+# Long postings run to about 10,000 characters.
+MAX_POSTING_LENGTH = 30_000
+
+
+def _blank_is_none(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+PostingText = Annotated[
+    str | None, Field(max_length=MAX_POSTING_LENGTH), AfterValidator(_blank_is_none)
+]
 
 
 class ApplicationBase(BaseModel):
@@ -16,10 +29,12 @@ class ApplicationBase(BaseModel):
     remote: bool = False
     applied_at: date
     notes: str | None = None
+    # The resume version that was sent, if recorded.
+    resume_id: int | None = None
 
 
 class ApplicationCreate(ApplicationBase):
-    pass
+    posting_text: PostingText = None
 
 
 class ApplicationUpdate(BaseModel):
@@ -34,6 +49,9 @@ class ApplicationUpdate(BaseModel):
     next_action: NextAction | None = None
     applied_at: date | None = None
     notes: str | None = None
+    # The resume version that was sent, if recorded.
+    resume_id: int | None = None
+    posting_text: PostingText = None
 
 
 class ApplicationRead(ApplicationBase):
@@ -46,6 +64,13 @@ class ApplicationRead(ApplicationBase):
     created_at: datetime
     updated_at: datetime
     company: CompanyRead | None = None
+
+
+class ApplicationDetail(ApplicationRead):
+    """One application with its job description, which the list leaves out for its size."""
+
+    posting_text: str | None
+    posting_saved_at: datetime | None
 
 
 class StatusChangeRequest(BaseModel):

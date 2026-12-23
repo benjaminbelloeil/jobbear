@@ -235,3 +235,28 @@ def get_by_source(db: Session, user_id: int) -> list[SourceStat]:
             )
         )
     return rows
+
+
+def count_by_resume(db: Session, user_id: int) -> dict[int, tuple[int, int, int]]:
+    """Per resume version: (applications sent, that got a reply, that reached an interview).
+
+    One query. The left join keeps applications without events, and distinct is needed
+    because an application has one row here per event. Versions never sent are left out.
+    """
+    application = distinct(Application.id)
+    stmt = (
+        select(
+            Application.resume_id,
+            func.count(application),
+            func.count(application).filter(StatusEvent.to_status.not_in(NOT_A_REPLY)),
+            func.count(application).filter(StatusEvent.to_status == ApplicationStatus.INTERVIEWING),
+        )
+        .outerjoin(StatusEvent, StatusEvent.application_id == Application.id)
+        .where(Application.user_id == user_id, Application.resume_id.is_not(None))
+        .group_by(Application.resume_id)
+    )
+    return {
+        resume_id: (sent, replies, interviews)
+        for resume_id, sent, replies, interviews in db.execute(stmt).all()
+        if resume_id is not None
+    }

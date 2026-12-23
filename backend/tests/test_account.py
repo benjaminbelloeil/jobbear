@@ -1,5 +1,6 @@
 """Your account: name, export and deletion (services/account.py)."""
 
+from base64 import b64decode
 from datetime import UTC, date, datetime
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import Base
-from app.models import Application, Company, Email, PassPurchase, StatusEvent, User
+from app.models import Application, Company, Email, PassPurchase, Resume, StatusEvent, User
 from app.models.enums import ApplicationStatus, EventSource
 from app.models.preferences import Preferences
 from app.models.user import LoginToken
@@ -24,7 +25,10 @@ def fill(db: Session, user: User) -> None:
     application = Application(
         user_id=user.id, company=company, position="Engineer", applied_at=date(2026, 12, 1)
     )
-    db.add_all([company, application])
+    resume = Resume(
+        user_id=user.id, name="Backend", file_name="cv.pdf", size_bytes=6, data=b"%PDF-\xff"
+    )
+    db.add_all([company, application, resume])
     db.flush()
     email = Email(
         user_id=user.id,
@@ -96,9 +100,17 @@ def test_export_holds_your_rows_and_nobody_elses(
     assert response.headers["cache-control"] == "no-store"
     data = response.json()
     assert data["account"]["email"] == user.email
-    for table in ("companies", "applications", "status_events", "emails", "pass_purchases"):
+    for table in (
+        "companies",
+        "applications",
+        "status_events",
+        "emails",
+        "resumes",
+        "pass_purchases",
+    ):
         assert len(data[table]) == 1, table
     assert data["emails"][0]["body_text"] == "Secret body"
+    assert b64decode(data["resumes"][0]["data"]) == b"%PDF-\xff"
     assert data["preferences"]["weekly_goal"] == 12
     assert other_user.email not in response.text
 
