@@ -41,6 +41,8 @@ def billing_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "polar_webhook_secret", SECRET)
     monkeypatch.setattr(settings, "polar_product_pass_30", "prod_30")
     monkeypatch.setattr(settings, "polar_product_pass_90", "prod_90")
+    monkeypatch.setattr(settings, "polar_product_renew_30", "renew_30")
+    monkeypatch.setattr(settings, "polar_product_renew_90", "renew_90")
     monkeypatch.setattr(settings, "app_url", "https://jobbear.test")
 
 
