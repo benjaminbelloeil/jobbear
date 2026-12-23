@@ -20,7 +20,7 @@ import {
   ApplicationsEmpty,
   ApplicationsNoMatch,
   CalendarEmpty,
-  DashboardEmpty,
+  DashboardStart,
   InboxEmpty,
   ResumesEmpty,
 } from '../components/states/empties'
@@ -57,7 +57,7 @@ const PAGES: { id: string; label: string; skeleton: ReactNode; empty: ReactNode;
       id: 'dashboard',
       label: 'Dashboard',
       skeleton: <DashboardSkeleton />,
-      empty: <DashboardEmpty />,
+      empty: <DashboardStart />,
       what: 'your dashboard',
     },
     {

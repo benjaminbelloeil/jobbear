@@ -13,8 +13,8 @@ export interface PageStateProps {
   isEmpty?: boolean
   /** What the page looks like while loading: one of the page skeletons. */
   skeleton: ReactNode
-  /** What the page shows when there is no data: one of the page empty states. */
-  empty: ReactNode
+  /** What the page shows when there is no data. Leave out if the page itself handles that. */
+  empty?: ReactNode
   /** Names the thing that failed in the error panel, e.g. "your applications". */
   what?: string
   children: ReactNode

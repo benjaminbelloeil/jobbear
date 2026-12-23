@@ -62,6 +62,11 @@ const COMPANIES = [
     does: 'Holds the support inbox',
     sees: 'what you write to support',
   },
+  {
+    name: 'Greenhouse, Lever and Ashby',
+    does: 'Job sites JobBear reads a posting from, when you add a link to one of them',
+    sees: 'which posting was asked for, from our server, with nothing about you',
+  },
 ]
 
 const contact = <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a>

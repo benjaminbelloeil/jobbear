@@ -62,6 +62,8 @@ export interface Resume {
   name: string
   file_name: string
   size_bytes: number
+  /** New applications get this version unless you pick another. At most one. */
+  is_default: boolean
   created_at: string
   updated_at: string
   applications: number
@@ -251,6 +253,18 @@ export interface ApplicationFilters {
 }
 
 /** Body of POST /applications (ApplicationCreate). */
+/** POST /postings/lookup */
+export interface PostingRead {
+  site: string
+  company: string
+  /** Set when you already have this company. */
+  company_id: number | null
+  position: string
+  location: string | null
+  remote: boolean
+  posting_text: string | null
+}
+
 export interface ApplicationCreate {
   company_id: number
   /** 1–300 characters. */
@@ -263,6 +277,7 @@ export interface ApplicationCreate {
   remote?: boolean
   applied_at: string
   notes?: string | null
+  /** Left out: your default version. null: not recorded. */
   resume_id?: number | null
   /** Up to 30,000 characters. */
   posting_text?: string | null

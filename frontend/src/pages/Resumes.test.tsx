@@ -61,12 +61,48 @@ describe('Resumes', () => {
     const list = await screen.findByRole('list', { name: 'Applications sent with Backend' })
     expect(within(list).getByText('Backend Engineer')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete version' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(screen.getByText(/application you sent with it will show no resume/)).toBeInTheDocument()
     expect(deleted).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Delete version' }))
     await waitFor(() => expect(screen.getByText('No resume versions yet')).toBeInTheDocument())
+  })
+
+  it('makes a version the default', async () => {
+    let on = false
+    mockFetch({
+      'GET /resumes': () => ({ body: [makeResume({ is_default: on })] }),
+      'GET /applications': noApps,
+      'PATCH /resumes/1': (body) => {
+        on = (body as FormData).get('is_default') === 'true'
+        return { body: makeResume({ is_default: on }) }
+      },
+    })
+    renderWithProviders(<Resumes />, { route: '/resumes' })
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Use for new applications/ }))
+    expect(await screen.findByText('Default')).toBeInTheDocument()
+    expect(on).toBe(true)
+  })
+
+  it('renames a version in place, and not to nothing', async () => {
+    let name = 'Backend'
+    mockFetch({
+      'GET /resumes': () => ({ body: [makeResume({ name })] }),
+      'GET /applications': noApps,
+      'PATCH /resumes/1': (body) => {
+        name = String((body as FormData).get('name'))
+        return { body: makeResume({ name }) }
+      },
+    })
+    renderWithProviders(<Resumes />, { route: '/resumes' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Rename Backend' }))
+    const input = screen.getByLabelText('Version name')
+    fireEvent.change(input, { target: { value: ' ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+    expect(screen.getByText('Give this version a name.')).toBeInTheDocument()
+    fireEvent.change(input, { target: { value: 'Platform' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
+    expect(await screen.findByRole('heading', { name: 'Platform' })).toBeInTheDocument()
   })
 
   it('shows the sample versions in the demo', () => {

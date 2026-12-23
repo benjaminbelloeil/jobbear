@@ -10,6 +10,7 @@ class ResumeRead(BaseModel):
     name: str
     file_name: str
     size_bytes: int
+    is_default: bool
     created_at: datetime
     updated_at: datetime
     applications: int

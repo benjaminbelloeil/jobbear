@@ -27,6 +27,10 @@ export const queryKeys = {
   resumes: {
     all: ['resumes'] as const,
   },
+  // Apart from `resumes`, so refreshing the numbers doesn't download every PDF again.
+  resumeFiles: {
+    one: (id: number, updatedAt: string) => ['resume-files', id, updatedAt] as const,
+  },
   stats: {
     all: ['stats'] as const,
     summary: () => [...queryKeys.stats.all, 'summary'] as const,

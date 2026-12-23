@@ -70,8 +70,12 @@ def change_resume(
     user: CurrentUser,
     name: Annotated[str | None, Form()] = None,
     file: UploadFile | None = None,
+    is_default: Annotated[bool | None, Form()] = None,
 ) -> ResumeRead:
-    """Rename a version, replace its PDF, or both. Applications sent with it stay linked."""
+    """Rename a version, replace its PDF, or make it the default.
+
+    Applications sent with it stay linked.
+    """
     resume = _owned(db, resume_id, user)
     try:
         update_resume(
@@ -80,6 +84,7 @@ def change_resume(
             name=name,
             file_name=file.filename if file else None,
             stream=file.file if file else None,
+            is_default=is_default,
         )
     except ResumeRejectedError as e:
         raise _rejected(e) from e

@@ -178,7 +178,7 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
           />
           <ResumePicker
             id="edit-resume_id"
-            value={values.resume_id}
+            value={values.resume_id ?? ''}
             onChange={(value) => set('resume_id', value)}
           />
           <div className="block sm:col-span-2">

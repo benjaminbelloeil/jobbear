@@ -12,6 +12,8 @@ import ResumePicker from '../components/resume/ResumePicker'
 import { SOURCE_LABELS } from '../components/statusStyles'
 import { useCompanies } from '../hooks/useApplications'
 import { useCreateApplication, useCreateCompany } from '../hooks/useMutations'
+import { usePostingLookup } from '../hooks/usePostingLookup'
+import { useResumes } from '../hooks/useResumes'
 import {
   type ApplicationFormErrors,
   type ApplicationFormValues,
@@ -21,6 +23,7 @@ import {
   validateApplication,
 } from '../lib/applicationForm'
 import { errorMessage, fieldErrors, hasStatus } from '../lib/apiErrors'
+import { canReadPosting } from '../lib/postingLink'
 import { APPLICATION_SOURCES, type ApplicationSource } from '../types'
 
 // What happens to an application after it's saved, in order. Shown beside the form so the
@@ -42,6 +45,9 @@ const NEXT_STEPS: { icon: IconName; title: string; detail: string }[] = [
     detail: 'It’s marked ghosted after the wait you set in Settings. You can undo it.',
   },
 ]
+
+/** The company select's value for one read from a link: it is created when you save. */
+const NEW_COMPANY = 'new'
 
 const optional = <span className="font-normal text-bark-500">(optional)</span>
 
@@ -73,7 +79,14 @@ export default function NewApplication() {
   const createApplication = useCreateApplication()
   const createCompany = useCreateCompany()
 
+  const lookup = usePostingLookup()
+  const resumes = useResumes()
+
   const [values, setValues] = useState<ApplicationFormValues>(emptyApplicationForm)
+  const [newCompany, setNewCompany] = useState('')
+  // What the last link filled in. A second link may replace that, never what you typed.
+  const filled = useRef<Partial<ApplicationFormValues>>({})
+  const pasting = useRef(false)
   const [errors, setErrors] = useState<ApplicationFormErrors>({})
   const [addingCompany, setAddingCompany] = useState(false)
   const [companyName, setCompanyName] = useState('')
@@ -92,17 +105,66 @@ export default function NewApplication() {
     if (first) formRef.current?.querySelector<HTMLElement>(`#${first}`)?.focus()
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    // A second click or Enter while saving does nothing (no duplicate applications).
-    if (createApplication.isPending) return
-    const found = validateApplication(values)
-    if (Object.values(found).some(Boolean)) return showErrors(found)
-    createApplication.mutate(toCreateBody(values), {
+  /** Fill the empty fields from a posting link. Nothing is saved until you save the form. */
+  const fillFrom = (link: string) => {
+    if (lookup.isPending) return
+    lookup.mutate(link.trim(), {
+      onSuccess: (posting) => {
+        const found: Partial<ApplicationFormValues> = {
+          company_id: posting.company_id ? String(posting.company_id) : NEW_COMPANY,
+          position: posting.position,
+          location: posting.location ?? '',
+          remote: posting.remote,
+          posting_text: posting.posting_text ?? '',
+        }
+        const last = filled.current
+        filled.current = found
+        if (!posting.company_id) setNewCompany(posting.company)
+        setErrors({})
+        setValues((current) => {
+          const open = Object.entries(found).filter(([key]) => {
+            const now = current[key as keyof ApplicationFormValues]
+            return !now || now === last[key as keyof ApplicationFormValues]
+          })
+          return { ...current, ...Object.fromEntries(open) }
+        })
+      },
+    })
+  }
+
+  // Until you pick one, the form shows your default. While the list loads it stays null, and
+  // the server records the default by itself.
+  const defaultResume = resumes.data?.find((resume) => resume.is_default)
+  const resumeId =
+    values.resume_id ?? (resumes.data ? String(defaultResume?.id ?? '') : values.resume_id)
+
+  const saving =
+    createApplication.isPending || (values.company_id === NEW_COMPANY && createCompany.isPending)
+
+  const create = (company_id: string) =>
+    createApplication.mutate(toCreateBody({ ...values, company_id, resume_id: resumeId }), {
       onSuccess: (app) => navigate(`/applications/${app.id}`),
       // A 422 from the server: put each message next to its field.
       onError: (error) => showErrors(fieldErrors(error)),
     })
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    // A second click or Enter while saving does nothing (no duplicate applications).
+    if (saving) return
+    const found = validateApplication(values)
+    if (Object.values(found).some(Boolean)) return showErrors(found)
+    if (values.company_id !== NEW_COMPANY) return create(values.company_id)
+    createCompany.mutate(
+      { name: newCompany },
+      {
+        onSuccess: (company) => {
+          // Kept, so trying again after a failed save doesn't create the company twice.
+          set('company_id', String(company.id))
+          create(String(company.id))
+        },
+      },
+    )
   }
 
   const addCompany = () => {
@@ -185,13 +247,47 @@ export default function NewApplication() {
                     placeholder="https://"
                     maxLength={LIMITS.job_url}
                     value={values.job_url}
-                    onChange={(event) => set('job_url', event.target.value)}
+                    onPaste={() => {
+                      pasting.current = true
+                    }}
+                    onChange={(event) => {
+                      const link = event.target.value
+                      set('job_url', link)
+                      lookup.reset()
+                      // A pasted link is complete; a typed one waits for the button.
+                      if (pasting.current && canReadPosting(link)) fillFrom(link)
+                      pasting.current = false
+                    }}
                     aria-invalid={errors.job_url ? true : undefined}
-                    aria-describedby={describe('job_url')}
+                    aria-describedby={`job_url-help ${describe('job_url') ?? ''}`}
                     className="field"
                   />
                 </span>
                 <FieldError id="job_url-error" message={errors.job_url} />
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p id="job_url-help" role="status" className="hint">
+                    {lookup.isPending
+                      ? 'Reading the posting…'
+                      : lookup.data
+                        ? `Filled in the empty fields from ${lookup.data.site}. Check them before you save.`
+                        : lookup.error
+                          ? errorMessage(
+                              lookup.error,
+                              'The posting didn’t load. Try again, or paste the description.',
+                            )
+                          : 'Paste a Greenhouse, Lever or Ashby link and JobBear fills in the rest.'}
+                  </p>
+                  {canReadPosting(values.job_url) && !lookup.isPending && !lookup.data && (
+                    <button
+                      type="button"
+                      onClick={() => fillFrom(values.job_url)}
+                      className="btn-soft"
+                    >
+                      <Icon name="download" size={15} />
+                      {lookup.error ? 'Try again' : 'Fill in from link'}
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="flex flex-col gap-2 sm:col-span-2 @md:flex-row @md:items-start">
                 <Select
@@ -203,11 +299,25 @@ export default function NewApplication() {
                   emptyText="No companies yet. Add one to get started."
                   value={values.company_id}
                   onChange={(value) => set('company_id', value)}
-                  options={(companies.data ?? []).map((company) => ({
-                    value: String(company.id),
-                    label: company.name,
-                  }))}
-                  error={errors.company_id}
+                  options={[
+                    ...(newCompany
+                      ? [
+                          {
+                            value: NEW_COMPANY,
+                            label: newCompany,
+                            hint: 'New, added when you save',
+                          },
+                        ]
+                      : []),
+                    ...(companies.data ?? []).map((company) => ({
+                      value: String(company.id),
+                      label: company.name,
+                    })),
+                  ]}
+                  error={
+                    errors.company_id ??
+                    (values.company_id === NEW_COMPANY && !addingCompany ? companyError : undefined)
+                  }
                   className="flex-1"
                 />
                 {!addingCompany && (
@@ -328,8 +438,6 @@ export default function NewApplication() {
             <label htmlFor="posting_text" className="label">
               Job description {optional}
             </label>
-            {/* TODO: when job_url points at Greenhouse, Lever or Ashby, offer to fill this in
-                from their public job APIs; other sites keep the paste. */}
             <AutoTextarea
               id="posting_text"
               name="posting_text"
@@ -387,7 +495,7 @@ export default function NewApplication() {
               />
               <ResumePicker
                 id="resume_id"
-                value={values.resume_id}
+                value={resumeId ?? ''}
                 onChange={(value) => set('resume_id', value)}
               />
             </div>
@@ -430,12 +538,12 @@ export default function NewApplication() {
             <div className="mt-6 space-y-2">
               <button
                 type="submit"
-                aria-disabled={createApplication.isPending || undefined}
-                aria-busy={createApplication.isPending || undefined}
+                aria-disabled={saving || undefined}
+                aria-busy={saving || undefined}
                 className="btn-honey w-full py-3 text-base aria-disabled:cursor-wait aria-disabled:opacity-70"
               >
                 <Icon name="check" size={18} />
-                {createApplication.isPending ? 'Saving…' : 'Save application'}
+                {saving ? 'Saving…' : 'Save application'}
               </button>
               <Link
                 to="/applications"

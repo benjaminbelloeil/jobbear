@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 
+import BearMark from '../BearMark'
 import EmptyState from '../EmptyState'
 import ResumeUploadButton from '../resume/ResumeUploadButton'
 import Icon from '../Icon'
@@ -9,19 +10,39 @@ import Icon from '../Icon'
  * why it's empty and the one action that fills it.
  */
 
-export function DashboardEmpty() {
+/**
+ * Sits above the dashboard until the first application. The dashboard itself stays visible
+ * at zero, so a new user sees what they are about to fill.
+ */
+export function DashboardStart() {
   return (
-    <EmptyState
-      title="Your dashboard wakes up with your first application"
-      action={
+    <section
+      aria-labelledby="start-title"
+      className="flex flex-wrap items-center gap-x-8 gap-y-5 rounded-panel bg-bark p-6 text-birch-50 sm:p-8"
+    >
+      <div className="min-w-0 flex-1 basis-80">
+        <h2
+          id="start-title"
+          className="font-display text-2xl font-bold tracking-tight text-balance"
+        >
+          Add the first job you applied to
+        </h2>
+        <p className="mt-1.5 max-w-prose text-birch-300">
+          One is enough to start. Everything below fills in as you add more, and once you forward
+          your job emails, JobBear adds new ones by itself.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <Link to="/applications/new" className="btn-honey">
           <Icon name="plus" size={16} />
           Add an application
         </Link>
-      }
-    >
-      Response rates, weekly volume and ghosting all build from what you track here.
-    </EmptyState>
+        <Link to="/settings?tab=email" className="btn-outline-light">
+          <Icon name="mail" size={16} />
+          Forward job emails
+        </Link>
+      </div>
+    </section>
   )
 }
 
@@ -109,19 +130,23 @@ export function InboxEmpty() {
   )
 }
 
+/** Above the empty week: the calendar stays, this says what will fill it. */
 export function CalendarEmpty() {
   return (
-    <EmptyState
-      title="Nothing on the calendar"
-      action={
-        <Link to="/applications" className="btn-soft">
-          <Icon name="applications" size={16} />
-          Open applications
-        </Link>
-      }
-    >
-      Interviews, assessments and follow-ups show up here once an application has a date.
-    </EmptyState>
+    <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-control bg-birch px-4 py-3.5">
+      <BearMark size={36} mood="asleep" />
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="font-semibold">Nothing scheduled yet</p>
+        <p className="mt-0.5 text-sm text-bark-700">
+          JobBear can’t read interview dates from your emails yet. For now, write them in the
+          application’s notes.
+        </p>
+      </div>
+      <Link to="/applications" className="btn-soft">
+        <Icon name="applications" size={16} />
+        Open applications
+      </Link>
+    </div>
   )
 }
 

@@ -1,8 +1,10 @@
 import { type FormEvent, useId, useState } from 'react'
 
 import { useUpdateApplication } from '../../hooks/useMutations'
+import { usePostingLookup } from '../../hooks/usePostingLookup'
 import { errorMessage } from '../../lib/apiErrors'
 import { LIMITS, postingProblem } from '../../lib/applicationForm'
+import { canReadPosting } from '../../lib/postingLink'
 import type { Application } from '../../types'
 import EmptyState from '../EmptyState'
 import AutoTextarea from '../form/AutoTextarea'
@@ -14,6 +16,8 @@ const savedOn = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 /** The job description kept with an application: read it, paste it in later, or change it. */
 export default function PostingPanel({ app }: { app: Application }) {
   const update = useUpdateApplication(app.id)
+  const lookup = usePostingLookup()
+  const link = app.job_url && canReadPosting(app.job_url) ? app.job_url : null
   const id = useId()
   const saved = app.posting_text ?? ''
   const [draft, setDraft] = useState<string | null>(null)
@@ -107,12 +111,35 @@ export default function PostingPanel({ app }: { app: Application }) {
           compact
           title="No posting saved"
           action={
-            <button type="button" onClick={() => setDraft('')} className="btn-soft">
-              <Icon name="plus" size={16} />
-              Paste the posting
-            </button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {link && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (lookup.isPending) return
+                    lookup.mutate(link, {
+                      onSuccess: (posting) => setDraft(posting.posting_text ?? ''),
+                    })
+                  }}
+                  aria-busy={lookup.isPending || undefined}
+                  className="btn-primary"
+                >
+                  <Icon name="download" size={16} />
+                  {lookup.isPending ? 'Reading the link…' : 'Get it from the link'}
+                </button>
+              )}
+              <button type="button" onClick={() => setDraft('')} className="btn-soft">
+                <Icon name="plus" size={16} />
+                Paste the posting
+              </button>
+            </div>
           }
         >
+          {lookup.error && (
+            <p role="alert" className="mb-2 font-medium text-berry">
+              {errorMessage(lookup.error, 'The posting didn’t load. Paste it instead.')}
+            </p>
+          )}
           Listings often come down before they reply. Keep a copy here for the interview.
         </EmptyState>
       )}
