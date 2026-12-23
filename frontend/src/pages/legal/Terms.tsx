@@ -51,13 +51,20 @@ const SECTIONS: LegalSection[] = [
   },
   {
     id: 'passes',
-    title: 'Trial and passes',
+    title: 'Free plan, trial and passes',
     body: (
       <ul>
-        <li>A new account starts with a 7-day free trial. No card is needed.</li>
         <li>
-          After that, a pass gives you 30 or 90 days for one payment. Buying early adds the new days
-          after the ones you have.
+          A free account can track applications by hand, with no time limit. Having JobBear read
+          your email needs a pass.
+        </li>
+        <li>
+          You can try that free for 7 days, once. The days start when you press the button, and no
+          card is needed.
+        </li>
+        <li>
+          A pass gives you 30 or 90 days for one payment. Buying early adds the new days after the
+          ones you have.
         </li>
         <li>
           A founding price, while it’s offered, is for a person’s first pass only. Later passes and
@@ -65,8 +72,12 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>A pass ends on its own, unless you turn on automatic renewal.</li>
         <li>
-          When your trial or pass ends, you can still read, export and delete your data. Adding,
-          editing and syncing stop until you buy another pass.
+          When your trial or pass ends, JobBear stops reading your email. You keep your data and can
+          go on tracking by hand.
+        </li>
+        <li>
+          You can pause a Season Pass twice. While it’s paused, JobBear doesn’t read your email and
+          your days don’t run. To pause, automatic renewal must be off.
         </li>
         <li>
           Polar is the seller. It shows the price and any tax before you pay, takes the payment and

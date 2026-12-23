@@ -244,3 +244,21 @@ it('a dismiss failure shows even after an apply failure', async () => {
     ).toBe(true),
   )
 })
+
+describe('Inbox without a pass', () => {
+  beforeEach(() => tokenStorage.set('t'))
+
+  it('offers the free days instead of a sync that would be refused', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [] },
+      'GET /applications': { body: { items: [], total: 0, page: 1, page_size: 100 } },
+      'GET /billing': {
+        body: { state: 'free', trial_started_at: null, can_start_trial: true, purchases: [] },
+      },
+    })
+    renderWithProviders(<Inbox />)
+    expect(await screen.findByText('Let JobBear read your job email')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start my 7 free days' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument()
+  })
+})

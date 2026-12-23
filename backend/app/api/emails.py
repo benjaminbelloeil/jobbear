@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, require_email_access
 from app.config import settings
 from app.integrations.classifier import ClassifierConfigError
 from app.jobs.scheduler import SyncAlreadyRunningError, run_email_sync, sort_soon
@@ -111,7 +111,9 @@ def receive_inbound_email(
 @router.post(
     "/sync",
     response_model=EmailSyncResult,
+    dependencies=[Depends(require_email_access)],
     responses={
+        402: {"description": "No trial or pass: email is off for this account."},
         409: {"description": "A sync is already running; nothing was done. Try again later."},
         503: {"description": "The classifier isn't configured (e.g. missing API key)."},
     },

@@ -1,24 +1,28 @@
-"""Hosted passes: the 7-day trial, paid passes, and who may write (6.8f).
+"""Hosted passes: the free plan, the 7-day trial, paid passes and pausing (6.8f).
 
 The model, in plain words:
 
+- Every account can track by hand for free. Email is what a pass pays for: reading
+  forwarded mail with the AI and updating applications from it. That is also the only part
+  that costs real money per user.
 - A pass is a one-time payment for 30 or 90 days. By default nothing renews.
 - A user can turn automatic renewal on. That is a subscription at the provider whose first
   charge waits until the days they already have run out. Each charge arrives as a paid
   order and adds a pass like any other, so the subscription itself never grants access
   (`pass_renewals` only remembers when the next charge is and whether it was turned off).
-- Every account starts with a 7-day trial, set by the database when the row is created
-  (`users.trial_ends_at`). No card, nothing at the payment provider.
+- Each account can try email for 7 days, once, starting when the user asks
+  (`start_trial`). No card, nothing at the payment provider.
 - `users.pass_ends_at` is where the paid days end. Buying adds the pass's days on top of
   whatever access is left (trial or pass), so renewing early never loses a day.
-- Access lasts until the later of the two. After that the account is read-only: the user
-  can still sign in, read everything and delete their data, but not add, edit or sync
-  (`api.deps.require_active_access`). Forwarded email is still stored, just not sent to
-  the AI until access is back (`access_clause`, used by the email sync).
+- Email works until the later of the two. After that the account is back on the free plan.
+  Forwarded email is still stored, just not sent to the AI until access is back
+  (`email_access_clause`, used by the email sync).
+- A Season Pass can be paused twice (`pause_pass`). A paused account costs nothing to run,
+  so the days wait. The limit stops one pass being switched on for a day at a time.
 - The first 50 buyers get the founding price on their first pass: a discount the backend
   adds at checkout, so there is no code to share. Renewals are always full price.
 - All of this only applies with BILLING_ENABLED. Off (self-hosting, development), every
-  account has access forever. The owner (ADMIN_EMAIL) always has access.
+  account has everything forever. The owner (ADMIN_EMAIL) always has access.
 
 The payment provider sits behind `PaymentProvider`. Polar implements it today
 (integrations/polar.py); this file never sees a Polar URL or JSON field.
@@ -31,7 +35,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Literal, Protocol
 
-from sqlalchemy import ColumnElement, func, or_, select, true
+from sqlalchemy import ColumnElement, and_, func, or_, select, true
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -48,7 +52,8 @@ from app.services.magic_link import owner_email
 
 logger = logging.getLogger(__name__)
 
-TRIAL_DAYS = 7  # also in the users.trial_ends_at server default and its migration
+TRIAL_DAYS = 7
+PAUSES_PER_SEASON_PASS = 2
 
 
 class PassKind(StrEnum):
@@ -111,6 +116,14 @@ class RenewalAlreadyOnError(Exception):
     """This account already renews automatically: a second subscription would charge twice."""
 
 
+class TrialUnavailableError(Exception):
+    """The 7 days were already used, or a pass is running."""
+
+
+class PauseError(Exception):
+    """This pass can't be paused or resumed now. The message is shown to the user."""
+
+
 class NoRenewalError(Exception):
     """There is no automatic renewal to turn off or back on."""
 
@@ -168,20 +181,22 @@ def is_operator(user: User, settings: Settings) -> bool:
 def access_state(user: User, settings: Settings, now: datetime) -> AccessState:
     if not settings.billing_enabled or user.email == owner_email(settings):
         return "unlimited"
+    if user.paused_at is not None:
+        return "paused"
     if user.pass_ends_at is not None and user.pass_ends_at > now:
         return "pass"
     if user.trial_ends_at > now:
         return "trial"
-    return "expired"
+    return "free"
 
 
-def has_access(user: User, settings: Settings, now: datetime) -> bool:
-    """May this account add, edit and sync right now?"""
-    return access_state(user, settings, now) != "expired"
+def has_email_access(user: User, settings: Settings, now: datetime) -> bool:
+    """May the AI read this account's email right now?"""
+    return access_state(user, settings, now) not in ("free", "paused")
 
 
-def access_clause(settings: Settings, now: datetime) -> ColumnElement[bool]:
-    """`has_access` as SQL on `users`, for queries over many accounts (the email sync).
+def email_access_clause(settings: Settings, now: datetime) -> ColumnElement[bool]:
+    """`has_email_access` as SQL on `users`, for queries over many accounts (the email sync).
 
     Postgres `greatest()` skips NULLs, so an account with no pass compares its trial only.
     """
@@ -189,8 +204,107 @@ def access_clause(settings: Settings, now: datetime) -> ColumnElement[bool]:
         return true()
     return or_(
         User.email == owner_email(settings),
-        func.greatest(User.trial_ends_at, User.pass_ends_at) > now,
+        and_(
+            User.paused_at.is_(None),
+            func.greatest(User.trial_ends_at, User.pass_ends_at) > now,
+        ),
     )
+
+
+# --- Trial and pause --------------------------------------------------------------------
+
+
+def can_start_trial(user: User, settings: Settings, now: datetime) -> bool:
+    return user.trial_started_at is None and access_state(user, settings, now) == "free"
+
+
+def start_trial(db: Session, user: User, settings: Settings, now: datetime) -> None:
+    """Start the account's 7 days of email. Once per account.
+
+    The row is locked first, so two clicks can't both see "never started".
+    """
+    locked = _lock_user(db, user.id)
+    if locked is None or not can_start_trial(locked, settings, now):
+        db.rollback()
+        raise TrialUnavailableError
+    locked.trial_started_at = now
+    locked.trial_ends_at = now + timedelta(days=TRIAL_DAYS)
+    db.commit()
+
+
+def _pausable(db: Session, user: User, now: datetime) -> list[PassPurchase]:
+    """This user's Season Passes that still have days and a pause left, oldest first."""
+    return list(
+        db.scalars(
+            select(PassPurchase)
+            .where(
+                PassPurchase.user_id == user.id,
+                PassPurchase.kind == PassKind.PASS_90.value,
+                PassPurchase.refunded_at.is_(None),
+                PassPurchase.ends_at > (user.paused_at or now),
+                PassPurchase.pauses_used < PAUSES_PER_SEASON_PASS,
+            )
+            .order_by(PassPurchase.starts_at)
+        )
+    )
+
+
+def _pause_problem(db: Session, user: User, settings: Settings, now: datetime) -> str | None:
+    """Why this account can't pause now, in words for the user. None = it can."""
+    if access_state(user, settings, now) != "pass":
+        return "There is no pass running to pause."
+    if user.trial_ends_at > now:
+        return "Your free days are still running. You can pause once your pass starts."
+    if not _pausable(db, user, now):
+        return "Only a Season Pass can be paused, up to twice."
+    renewal = live_renewal(db, user.id)
+    if renewal is not None and not renewal.cancel_at_period_end:
+        # The provider would still charge on the old date, for days that aren't needed yet.
+        return "Cancel automatic renewal first, then pause."
+    return None
+
+
+def pause_pass(db: Session, user: User, settings: Settings, now: datetime) -> None:
+    """Stop the clock: email is off and the days left are kept until `resume_pass`."""
+    locked = _lock_user(db, user.id)
+    problem = _pause_problem(db, locked, settings, now) if locked else "There is no pass to pause."
+    if locked is None or problem:
+        db.rollback()
+        raise PauseError(problem)
+    _pausable(db, locked, now)[0].pauses_used += 1
+    locked.paused_at = now
+    db.commit()
+
+
+def resume_pass(db: Session, user: User, now: datetime) -> None:
+    """Start the clock again, with as many days as when it stopped."""
+    locked = _lock_user(db, user.id)
+    if locked is None or locked.paused_at is None:
+        db.rollback()
+        raise PauseError("Your pass isn't paused.")
+    _resume(db, locked, now)
+    db.commit()
+
+
+def _resume(db: Session, user: User, now: datetime) -> None:
+    """Move every date after the pause later by the time spent paused. No commit; the caller
+    holds the lock on the user row."""
+    if user.paused_at is None or user.pass_ends_at is None:
+        return
+    paused_at, away = user.paused_at, now - user.paused_at
+    for purchase in db.scalars(
+        select(PassPurchase).where(
+            PassPurchase.user_id == user.id,
+            PassPurchase.refunded_at.is_(None),
+            PassPurchase.ends_at > paused_at,
+        )
+    ):
+        if purchase.starts_at > paused_at:
+            purchase.starts_at += away
+        purchase.ends_at += away
+    user.pass_ends_at += away
+    user.paused_at = None
+    db.flush()
 
 
 # --- Checkout ---------------------------------------------------------------------------
@@ -315,6 +429,8 @@ def start_auto_renew(
     """
     if not auto_renew_available(settings):
         raise PaymentProviderError("Automatic renewal isn't available on this server.")
+    if user.paused_at is not None:
+        raise PauseError("Resume your pass before turning on automatic renewal.")
     if live_renewal(db, user.id) is not None:
         raise RenewalAlreadyOnError
     return provider.create_checkout(
@@ -342,6 +458,8 @@ def set_auto_renew(
     renewal = live_renewal(db, user.id)
     if renewal is None:
         raise NoRenewalError
+    if enabled and user.paused_at is not None:
+        raise PauseError("Resume your pass before turning on automatic renewal.")
     if renewal.payment_failed and not enabled:
         # "Stop at the end of the period" would leave the failed charge being retried for
         # up to three weeks. The user said stop, so end it now: no paid days hang on it.
@@ -419,7 +537,10 @@ def record_paid_order(
     The caller holds a lock on the user row (`_lock_user`), so two different orders for the
     same user (two quick purchases) are applied one after the other, each starting from
     the end the other one set.
+
+    Paying while paused resumes the pass: someone who buys days wants to use them.
     """
+    _resume(db, user, now)
     days = PASS_DAYS[kind]
     starts_at = max(now, access_until(user))
     ends_at = starts_at + timedelta(days=days)
@@ -442,7 +563,7 @@ def record_paid_order(
         .returning(PassPurchase.id)
     )
     if inserted is None:
-        db.commit()  # releases the row lock
+        db.rollback()  # releases the row lock, and undoes the resume: nothing was bought
         return "duplicate"
     user.pass_ends_at = ends_at
     db.commit()
@@ -516,7 +637,7 @@ def record_refund(db: Session, provider: str, order_id: str, now: datetime) -> W
     """Mark the purchase refunded and take its days back.
 
     Access never ends before now, and a refund that leaves no paid days past the trial
-    clears the pass, so the account reads as "trial" (or "expired") again.
+    clears the pass, so the account reads as "trial" (or "free") again.
     """
     purchase = db.scalar(
         select(PassPurchase).where(
@@ -535,7 +656,12 @@ def record_refund(db: Session, provider: str, order_id: str, now: datetime) -> W
         remaining = user.pass_ends_at - timedelta(days=purchase.days)
         # No paid time left past now or past the trial: there is no pass any more. Keeping
         # an end date that only re-covers the trial would show "Pass active" for trial days.
-        user.pass_ends_at = None if remaining <= max(now, user.trial_ends_at) else remaining
+        # While paused, the clock stands still at paused_at.
+        clock = user.paused_at or now
+        if remaining <= max(clock, user.trial_ends_at):
+            user.pass_ends_at = user.paused_at = None
+        else:
+            user.pass_ends_at = remaining
     db.commit()
     logger.info("Order %s refunded; user %s access until %s", order_id, user.id, user.pass_ends_at)
     return "refunded"
@@ -578,6 +704,7 @@ def _renewal_read(renewal: PassRenewal | None) -> RenewalRead | None:
 
 
 def billing_status(db: Session, user: User, settings: Settings, now: datetime) -> BillingRead:
+    pauses_left = sum(PAUSES_PER_SEASON_PASS - p.pauses_used for p in _pausable(db, user, now))
     purchases = db.scalars(
         select(PassPurchase)
         .where(PassPurchase.user_id == user.id)
@@ -588,9 +715,14 @@ def billing_status(db: Session, user: User, settings: Settings, now: datetime) -
         hosted=is_hosted(settings),
         operator=is_operator(user, settings),
         state=access_state(user, settings, now),
+        trial_started_at=user.trial_started_at,
         trial_ends_at=user.trial_ends_at,
+        can_start_trial=can_start_trial(user, settings, now),
         pass_ends_at=user.pass_ends_at,
         access_until=access_until(user),
+        paused_at=user.paused_at,
+        pauses_left=pauses_left,
+        can_pause=_pause_problem(db, user, settings, now) is None,
         can_buy=checkout_available(settings),
         can_auto_renew=auto_renew_available(settings),
         founding_price=founding_price_open(db, user, settings),

@@ -46,8 +46,8 @@ describe('Login', () => {
     const fetchMock = mockFetch({ 'POST /auth/magic-link': SENT })
     renderLogin(undefined, '/login?new')
 
-    expect(screen.getByRole('heading', { name: 'Try it free' })).toBeInTheDocument()
-    expect(screen.getByText('7 days. No card, no password.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Start free' })).toBeInTheDocument()
+    expect(screen.getByText('Free to track by hand. No card needed.')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Email me a link to start' }))
 
@@ -61,7 +61,7 @@ describe('Login', () => {
     mockFetch({})
     renderLogin()
     fireEvent.click(screen.getByRole('link', { name: 'Sign up' }))
-    expect(screen.getByRole('heading', { name: 'Try it free' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Start free' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Sign in' }))
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })

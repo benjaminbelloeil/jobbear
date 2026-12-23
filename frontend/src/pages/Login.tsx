@@ -6,7 +6,6 @@ import { api, ApiError } from '../api/client'
 import type { LoginRedirectState } from '../auth/RequireAuth'
 import { listenForSignIn, sessionReadableSoon } from '../auth/signInHandoff'
 import useToken from '../auth/useToken'
-import { TRIAL_DAYS } from '../lib/passes'
 import { isDemo } from '../mode'
 import type { MagicLinkSent } from '../types'
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
@@ -87,7 +86,7 @@ export default function Login() {
   const navigate = useNavigate()
   const token = useToken()
   const destination = destinationFrom(location.state)
-  // /login?new, from "Start free trial": the same form (the first link creates the account),
+  // /login?new, from "Start free": the same form (the first link creates the account),
   // worded for someone who has never been here.
   const isNew = new URLSearchParams(location.search).has('new')
 
@@ -282,7 +281,7 @@ export default function Login() {
                     : sent
                       ? 'Check your email'
                       : isNew
-                        ? 'Try it free'
+                        ? 'Start free'
                         : 'Sign in'}
                 </h1>
                 {/* One line either way, so the card never moves when the warning appears. */}
@@ -308,7 +307,7 @@ export default function Login() {
                   ) : sent ? (
                     'Your sign-in link is on its way.'
                   ) : isNew ? (
-                    `${TRIAL_DAYS} days. No card, no password.`
+                    'Free to track by hand. No card needed.'
                   ) : (
                     'No password: we email you a link.'
                   )}

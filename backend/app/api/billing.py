@@ -17,6 +17,7 @@ from app.schemas.billing import (
     BillingRead,
     CheckoutRequest,
     CheckoutResponse,
+    PauseUpdate,
     RenewalUpdate,
 )
 from app.services.billing import (
@@ -24,17 +25,22 @@ from app.services.billing import (
     NoRenewalError,
     OrderNotRecordedError,
     PassKind,
+    PauseError,
     PaymentProvider,
     PaymentProviderError,
     RenewalAlreadyOnError,
     RenewalEvent,
+    TrialUnavailableError,
     apply_order_event,
     apply_renewal_event,
     billing_status,
     open_portal,
+    pause_pass,
+    resume_pass,
     set_auto_renew,
     start_auto_renew,
     start_checkout,
+    start_trial,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,6 +67,41 @@ def get_billing(db: DbSession, user: CurrentUser) -> BillingRead:
 
 
 @router.post(
+    "/trial",
+    response_model=BillingRead,
+    responses={409: {"description": "Already used, or a pass is running."}},
+)
+def begin_trial(db: DbSession, user: CurrentUser) -> BillingRead:
+    """Start the account's 7 free days of email. Once per account, no card."""
+    now = datetime.now(UTC)
+    try:
+        start_trial(db, user, settings, now)
+    except TrialUnavailableError as e:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Your free days were already used."
+        ) from e
+    return billing_status(db, user, settings, now)
+
+
+@router.patch(
+    "/pause",
+    response_model=BillingRead,
+    responses={409: {"description": "Can't pause or resume now; `detail` says why."}},
+)
+def update_pause(payload: PauseUpdate, db: DbSession, user: CurrentUser) -> BillingRead:
+    """Pause a Season Pass and keep its days, or resume it."""
+    now = datetime.now(UTC)
+    try:
+        if payload.paused:
+            pause_pass(db, user, settings, now)
+        else:
+            resume_pass(db, user, now)
+    except PauseError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    return billing_status(db, user, settings, now)
+
+
+@router.post(
     "/checkout",
     response_model=CheckoutResponse,
     responses={502: {"description": "The payment provider failed or isn't configured."}},
@@ -84,7 +125,7 @@ def create_checkout(
     "/auto-renew",
     response_model=CheckoutResponse,
     responses={
-        409: {"description": "Automatic renewal is already on."},
+        409: {"description": "Automatic renewal is already on, or the pass is paused."},
         502: {"description": "The payment provider failed or isn't configured."},
     },
 )
@@ -103,6 +144,8 @@ def turn_on_auto_renew(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Automatic renewal is already on."
         ) from e
+    except PauseError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except PaymentProviderError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
     return CheckoutResponse(url=url)
@@ -113,6 +156,7 @@ def turn_on_auto_renew(
     response_model=BillingRead,
     responses={
         404: {"description": "Automatic renewal was never turned on, or has ended."},
+        409: {"description": "The pass is paused: resume it first."},
         502: {"description": "The payment provider failed: nothing changed."},
     },
 )
@@ -127,6 +171,8 @@ def update_auto_renew(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Automatic renewal isn't on."
         ) from e
+    except PauseError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except PaymentProviderError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
     return billing_status(db, user, settings, now)

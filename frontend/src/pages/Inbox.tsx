@@ -1,5 +1,6 @@
 import { type CSSProperties, useRef } from 'react'
 
+import EmailOff from '../components/billing/EmailOff'
 import EmailReviewCard from '../components/EmailReviewCard'
 import Icon from '../components/Icon'
 import ReviewActions from '../components/inbox/ReviewActions'
@@ -9,9 +10,11 @@ import { InboxEmpty } from '../components/states/empties'
 import PageState from '../components/states/PageState'
 import { InboxSkeleton } from '../components/states/skeletons'
 import { useApplications } from '../hooks/useApplications'
+import { useBilling } from '../hooks/useBilling'
 import { useSyncEmails } from '../hooks/useMutations'
 import { useRefreshWhenSorted, useReviewQueue } from '../hooks/useReviewQueue'
 import { errorMessage, hasStatus } from '../lib/apiErrors'
+import { emailIsOff } from '../lib/passes'
 import type { EmailSyncResult } from '../types'
 
 /** One sentence about what a sync did. */
@@ -41,6 +44,8 @@ function describeSync(result: EmailSyncResult): string {
 
 export default function Inbox() {
   const queue = useReviewQueue()
+  const billing = useBilling().data
+  const locked = emailIsOff(billing)
   const emails = queue.data ?? []
   useRefreshWhenSorted(queue.data)
   const sync = useSyncEmails()
@@ -90,8 +95,13 @@ export default function Inbox() {
           <PageHeader
             title="Inbox"
             description="JobBear adds and updates applications from your email by itself. The ones it isn’t sure about wait here for you."
-            actions={syncButton}
+            actions={locked ? undefined : syncButton}
           />
+          {locked && billing && (
+            <div className="mb-6">
+              <EmailOff billing={billing} />
+            </div>
+          )}
           {/* The sync's outcome, announced politely; a real failure is an alert. */}
           <p role="status" className="mb-4 text-sm text-bark-700 empty:hidden">
             {syncNote}
@@ -108,7 +118,7 @@ export default function Inbox() {
         onRetry={() => void queue.refetch()}
         isEmpty={queue.isSuccess && emails.length === 0}
         skeleton={<InboxSkeleton />}
-        empty={<InboxEmpty />}
+        empty={locked ? null : <InboxEmpty />}
         what="your inbox"
       >
         <p ref={countRef} tabIndex={-1} className="mb-4 text-sm text-bark-500 outline-none">

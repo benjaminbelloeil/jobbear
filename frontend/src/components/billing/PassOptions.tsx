@@ -1,10 +1,7 @@
-import { useState } from 'react'
-
-import { useCheckout } from '../../hooks/useBilling'
-import { errorMessage } from '../../lib/apiErrors'
-import { money, TAX_ADDED_IN } from '../../lib/money'
-import { PASSES, PASS_PRICES, accessAfter, lastPaid } from '../../lib/passes'
-import type { Billing, PassKind } from '../../types'
+import { useBuyPass } from '../../hooks/useBilling'
+import { TAX_ADDED_IN } from '../../lib/money'
+import { PASSES, PASS_PRICES, accessAfter } from '../../lib/passes'
+import type { Billing } from '../../types'
 import Icon from '../Icon'
 
 const shortDate = new Intl.DateTimeFormat(undefined, {
@@ -14,35 +11,22 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
 })
 
 /**
- * Both passes, each with its price and the date it would take you to. Shown in Settings →
- * Billing, and on the profile while there is no pass. Paying always returns to Billing.
+ * Both passes, for someone without one: what each adds, its price and the date it would take
+ * you to. Shown in Settings → Billing and on the profile. With a pass, Billing shows
+ * MoreDays instead. Paying always returns to Billing.
  */
 export default function PassOptions({ billing }: { billing: Billing }) {
-  const checkout = useCheckout()
-  const [buying, setBuying] = useState<PassKind | null>(null)
-  const buy = (kind: PassKind) => {
-    setBuying(kind)
-    // On success the browser is leaving for the payment page: stay "Opening checkout…"
-    // until it does, rather than flicking back to "Buy".
-    checkout.mutate(kind, {
-      onError: () => setBuying(null),
-      // The demo has no payment page to leave for: the pass is added on the spot.
-      onSuccess: (url) => {
-        if (!url) setBuying(null)
-      },
-    })
-  }
-  const verb = billing.purchases.length > 0 ? 'Renew' : 'Buy'
+  const { buy, buying, error } = useBuyPass()
   return (
     <section aria-labelledby="buy-title" className="panel">
       <div className="p-5 pb-0 sm:p-6 sm:pb-0">
         <h2 id="buy-title" className="text-lg font-bold tracking-tight">
-          {verb === 'Renew' ? 'Renew once' : 'Choose a pass'}
+          Let JobBear read your email
         </h2>
         <p className="mt-0.5 max-w-[65ch] text-sm text-bark-500">
-          One payment, no strings.{' '}
-          {(billing.state === 'trial' || billing.state === 'pass') &&
-            'New days start when your current ones end, so buying early loses nothing.'}
+          Tracking by hand stays free. A pass is one payment, and it ends on its own.{' '}
+          {billing.state === 'trial' &&
+            'Its days start when your free ones end, so buying early loses nothing.'}
         </p>
         {billing.founding_price && (
           <p className="mt-2 max-w-[65ch] text-sm font-medium text-bark">
@@ -53,7 +37,6 @@ export default function PassOptions({ billing }: { billing: Billing }) {
       </div>
       <ul className="mt-5 grid border-t border-birch-200 max-md:divide-y max-md:divide-birch-200 md:grid-cols-2 md:divide-x md:divide-birch-200">
         {PASSES.map((pass) => {
-          const last = lastPaid(billing, pass.kind)
           const price = PASS_PRICES[pass.kind]
           return (
             <li key={pass.kind} className="flex flex-col p-5 sm:p-6">
@@ -73,7 +56,15 @@ export default function PassOptions({ billing }: { billing: Billing }) {
                   ? pass.blurb
                   : `Takes you to ${shortDate.format(accessAfter(billing, pass.days))}. ${pass.blurb}`}
               </p>
-              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+              <ul className="mt-4 mb-5 space-y-2 text-sm">
+                {pass.perks.map((perk) => (
+                  <li key={perk} className="flex items-start gap-2">
+                    <Icon name="check" size={16} className="mt-0.5 shrink-0 text-pine" />
+                    {perk}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-3">
                 <button
                   type="button"
                   className={pass.featured ? 'btn-honey' : 'btn-primary'}
@@ -91,7 +82,7 @@ export default function PassOptions({ billing }: { billing: Billing }) {
                       Opening checkout…
                     </>
                   ) : (
-                    `${verb} ${pass.days} days`
+                    `Buy ${pass.days} days`
                   )}
                 </button>
                 <span className="text-sm text-bark-500">
@@ -105,8 +96,6 @@ export default function PassOptions({ billing }: { billing: Billing }) {
                         <s>{price.listed}</s>
                       </span>
                     </>
-                  ) : last ? (
-                    `You paid ${money(last.amount, last.currency)} last time`
                   ) : (
                     price.listed
                   )}
@@ -116,10 +105,9 @@ export default function PassOptions({ billing }: { billing: Billing }) {
           )
         })}
       </ul>
-      {checkout.isError && (
+      {error && (
         <p role="alert" className="px-5 pb-4 text-sm font-medium text-berry sm:px-6">
-          {errorMessage(checkout.error, 'Couldn’t open the checkout.')} Nothing was charged; try
-          again in a moment.
+          {error}
         </p>
       )}
       <p className="border-t border-birch-200 px-5 py-4 text-sm text-bark-500 sm:px-6">

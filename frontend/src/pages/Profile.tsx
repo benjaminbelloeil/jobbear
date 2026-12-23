@@ -66,10 +66,10 @@ export default function Profile() {
   )
 }
 
-/** The passes on sale, while the account runs on its trial or has run out. */
+/** The passes on sale, while the account is on its trial or the free plan. */
 function NoPassYet() {
   const { data } = useBilling()
-  const withoutPass = data?.state === 'trial' || data?.state === 'expired'
+  const withoutPass = data?.state === 'trial' || data?.state === 'free'
   // With automatic renewal on, a pass already follows the trial: nothing to offer.
   if (!data?.can_buy || !withoutPass || data.renewal?.state === 'on') return null
   return (

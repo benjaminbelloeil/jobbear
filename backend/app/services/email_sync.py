@@ -51,7 +51,7 @@ from app.integrations.classifier import (
 from app.integrations.matching import match_email
 from app.models import Application, Email, EmailClassification, EventSource, User
 from app.schemas.email import EmailSyncResult
-from app.services.billing import access_clause
+from app.services.billing import email_access_clause
 from app.services.calendar import add_dates
 from app.services.email_applications import find_or_add, known_sender, news_not_read
 from app.services.email_intake import ai_text
@@ -77,8 +77,8 @@ def pending_emails(
     Emails a human already reviewed are skipped even if the sync never saw them: the
     human's decision wins and the sync must not undo it.
 
-    So are emails of accounts whose trial or pass has ended (6.8f): they stay stored and
-    pending, and the first sync after a pass is bought classifies them. Nothing is lost,
+    So are emails of accounts without a running trial or pass (6.8f): they stay stored and
+    pending, and the first sync after a pass is bought or resumed classifies them. Nothing is lost,
     and the AI is never paid for an account that isn't paying.
     """
     query = (
@@ -87,7 +87,7 @@ def pending_emails(
         .where(
             Email.processed_at.is_(None),
             Email.reviewed_at.is_(None),
-            access_clause(settings, now or datetime.now(UTC)),
+            email_access_clause(settings, now or datetime.now(UTC)),
         )
         .order_by(Email.received_at, Email.id)
     )

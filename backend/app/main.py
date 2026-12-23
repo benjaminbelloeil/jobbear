@@ -29,7 +29,7 @@ from app.api import (
     stats,
     system,
 )
-from app.api.deps import get_current_user, require_active_access
+from app.api.deps import get_current_user
 from app.config import settings
 from app.db import get_db
 from app.integrations.error_tracking import init_error_tracking
@@ -105,9 +105,6 @@ def create_app() -> FastAPI:
     # on each APIRouter: one place to read, and a new route added to any of these routers
     # is protected without anyone remembering to add it.
     protected = [Depends(get_current_user)]
-    # Job data: once the trial or pass has ended, writes answer 402 (reads and deletes
-    # still work). See deps.require_active_access.
-    gated = [*protected, Depends(require_active_access)]
     for router in (
         companies.router,
         applications.router,
@@ -120,10 +117,11 @@ def create_app() -> FastAPI:
         system.router,
         imports.router,
         forwarding.router,
+        preferences.router,
+        account.router,
+        auth.me_router,
+        billing.router,
     ):
-        app.include_router(router, dependencies=gated)
-    # Always writable: your own settings and account, and buying the pass that unlocks the rest.
-    for router in (preferences.router, account.router, auth.me_router, billing.router):
         app.include_router(router, dependencies=protected)
 
     return app

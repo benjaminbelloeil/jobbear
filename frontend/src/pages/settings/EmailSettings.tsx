@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import EmailOff from '../../components/billing/EmailOff'
 import EmailActivityChart from '../../components/charts/EmailActivityChart'
 import ChipInput from '../../components/email/ChipInput'
 import { ForwardingGuide } from '../../components/ForwardingSetup'
@@ -8,10 +9,12 @@ import Icon from '../../components/Icon'
 import Panel from '../../components/Panel'
 import ErrorPanel from '../../components/states/ErrorPanel'
 import { SettingsTabSkeleton } from '../../components/states/skeletons'
+import { useBilling } from '../../hooks/useBilling'
 import { useCopy } from '../../hooks/useCopy'
 import { useEmailActivity } from '../../hooks/useEmailActivity'
 import { useForwarding, useRotateForwarding } from '../../hooks/useForwarding'
 import { usePreferences, useUpdatePreferences } from '../../hooks/usePreferences'
+import { emailIsOff } from '../../lib/passes'
 import { ago } from '../../lib/time'
 import type { EmailActivity, Forwarding } from '../../types'
 
@@ -22,6 +25,7 @@ const SELF_HOST_DOCS =
 export default function EmailSettings() {
   const forwarding = useForwarding()
   const activity = useEmailActivity()
+  const billing = useBilling().data
 
   if (forwarding.isPending) return <SettingsTabSkeleton tab="email" />
   if (forwarding.isError)
@@ -37,9 +41,14 @@ export default function EmailSettings() {
   const data = forwarding.data
   const { address } = data
   const works = data.last_email_at !== null
+  const locked = emailIsOff(billing) ? billing : undefined
+
+  // No email was ever set up, and JobBear wouldn’t read it yet: one next step, not a guide.
+  if (locked && !works) return <EmailOff billing={locked} />
 
   return (
     <div className="space-y-6">
+      {locked && <EmailOff billing={locked} />}
       {data.enabled && address ? (
         <Connection data={data} address={address} activity={activity.data} />
       ) : (

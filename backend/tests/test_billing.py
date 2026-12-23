@@ -1,4 +1,4 @@
-"""Trial, passes and the read-only rule (services/billing.py, api/billing.py, deps)."""
+"""Free plan, trial, passes and pausing (services/billing.py, api/billing.py, deps)."""
 
 import json
 from collections.abc import Mapping
@@ -13,14 +13,19 @@ from sqlalchemy.orm import Session
 from app.api.billing import get_payment_provider
 from app.config import settings
 from app.main import app
-from app.models import Email, PassPurchase, User
+from app.models import Email, PassPurchase, PassRenewal, User
 from app.services.billing import (
     OrderEvent,
     OrderNotRecordedError,
+    PauseError,
+    TrialUnavailableError,
     access_state,
     access_until,
     apply_order_event,
-    has_access,
+    has_email_access,
+    pause_pass,
+    resume_pass,
+    start_trial,
 )
 from app.services.email_sync import pending_emails
 from tests.test_polar import SECRET, order_payload, sign
@@ -73,6 +78,10 @@ def refund(order_id: str = "ord_1") -> OrderEvent:
     )
 
 
+def on_trial(db: Session, email: str = "buyer@example.com") -> User:
+    return make_user(db, email, trial_started_at=now(), trial_ends_at=now() + timedelta(days=7))
+
+
 def purchases(db: Session, user: User) -> int:
     return (
         db.scalar(
@@ -85,16 +94,24 @@ def purchases(db: Session, user: User) -> int:
 # --- Trial and access -------------------------------------------------------------------
 
 
-def test_a_new_account_gets_seven_days_of_trial(db_session: Session) -> None:
+def test_a_new_account_is_free_until_it_starts_its_trial(db_session: Session) -> None:
     user = make_user(db_session)
-    assert timedelta(days=6, hours=23) < user.trial_ends_at - now() <= timedelta(days=7)
-    assert access_state(user, settings, now()) == "trial"
+    assert access_state(user, settings, now()) == "free"
+    assert not has_email_access(user, settings, now())
+
+    moment = now()
+    start_trial(db_session, user, settings, moment)
+
+    assert user.trial_ends_at == moment + timedelta(days=7)
+    assert access_state(user, settings, moment) == "trial"
 
 
-def test_after_the_trial_the_account_is_expired(db_session: Session) -> None:
-    user = make_user(db_session, trial_ends_at=now() - timedelta(seconds=1))
-    assert access_state(user, settings, now()) == "expired"
-    assert not has_access(user, settings, now())
+def test_the_trial_starts_only_once(db_session: Session) -> None:
+    user = make_user(db_session, trial_ends_at=now() - timedelta(days=9))
+    start_trial(db_session, user, settings, now() - timedelta(days=8))
+    assert access_state(user, settings, now()) == "free"
+    with pytest.raises(TrialUnavailableError):
+        start_trial(db_session, user, settings, now())
 
 
 def test_the_owner_never_expires(db_session: Session) -> None:
@@ -114,7 +131,7 @@ def test_with_billing_off_everyone_is_unlimited(
 
 
 def test_buying_during_the_trial_adds_the_days_after_the_trial(db_session: Session) -> None:
-    user = make_user(db_session)
+    user = on_trial(db_session)
     trial_end = user.trial_ends_at
 
     assert apply_order_event(db_session, "polar", paid(user), settings, now()) == "extended"
@@ -197,7 +214,7 @@ def test_a_refund_never_ends_access_in_the_past(db_session: Session) -> None:
     apply_order_event(db_session, "polar", refund(), settings, moment)
 
     assert user.pass_ends_at is None  # nothing paid is left
-    assert access_state(user, settings, moment) == "expired"
+    assert access_state(user, settings, moment) == "free"
 
 
 def test_refunding_a_pass_bought_during_the_trial_goes_back_to_the_trial(
@@ -205,7 +222,7 @@ def test_refunding_a_pass_bought_during_the_trial_goes_back_to_the_trial(
 ) -> None:
     # Found in the sandbox run: the pass started at the trial's end, so taking its 30 days
     # back landed exactly on the trial's end and the page said "Pass active".
-    user = make_user(db_session)
+    user = on_trial(db_session)
     apply_order_event(db_session, "polar", paid(user), settings, now())
 
     apply_order_event(db_session, "polar", refund(), settings, now())
@@ -265,6 +282,7 @@ def fake_provider() -> FakeProvider:
 
 
 def test_billing_status_shows_the_trial(client: TestClient, user: User) -> None:
+    client.post("/billing/trial")
     body = client.get("/billing").json()
     assert body["enabled"] is True
     assert body["state"] == "trial"
@@ -293,37 +311,155 @@ def test_checkout_is_refused_when_passes_are_not_on_sale(
     assert fake_provider.calls == []
 
 
-@pytest.fixture
-def expired(db_session: Session, user: User) -> User:
-    user.trial_ends_at = now() - timedelta(days=1)
-    db_session.commit()
+def test_a_free_account_tracks_by_hand_but_email_is_off(client: TestClient, user: User) -> None:
+    assert client.get("/billing").json()["state"] == "free"
+    assert client.post("/companies", json={"name": "Acme"}).status_code == 201
+    assert client.patch("/preferences", json={"weekly_goal": 10}).status_code == 200
+    refused = client.post("/emails/sync")
+    assert refused.status_code == 402
+    assert "pass" in refused.json()["detail"]
+
+
+def test_starting_the_trial_over_the_api(client: TestClient, user: User) -> None:
+    before = client.get("/billing").json()
+    assert before["can_start_trial"] and before["trial_started_at"] is None
+    started = client.post("/billing/trial")
+    assert started.status_code == 200
+    assert started.json()["state"] == "trial"
+    assert not started.json()["can_start_trial"]
+    assert client.post("/billing/trial").status_code == 409
+
+
+# --- Pausing a Season Pass --------------------------------------------------------------
+
+
+def season(db: Session, bought: datetime, order_id: str = "ord_1") -> User:
+    user = make_user(db, trial_ends_at=bought)  # an account made that day, trial not started
+    apply_order_event(db, "polar", paid(user, order_id, "prod_90"), settings, bought)
     return user
 
 
-def test_an_expired_account_can_read_but_not_add(client: TestClient, expired: User) -> None:
-    assert client.get("/applications").status_code == 200
-    response = client.post("/companies", json={"name": "Acme"})
-    assert response.status_code == 402
-    assert "pass" in response.json()["detail"]
-    assert client.post("/emails/sync").status_code == 402
+def test_a_pause_keeps_the_days_and_turns_email_off(db_session: Session) -> None:
+    start = now() - timedelta(days=30)
+    user = season(db_session, start)
+    paused_at = start + timedelta(days=20)
+
+    pause_pass(db_session, user, settings, paused_at)
+    assert access_state(user, settings, paused_at) == "paused"
+    assert not has_email_access(user, settings, paused_at)
+    # Long after the original end date, the 70 days are still there.
+    later = start + timedelta(days=200)
+    assert access_state(user, settings, later) == "paused"
+
+    resume_pass(db_session, user, later)
+    assert user.pass_ends_at == later + timedelta(days=70)
+    assert access_state(user, settings, later) == "pass"
+    row = db_session.scalars(select(PassPurchase)).one()
+    assert (row.starts_at, row.ends_at) == (start, user.pass_ends_at)
 
 
-def test_an_expired_account_can_still_delete_and_buy(
-    client: TestClient, expired: User, db_session: Session, fake_provider: FakeProvider
-) -> None:
-    from app.models import Company
-
-    company = Company(name="Old", user_id=expired.id)
-    db_session.add(company)
+def test_the_sync_skips_a_paused_account(db_session: Session) -> None:
+    user = season(db_session, now() - timedelta(days=1))
+    email = Email(
+        user_id=user.id, message_id="<p@x>", sender="a@b.test", subject="Hi", received_at=now()
+    )
+    db_session.add(email)
     db_session.commit()
+    assert email in pending_emails(db_session, now())
+    pause_pass(db_session, user, settings, now())
+    assert email not in pending_emails(db_session, now())
 
-    assert client.delete(f"/companies/{company.id}").status_code == 204
-    assert client.patch("/preferences", json={"weekly_goal": 10}).status_code == 200
-    assert client.post("/billing/checkout", json={"kind": "pass_30"}).status_code == 200
+
+def test_a_season_pass_pauses_twice_at_most(db_session: Session) -> None:
+    user = season(db_session, now() - timedelta(days=10))
+    for _ in range(2):
+        pause_pass(db_session, user, settings, now())
+        resume_pass(db_session, user, now())
+    with pytest.raises(PauseError, match="up to twice"):
+        pause_pass(db_session, user, settings, now())
 
 
-def test_an_active_trial_can_add(client: TestClient, user: User) -> None:
+def test_a_hunt_pass_cannot_pause(db_session: Session) -> None:
+    user = make_user(db_session)
+    apply_order_event(db_session, "polar", paid(user), settings, now())
+    with pytest.raises(PauseError, match="Season"):
+        pause_pass(db_session, user, settings, now())
+
+
+def test_no_pause_while_the_free_days_run(db_session: Session) -> None:
+    user = on_trial(db_session)
+    apply_order_event(db_session, "polar", paid(user, product="prod_90"), settings, now())
+    with pytest.raises(PauseError, match="free days"):
+        pause_pass(db_session, user, settings, now())
+
+
+def test_no_pause_while_the_pass_renews_by_itself(db_session: Session) -> None:
+    user = season(db_session, now())
+    db_session.add(
+        PassRenewal(
+            user_id=user.id,
+            provider="polar",
+            provider_subscription_id="sub_1",
+            kind="pass_90",
+            amount=2900,
+            currency="usd",
+            provider_updated_at=now(),
+        )
+    )
+    db_session.commit()
+    with pytest.raises(PauseError, match="automatic renewal"):
+        pause_pass(db_session, user, settings, now())
+
+
+def test_paying_while_paused_resumes_and_a_repeat_does_not(db_session: Session) -> None:
+    start = now() - timedelta(days=30)
+    user = season(db_session, start)
+    pause_pass(db_session, user, settings, start + timedelta(days=10))  # 80 days kept
+
+    # Polar repeats the first order: nothing was bought, so it stays paused.
+    again = paid(user, product="prod_90")
+    assert apply_order_event(db_session, "polar", again, settings, now()) == "duplicate"
+    db_session.refresh(user)
+    assert user.paused_at is not None
+
+    moment = now()
+    apply_order_event(db_session, "polar", paid(user, "ord_2"), settings, moment)
+    assert user.paused_at is None
+    assert user.pass_ends_at == moment + timedelta(days=80 + 30)
+
+
+def test_refunding_a_paused_pass_ends_the_pause(db_session: Session) -> None:
+    start = now() - timedelta(days=200)
+    user = season(db_session, start)
+    pause_pass(db_session, user, settings, start + timedelta(days=5))
+    apply_order_event(db_session, "polar", refund(), settings, now())
+    assert user.paused_at is None and user.pass_ends_at is None
+    assert access_state(user, settings, now()) == "free"
+
+
+def test_refunding_one_of_two_passes_keeps_the_pause(db_session: Session) -> None:
+    start = now() - timedelta(days=200)
+    user = season(db_session, start)
+    apply_order_event(db_session, "polar", paid(user, "ord_2"), settings, start)
+    pause_pass(db_session, user, settings, start + timedelta(days=5))  # 115 days kept
+    apply_order_event(db_session, "polar", refund("ord_2"), settings, now())
+    moment = now()
+    resume_pass(db_session, user, moment)
+    assert user.pass_ends_at == moment + timedelta(days=85)
+
+
+def test_pausing_over_the_api(client: TestClient, user: User, db_session: Session) -> None:
+    assert client.patch("/billing/pause", json={"paused": True}).status_code == 409
+    apply_order_event(db_session, "polar", paid(user, product="prod_90"), settings, now())
+    status = client.get("/billing").json()
+    assert status["can_pause"] and status["pauses_left"] == 2
+
+    paused = client.patch("/billing/pause", json={"paused": True}).json()
+    assert paused["state"] == "paused" and paused["pauses_left"] == 1
+    assert client.post("/emails/sync").status_code == 402
     assert client.post("/companies", json={"name": "Acme"}).status_code == 201
+    assert client.post("/billing/auto-renew", json={"kind": "pass_90"}).status_code == 409
+    assert client.patch("/billing/pause", json={"paused": False}).json()["state"] == "pass"
 
 
 # --- The real webhook, signed like Polar signs it ----------------------------------------

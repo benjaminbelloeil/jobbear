@@ -87,7 +87,12 @@ describe('Profile', () => {
       hosted: true,
       operator: false,
       state: 'trial',
+      trial_started_at: '2026-12-01T00:00:00Z',
       trial_ends_at: inDays(5),
+      can_start_trial: false,
+      paused_at: null,
+      pauses_left: 0,
+      can_pause: false,
       pass_ends_at: null,
       access_until: inDays(5),
       can_buy: true,
@@ -98,7 +103,7 @@ describe('Profile', () => {
       ...overrides,
     })
 
-    it.each(['trial', 'expired'] as const)('offers both passes (%s)', async (state) => {
+    it.each(['trial', 'free'] as const)('offers both passes (%s)', async (state) => {
       const asked = vi.fn()
       vi.stubGlobal('location', { ...window.location, assign: vi.fn() })
       mockFetch({

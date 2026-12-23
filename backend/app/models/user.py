@@ -1,7 +1,7 @@
 import secrets
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, String, func, text
+from sqlalchemy import DateTime, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -51,14 +51,19 @@ class User(Base):
     forwarding_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # Hosted access (6.8f, services/billing.py). Only read when BILLING_ENABLED is on.
-    # The trial is set by the database at insert time, so every way an account is created
-    # (sign-in, the owner on first use, a test) gets one without remembering to.
+    # The 7 days of email start when the user asks for them, once. Until then
+    # trial_started_at is NULL and trial_ends_at is the moment the account was made: a trial
+    # of no length, so code that compares dates needs no special case.
+    trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     trial_ends_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("now() + interval '7 days'")
+        DateTime(timezone=True), server_default=func.now()
     )
     # End of the paid passes, all stacked. NULL = never bought one. Only the billing
     # service writes it, and always together with a pass_purchases row.
     pass_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set while the pass is paused. The days kept are pass_ends_at - paused_at; resuming
+    # moves pass_ends_at later by the time spent paused.
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class LoginToken(Base):
