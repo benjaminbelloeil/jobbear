@@ -157,3 +157,16 @@ def test_only_the_owner_may_spend_a_hosted_servers_ai_quota(
 
     monkeypatch.setattr(settings, "admin_email", user.email)
     assert client.post("/system/ai-test").status_code == 200
+
+
+def test_only_the_owner_may_read_a_hosted_servers_status(
+    client: TestClient, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "inbound_email_domain", "in.jobbear.test")
+    monkeypatch.setattr(settings, "admin_email", "owner@example.org")
+    refused = client.get("/system/status")
+    assert refused.status_code == 403
+    assert "checks" not in refused.json()
+
+    monkeypatch.setattr(settings, "admin_email", user.email)
+    assert client.get("/system/status").status_code == 200

@@ -57,15 +57,15 @@ const ANSWERS = [
 ]
 
 const AI_FACTS: [icon: IconName, text: string][] = [
-  ['shield', 'Keys stay encrypted on your own server.'],
-  ['mail', 'Only an email’s sender, subject and first lines go to the model.'],
-  ['refresh', 'Switch providers whenever you like. Your history stays put.'],
+  ['shield', 'Your key stays on your own server. We never see it.'],
+  ['mail', 'Only an email’s subject and first lines go to the model.'],
+  ['refresh', 'Switch between them whenever you like. Your history stays put.'],
 ]
 
 const SELF_HOSTED = [
   'Tracker, dashboard and channel stats',
   'Status updates from recruiter email',
-  'Your own AI key, or a free local model',
+  'Your own Claude or Gemini key',
   'Gmail, or forwarding from any provider',
   'You run updates and backups',
 ]
@@ -175,8 +175,7 @@ export default function Landing() {
                   Not a job board, and not another spreadsheet.
                 </strong>{' '}
                 JobBear reads your recruiter emails, updates every application’s status on its own,
-                and shows which channels actually get you replies. Open source, on your own AI key
-                or a local model.
+                and shows which channels actually get you replies. Open source, on your own AI key.
               </p>
               <div className="mt-8 max-w-xl">
                 <div className="flex items-center justify-between rounded-t-control border border-b-0 border-birch/15 px-4 py-2 text-sm text-birch-300">
@@ -332,10 +331,10 @@ export default function Landing() {
         <section id="your-ai" className="scroll-mt-20 overflow-hidden bg-bark text-birch-50">
           <div className="mx-auto grid max-w-360 items-center gap-14 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-20 lg:px-12">
             <div>
-              <h2 className={H2}>Use your own AI key, or none at all.</h2>
+              <h2 className={H2}>Use your own AI key, or let us bring it.</h2>
               <p className="mt-5 max-w-lg text-lg leading-relaxed text-birch-300">
-                Paste an API key from Anthropic, OpenAI, Google or xAI, or run a free local model
-                with Ollama. You pay the provider cents of usage, not us for a subscription.
+                Run JobBear yourself with a key from Anthropic or Google, and pay them cents of
+                usage. On a hosted pass, the AI is included.
               </p>
               <ul className="mt-10 space-y-5">
                 {AI_FACTS.map(([icon, text]) => (
