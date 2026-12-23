@@ -15,6 +15,8 @@ The model, in plain words:
   can still sign in, read everything and delete their data, but not add, edit or sync
   (`api.deps.require_active_access`). Forwarded email is still stored, just not sent to
   the AI until access is back (`access_clause`, used by the email sync).
+- The first 50 buyers get the founding price on their first pass: a discount the backend
+  adds at checkout, so there is no code to share. Renewals are always full price.
 - All of this only applies with BILLING_ENABLED. Off (self-hosting, development), every
   account has access forever. The owner (ADMIN_EMAIL) always has access.
 
@@ -54,6 +56,8 @@ class PassKind(StrEnum):
     PASS_90 = "pass_90"
 
 
+FOUNDING_SPOTS = 50  # how many first passes sell at the founding price
+
 PASS_DAYS = {PassKind.PASS_30: 30, PassKind.PASS_90: 90}
 
 
@@ -71,6 +75,7 @@ class OrderEvent:
     amount: int  # smallest currency unit (cents)
     currency: str
     automatic: bool = False  # charged by a renewal, not bought by hand
+    discount_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +126,7 @@ class PaymentProvider(Protocol):
         email: str,
         success_url: str,
         first_charge_in_days: int = 0,
+        discount_id: str | None = None,
     ) -> str: ...
 
     def set_renewal(self, subscription_id: str, *, enabled: bool) -> RenewalEvent: ...
@@ -223,8 +229,38 @@ def checkout_available(settings: Settings) -> bool:
     )
 
 
+def founding_discounts(settings: Settings) -> dict[PassKind, str]:
+    """The founding-price discount for each pass. Empty unless both are set."""
+    ids = {
+        PassKind.PASS_30: settings.polar_discount_founding_30,
+        PassKind.PASS_90: settings.polar_discount_founding_90,
+    }
+    return ids if all(ids.values()) else {}
+
+
+def founding_price_open(db: Session, user: User, settings: Settings) -> bool:
+    """Does this user's next pass sell at the founding price?
+
+    Yes while it is their first pass and spots are left. A refunded pass counts for neither:
+    the buyer may try again and the spot is free.
+
+    Two people can open the last spot's payment page at once and both pay. That sells one
+    pass too many at $3 or $10 less, which is cheaper than holding spots for people who never
+    finish paying.
+    """
+    if not founding_discounts(settings):
+        return False
+    kept = PassPurchase.refunded_at.is_(None)
+    if db.scalar(select(PassPurchase.id).where(PassPurchase.user_id == user.id, kept).limit(1)):
+        return False
+    sold = db.scalar(
+        select(func.count()).select_from(PassPurchase).where(PassPurchase.founding, kept)
+    )
+    return (sold or 0) < FOUNDING_SPOTS
+
+
 def start_checkout(
-    provider: PaymentProvider, user: User, kind: PassKind, settings: Settings
+    db: Session, provider: PaymentProvider, user: User, kind: PassKind, settings: Settings
 ) -> str:
     """The provider's payment page for this pass. The buyer comes back to Settings."""
     if not checkout_available(settings):
@@ -234,6 +270,9 @@ def start_checkout(
         user_id=user.id,
         email=user.email,
         success_url=_billing_page(settings, "&checkout=success"),
+        discount_id=(
+            founding_discounts(settings)[kind] if founding_price_open(db, user, settings) else None
+        ),
     )
 
 
@@ -356,11 +395,19 @@ def apply_order_event(
         # order in Polar's dashboard.
         logger.error("Paid order %s names no known user (%s)", event.order_id, event.user_id)
         return "ignored"
-    return record_paid_order(db, user, provider, event, kind, now)
+    founding = event.discount_id in founding_discounts(settings).values()
+    return record_paid_order(db, user, provider, event, kind, now, founding=founding)
 
 
 def record_paid_order(
-    db: Session, user: User, provider: str, event: OrderEvent, kind: PassKind, now: datetime
+    db: Session,
+    user: User,
+    provider: str,
+    event: OrderEvent,
+    kind: PassKind,
+    now: datetime,
+    *,
+    founding: bool,
 ) -> WebhookOutcome:
     """Insert the purchase row and extend the user's access, or do nothing if seen before.
 
@@ -385,6 +432,7 @@ def record_paid_order(
             kind=kind.value,
             days=days,
             automatic=event.automatic,
+            founding=founding,
             amount=event.amount,
             currency=event.currency,
             starts_at=starts_at,
@@ -545,6 +593,7 @@ def billing_status(db: Session, user: User, settings: Settings, now: datetime) -
         access_until=access_until(user),
         can_buy=checkout_available(settings),
         can_auto_renew=auto_renew_available(settings),
+        founding_price=founding_price_open(db, user, settings),
         renewal=_renewal_read(live_renewal(db, user.id)),
         purchases=[PassPurchaseRead.model_validate(p) for p in purchases],
     )

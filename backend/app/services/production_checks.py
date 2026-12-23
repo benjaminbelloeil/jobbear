@@ -80,6 +80,11 @@ def production_problems(settings: Settings) -> list[str]:
                 "Set both POLAR_PRODUCT_RENEW_30 and POLAR_PRODUCT_RENEW_90, or neither: "
                 "automatic renewal is only offered with both."
             )
+        if bool(settings.polar_discount_founding_30) != bool(settings.polar_discount_founding_90):
+            problems.append(
+                "Set both POLAR_DISCOUNT_FOUNDING_30 and POLAR_DISCOUNT_FOUNDING_90, or neither: "
+                "the founding price only applies with both."
+            )
         if settings.polar_product_renew_30 and not settings.scheduler_enabled:
             problems.append(
                 "Automatic renewal needs SCHEDULER_ENABLED=true: the scheduler emails people "

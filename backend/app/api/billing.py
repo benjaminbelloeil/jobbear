@@ -66,7 +66,7 @@ def get_billing(db: DbSession, user: CurrentUser) -> BillingRead:
     responses={502: {"description": "The payment provider failed or isn't configured."}},
 )
 def create_checkout(
-    payload: CheckoutRequest, user: CurrentUser, provider: Provider
+    payload: CheckoutRequest, db: DbSession, user: CurrentUser, provider: Provider
 ) -> CheckoutResponse:
     """Start buying a pass. The frontend sends the browser to the returned `url`.
 
@@ -74,7 +74,7 @@ def create_checkout(
     only when the webhook says the order was paid.
     """
     try:
-        url = start_checkout(provider, user, PassKind(payload.kind), settings)
+        url = start_checkout(db, provider, user, PassKind(payload.kind), settings)
     except PaymentProviderError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
     return CheckoutResponse(url=url)

@@ -18,6 +18,7 @@ function serve(renewal: Partial<Renewal> | null) {
     pass_ends_at: inDays(5),
     access_until: inDays(5),
     can_buy: true,
+    founding_price: false,
     can_auto_renew: true,
     purchases: [],
     renewal: renewal && {

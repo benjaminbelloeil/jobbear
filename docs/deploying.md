@@ -339,6 +339,12 @@ products, keys and webhook secret.
 4. **Polar settings:** keep **Prevent trial abuse** off: JobBear uses Polar's trial to delay the
    first charge until the user's paid days run out, and that setting would charge at once. In the
    **Customer Portal** settings, turn off changing plans and pausing: JobBear handles neither.
+   **Founding price (optional):** the first 50 buyers get their first pass for less. In **Catalog →
+   Discounts**, create one fixed-amount discount per pass, limited to that one-time product, with
+   no code: $3 off the Hunt Pass and $10 off the Season Pass. Leave Polar's redemption limits
+   empty. JobBear counts the 50 and allows one per account; a second limit in Polar would show
+   someone the price and then refuse their payment. When all 50 are sold, the Billing tab goes back
+   to the full price by itself, but the landing page has to be edited (`pages/Landing.tsx`).
 5. **Railway variables** (it redeploys):
 
    | Variable | Value |
@@ -349,6 +355,7 @@ products, keys and webhook secret.
    | `POLAR_WEBHOOK_SECRET` | the `whsec_…` secret from step 3 |
    | `POLAR_PRODUCT_PASS_30` / `POLAR_PRODUCT_PASS_90` | the one-time product ids from step 3 |
    | `POLAR_PRODUCT_RENEW_30` / `POLAR_PRODUCT_RENEW_90` | the recurring product ids from step 3. Leave both empty to sell passes without automatic renewal |
+   | `POLAR_DISCOUNT_FOUNDING_30` / `POLAR_DISCOUNT_FOUNDING_90` | the two founding-price discount ids (**⋮ → Copy Discount ID**). Leave both empty for no founding price |
    | `SCHEDULER_ENABLED` | `true` if the two `RENEW` ids are set: it sends the reminder before each charge |
 
    With `ENVIRONMENT=production` the API refuses to start if billing is on and any of these is

@@ -492,7 +492,7 @@ export default function Login() {
                     )
                   )}
                   {/* No public sign-up yet (one account per self-hosted JobBear); for now this is
-                    the founding-pass reservation on the landing page. */}
+                    the waitlist form on the landing page. */}
                   <Link to="/#reserve" className="group btn-outline-dark py-3">
                     <Icon name="userPlus" size={16} />
                     Sign up

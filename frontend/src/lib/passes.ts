@@ -1,6 +1,15 @@
 import type { Billing, PassKind, PassPurchase } from '../types'
 
-/** The two hosted passes, named as on the landing page. Prices live at the payment provider. */
+/**
+ * What each pass costs. Polar holds the real prices and the founding discounts
+ * (docs/deploying.md, section 10), so change both together.
+ */
+export const PASS_PRICES: Record<PassKind, { listed: string; founding: string }> = {
+  pass_30: { listed: '$12', founding: '$9' },
+  pass_90: { listed: '$29', founding: '$19' },
+}
+
+/** The two hosted passes, named as on the landing page. */
 export const PASSES: readonly {
   kind: PassKind
   name: string
@@ -28,7 +37,7 @@ export const passName = (kind: PassKind) => PASSES.find((p) => p.kind === kind)?
 
 export const passDays = (kind: PassKind) => PASSES.find((p) => p.kind === kind)?.days ?? 0
 
-/** The newest payment for this pass that wasn't refunded: the only price the app knows. */
+/** The newest payment for this pass that wasn't refunded: what this user paid, tax included. */
 export const lastPaid = (billing: Billing, kind: PassKind): PassPurchase | undefined =>
   billing.purchases.find((p) => p.kind === kind && p.refunded_at === null)
 

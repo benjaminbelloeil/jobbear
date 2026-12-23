@@ -25,6 +25,7 @@ const billing = (overrides: Partial<Billing> = {}): { body: Billing } => ({
     pass_ends_at: null,
     access_until: '2026-12-24T12:00:00Z',
     can_buy: true,
+    founding_price: false,
     can_auto_renew: false,
     renewal: null,
     purchases: [],

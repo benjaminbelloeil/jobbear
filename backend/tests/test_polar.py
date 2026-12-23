@@ -190,6 +190,29 @@ def test_checkout_sends_the_user_id_and_returns_polars_url() -> None:
     assert body["success_url"] == "https://app/s"
 
 
+def test_a_discount_is_applied_and_cannot_be_swapped_for_a_code() -> None:
+    seen: list[httpx.Request] = []
+    provider = provider_answering(201, {"url": "https://sandbox.polar.sh/checkout/abc"}, seen)
+    checkout: dict[str, Any] = {
+        "product_id": "p",
+        "user_id": 1,
+        "email": "a@b.test",
+        "success_url": "https://a",
+    }
+
+    provider.create_checkout(**checkout, discount_id="disc_30")
+    provider.create_checkout(**checkout)
+
+    discounted, plain = (json.loads(request.content) for request in seen)
+    assert (discounted["discount_id"], discounted["allow_discount_codes"]) == ("disc_30", False)
+    assert "discount_id" not in plain
+
+
+def test_a_paid_order_says_which_discount_it_used() -> None:
+    event = order_event_from_payload(order_payload(discount_id="disc_30"))
+    assert event is not None and event.discount_id == "disc_30"
+
+
 def test_production_uses_the_production_api() -> None:
     provider = PolarProvider(Settings(_env_file=None, polar_server="production"))
     assert provider._base_url == "https://api.polar.sh"

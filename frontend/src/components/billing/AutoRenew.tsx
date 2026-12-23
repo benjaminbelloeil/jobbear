@@ -69,6 +69,12 @@ function TurnOn({ billing }: { billing: Billing }) {
             : 'Your days have run out, so turning it on charges the first pass today.'}{' '}
           We email you a week before each charge, and you can cancel any time.
         </p>
+        {billing.founding_price && (
+          <p className="mt-2 max-w-[65ch] text-sm font-medium text-bark">
+            Renewals are full price. To get the founding price, buy your first pass below before
+            turning this on.
+          </p>
+        )}
         <fieldset className="mt-4">
           <legend className="sr-only">Renew every</legend>
           <div className="flex flex-wrap gap-3">

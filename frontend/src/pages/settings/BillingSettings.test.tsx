@@ -20,6 +20,7 @@ function billing(overrides: Partial<Billing> = {}): Billing {
     pass_ends_at: null,
     access_until: inDays(5),
     can_buy: true,
+    founding_price: false,
     can_auto_renew: true,
     renewal: null,
     purchases: [],
@@ -212,6 +213,20 @@ describe('BillingSettings', () => {
     expect(screen.getByRole('heading', { name: 'Payments' })).toBeInTheDocument()
     expect(screen.getAllByText('$12.00').length).toBeGreaterThan(0)
   })
+
+  it('shows what the first pass costs, next to the regular price', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ founding_price: true }) } })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+    expect(await screen.findByText('Founding price $9, regular price $12')).toBeInTheDocument()
+    expect(screen.getByText('Founding price $19, regular price $29')).toBeInTheDocument()
+  })
+
+  it('shows only the regular price once it is gone', async () => {
+    mockFetch({ 'GET /billing': { body: billing() } })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+    expect(await screen.findByText('$12')).toBeInTheDocument()
+    expect(screen.queryByText(/founding price/i)).not.toBeInTheDocument()
+  })
 })
 
 describe('Automatic renewal', () => {
@@ -282,6 +297,12 @@ describe('Automatic renewal', () => {
     mockFetch({ 'GET /billing': { body: billing({ state: 'pass', renewal: renewal() }) } })
     open('&checkout=renewal')
     expect(await screen.findByText('Automatic renewal is on.')).toBeInTheDocument()
+  })
+
+  it('warns that renewals don’t get the founding price', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ founding_price: true }) } })
+    open()
+    expect(await screen.findByText(/Renewals are full price\. To get/)).toBeInTheDocument()
   })
 
   it('isn’t offered where it isn’t set up', async () => {

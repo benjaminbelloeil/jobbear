@@ -356,6 +356,8 @@ export interface Billing {
   access_until: string
   /** Passes are on sale on this server. */
   can_buy: boolean
+  /** This account's next pass sells at the founding price (first 50 buyers, first pass). */
+  founding_price: boolean
   /** Automatic renewal can be turned on here. */
   can_auto_renew: boolean
   renewal: Renewal | null
