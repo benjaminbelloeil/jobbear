@@ -18,6 +18,8 @@ its text and its hrefs, not a faithful rendering.
 
 import re
 from dataclasses import dataclass
+from email.errors import HeaderParseError
+from email.header import decode_header, make_header
 from email.utils import parseaddr
 from html import unescape
 from html.parser import HTMLParser
@@ -122,6 +124,23 @@ def body_text(text: str, html: str = "") -> str:
     """
     body = text.strip() or (html_to_text(html) if html else "")
     return body.replace("\r\n", "\n").replace("\r", "\n")
+
+
+# --- Headers ---------------------------------------------------------------------------
+
+
+def decode_header_text(value: str) -> str:
+    """A header as people read it: "=?UTF-8?Q?Selecci=C3=B3n?=" becomes "Selección".
+
+    Email headers only carry plain ASCII, so accents and emoji travel encoded (RFC 2047).
+    Anything that can't be decoded is kept as it came. Whitespace is collapsed: long headers
+    are folded over several lines, and an encoded one can hide a line break.
+    """
+    try:
+        text = str(make_header(decode_header(value)))
+    except (LookupError, ValueError, HeaderParseError):  # unknown charset, broken encoding
+        text = value
+    return " ".join(text.split())
 
 
 # --- Addresses -------------------------------------------------------------------------

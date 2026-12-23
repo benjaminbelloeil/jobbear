@@ -18,9 +18,9 @@ Gmail filter ──forward──▶ u-<token>@in.<your-domain> ──Email Routi
 
 The JSON shape is the contract in
 [`backend/tests/fixtures/inbound_email.json`](../../backend/tests/fixtures/inbound_email.json):
-`message_id` (the email's own `Message-ID` header), `sender`, `subject`, `received_at`
-(ISO 8601 with a time zone), `text` (plain-text body) and `recipient` (the envelope
-recipient, `message.to`).
+`message_id` (the email's own `Message-ID` header), `sender` and `subject` (as they arrive: the
+API decodes accents), `received_at` (ISO 8601 with a time zone), `text` (plain-text body),
+`html` (optional, read for its links) and `recipient` (the envelope recipient, `message.to`).
 
 The API answers 201 for a new email and 200 `{stored: false}` for one it already has, so
 retries are safe. A 404 (nobody has that address) bounces the email and never goes to the

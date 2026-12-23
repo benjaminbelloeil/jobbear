@@ -4,6 +4,7 @@
 import PostalMime from "postal-mime";
 
 const MAX_TEXT = 20_000; // the API keeps only a short snippet; don't ship huge bodies
+const MAX_HTML = 200_000; // sent for its links: an HTML-only email has them nowhere else
 
 function toIsoDate(header) {
   const parsed = header ? new Date(header) : new Date();
@@ -28,6 +29,7 @@ export default {
       subject: headers.get("subject") || "",
       received_at: toIsoDate(headers.get("date")),
       text: plainText(parsed).slice(0, MAX_TEXT),
+      html: (parsed.html || "").slice(0, MAX_HTML),
       // The address Cloudflare delivered it to (the envelope recipient, not the To header,
       // which still says the user's own Gmail after forwarding). The API uses it to pick
       // the account: u-<token>@in.jobbear.org belongs to exactly one user.
