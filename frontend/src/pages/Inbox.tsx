@@ -16,7 +16,13 @@ import type { EmailSyncResult } from '../types'
 
 /** One sentence about what a sync did. */
 function describeSync(result: EmailSyncResult): string {
-  if (result.processed === 0 && result.errors === 0) return 'Synced. No new recruiter emails.'
+  const waiting = result.over_limit ?? 0
+  const limit = waiting
+    ? ` ${waiting} ${waiting === 1 ? 'email is' : 'emails are'} over today’s limit. JobBear will sort ${waiting === 1 ? 'it' : 'them'} later, or you can do it below.`
+    : ''
+  if (result.processed === 0 && result.errors === 0) {
+    return limit ? `Synced.${limit}` : 'Synced. No new recruiter emails.'
+  }
   const parts = [
     `${result.processed} new ${result.processed === 1 ? 'email' : 'emails'}`,
     `${result.matched} matched`,
@@ -27,7 +33,7 @@ function describeSync(result: EmailSyncResult): string {
   const end = result.stopped_early ? ' The sync stopped early; try again later.' : ''
   // Gmail failing (e.g. an expired login) doesn't stop the sync of emails already stored.
   const fetch = result.fetch_error ? ` New mail couldn’t be fetched: ${result.fetch_error}` : ''
-  return `Synced: ${parts.join(', ')}.${end}${fetch}`
+  return `Synced: ${parts.join(', ')}.${end}${limit}${fetch}`
 }
 
 export default function Inbox() {

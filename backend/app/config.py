@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     # Space classifier calls to stay under a free tier's per-minute cap (Gemini free: 15).
     # 0 = no pacing (paid tiers).
     ai_requests_per_minute: int = Field(default=0, ge=0)
+    # Most emails the AI sorts for one account in 24 hours, so one flooded inbox can't spend
+    # everyone's budget. The rest wait in the review queue and are sorted later. 0 = no limit.
+    ai_daily_limit_per_user: int = Field(default=0, ge=0)
     classifier_confidence_threshold: float = Field(default=0.8, ge=0, le=1)
     google_client_secrets_path: Path = Path("./secrets/client_secret.json")
     google_token_path: Path = Path("./secrets/gmail_token.json")
@@ -116,6 +119,15 @@ class Settings(BaseSettings):
     gmail_sync_interval_minutes: int = Field(default=60, gt=0)
     ghosted_after_days: int = Field(default=21, gt=0)
     weekly_goal: int = Field(default=35, gt=0)
+
+    # Nightly encrypted backup (services/backup.py), to any S3-compatible bucket. Runs when all
+    # five are set, with SCHEDULER_ENABLED. Keep the bucket away from the database's own host.
+    backup_s3_endpoint: str = ""  # R2: https://<account id>.r2.cloudflarestorage.com
+    backup_s3_bucket: str = ""
+    backup_s3_access_key_id: str = ""
+    backup_s3_secret_access_key: str = ""
+    # The PUBLIC half of an `age-keygen` key ("age1..."). The private half never goes here.
+    backup_age_recipient: str = ""
 
     # HTTP
     cors_origins: list[str] = ["http://localhost:5173"]

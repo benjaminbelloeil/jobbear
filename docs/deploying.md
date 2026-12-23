@@ -83,6 +83,8 @@ To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
    | `CORS_ORIGINS` | `["https://jobbear.org"]`: exact https origins only, never `*` |
    | `AI_PROVIDER` + key | `gemini` with `GEMINI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`. Hosted users' emails must not go through a free tier that trains on prompts |
    | `GEMINI_PAID_PLAN` | `true` once billing is on for the key's Google project (AI Studio → **Projects** → **Billing Tier**). Do it before anyone else's email goes through it: the API refuses `SIGNUP_OPEN=true` on Gemini without this |
+   | `AI_DAILY_LIMIT_PER_USER` | `100`: most emails the AI sorts per account in 24 hours (section 8). Required before `SIGNUP_OPEN=true` |
+   | `BACKUP_*` | the nightly backup, see section 9. Required before `SIGNUP_OPEN=true` |
    | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true`. Automatic renewal needs `true` (section 10) |
 
    Don't reuse your local secrets. Add secrets one by one with **New Variable**: the
@@ -271,12 +273,15 @@ Once `jobbear.org` serves the real app, the demo needs its own Worker. Same repo
 ## 8. Spending guards
 
 Every forwarded email that isn't a job alert or newsletter costs one AI call. Put limits in
-two places, so a bug or a flood of mail can't run up a bill:
+three places, so a bug or a flood of mail can't run up a bill:
 
 - **At the provider:** a monthly spending limit (Anthropic console → **Limits**; Google Cloud →
   **Billing → Budgets & alerts** for Gemini). This is the hard backstop.
 - **In JobBear:** `AI_REQUESTS_PER_MINUTE` spaces out classifier calls. Keep the cheapest model
   that sorts well (`ANTHROPIC_MODEL=claude-haiku-5-5` or `GEMINI_MODEL=gemini-3.1-flash-lite`).
+- **Per account:** `AI_DAILY_LIMIT_PER_USER` caps how many emails the AI sorts for one account in
+  24 hours, so one flooded inbox can't use up everyone's budget. Emails over the limit aren't
+  lost: they wait in that person's inbox, and a later sync sorts them.
 - Use a **paid** API tier for hosted users: a free tier may use prompts for training, and these
   prompts are other people's email.
 
@@ -284,12 +289,50 @@ two places, so a bug or a flood of mail can't run up a bill:
 
 The database is the product: losing it loses every user's history.
 
-- Turn on Railway's database backups for the Postgres service if your plan offers them, and
-  restore one once to know it works.
-- Either way, keep your own copy now and then:
-  `pg_dump "$DATABASE_URL" --format=custom --file=jobbear-$(date +%F).dump`, using the public
-  connection URL from the Postgres service's **Connect** tab. Store it somewhere encrypted,
-  never in the repo.
+JobBear stores one encrypted copy a day in a bucket away from the database's host. The server
+only has the public key, so it can write backups but not read them.
+
+**Set it up once**
+
+1. Make the key pair on your own computer (`brew install age`), not on the server:
+
+   ```bash
+   age-keygen -o jobbear-backup-key.txt
+   ```
+
+   It prints the public key (`age1...`). The file is the private key: keep it in your password
+   manager and in one other safe place. **Without it, no backup can be opened.**
+2. Cloudflare → **R2** → create a private bucket, `jobbear-backups`.
+3. In the bucket's **Settings**, add an **object lifecycle rule** that deletes objects after
+   30 days. The privacy policy promises this limit.
+4. R2 → **Manage API tokens** → create a token with **Object Read & Write**, for this bucket only.
+5. On Railway, set `BACKUP_S3_ENDPOINT` (`https://<account id>.r2.cloudflarestorage.com`),
+   `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` and
+   `BACKUP_AGE_RECIPIENT` (the public key). `SCHEDULER_ENABLED` must be `true`.
+
+The first backup runs at 17 minutes past the next hour, then once per UTC day. If one fails, the
+server retries every hour and emails `ADMIN_EMAIL`. It can't email you if the whole server is
+down, so look in the bucket now and then.
+
+**Restore one**, to test it or to recover. Do it once before relying on it. The database must be
+empty; the script refuses one with tables. Docker brings the right versions of the tools:
+
+```bash
+docker build -t jobbear-api backend
+```
+
+Put the four `BACKUP_S3_*` lines in a file called `backup.env` outside the repo, next to the
+private key, and run this from that folder:
+
+```bash
+docker run --rm --env-file backup.env -v "$PWD:/keys:ro" jobbear-api \
+  python -m app.scripts.restore_backup --identity /keys/jobbear-backup-key.txt \
+  --into "postgresql://user:password@host:5432/empty_database"
+```
+
+It takes the newest backup and prints the rows in each table. For another day, add
+`--key jobbear-2026-12-22.dump.age`. After a real recovery, point `DATABASE_URL` at the restored
+database, and delete again any account that was deleted after that backup was made.
 
 ## Later: Gmail
 

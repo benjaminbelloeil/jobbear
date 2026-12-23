@@ -15,7 +15,7 @@ const COMPANIES = [
   },
   {
     name: 'Cloudflare',
-    does: 'Sirve el sitio web, recibe los correos reenviados y guarda la lista de espera',
+    does: 'Sirve el sitio web, recibe los correos reenviados y guarda la lista de espera y los respaldos cifrados',
     sees: 'los correos cuando pasan, los registros de la lista de espera y tu dirección IP',
   },
   {
@@ -224,7 +224,8 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>
           <strong>Al eliminar tu cuenta,</strong> se borra de inmediato de la base de datos activa y
-          no se puede recuperar. Las copias en respaldos y registros duran hasta que se reemplazan.
+          no se puede recuperar. Los respaldos cifrados se borran a los 30 días y los registros
+          duran hasta que se reemplazan.
         </li>
         <li>
           <strong>Polar conserva los comprobantes</strong> el tiempo que exija la ley fiscal,

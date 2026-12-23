@@ -120,6 +120,27 @@ describe('Inbox actions', () => {
     expect(await screen.findByText(/Synced: 3 new emails, 2 matched/)).toBeInTheDocument()
   })
 
+  it('says when emails are waiting because of the daily limit', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [] },
+      'POST /emails/sync': {
+        body: {
+          processed: 0,
+          matched: 0,
+          auto_updated: 0,
+          needs_review: 0,
+          errors: 0,
+          stopped_early: false,
+          over_limit: 4,
+        },
+      },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
+    expect(await screen.findByText(/4 emails are over today’s limit/)).toBeInTheDocument()
+    expect(screen.queryByText(/No new recruiter emails/)).not.toBeInTheDocument()
+  })
+
   it('shows the server’s reason when sync isn’t set up (503)', async () => {
     mockFetch({
       'GET /emails/review': { body: [] },

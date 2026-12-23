@@ -1,4 +1,4 @@
-"""Send JobBear's emails: the magic link, the "no account" notice, the renewal reminder.
+"""Send JobBear's emails: sign-in links, notices, renewal reminders, failed-backup alerts.
 
 Two providers (settings.email_provider):
     - "log": write the link to the server log instead of sending anything. For local
@@ -78,6 +78,20 @@ def send_renewal_reminder(
         app_url=app_url,
     )
     _send(settings, to, email, key=key)
+
+
+def send_backup_alert(settings: Settings, to: str, *, key: str) -> None:
+    """Tell the server's owner that a backup failed. Raises EmailNotSentError."""
+    if settings.email_provider == "log":
+        logger.warning("Backup alert (EMAIL_PROVIDER=log): %s failed", key)
+        return
+    subject = "JobBear's database backup failed"
+    body = (
+        f"Today's backup ({key}) was not saved. JobBear tries again every hour, and this is the "
+        "only email about it today. The server log says what went wrong."
+    )
+    email = SignInEmail(subject=subject, text=f"{body}\n", html=f"<p>{body}</p>")
+    _send(settings, to, email, key=f"backup-alert-{key}")
 
 
 def _send(settings: Settings, to: str, email: SignInEmail, key: str | None = None) -> None:
