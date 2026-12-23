@@ -20,9 +20,9 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          These terms are between you and <Fact value={LEGAL.operator} missing="legal name" /> (“we”
-          ), who runs JobBear at jobbear.org. By making an account you agree to them. If you don’t,
-          please don’t use the hosted service.
+          These terms are between you and <Fact value={LEGAL.operator} missing="legal name" />{' '}
+          (“we”), who runs JobBear at jobbear.org. By making an account you agree to them. If you
+          don’t, please don’t use the hosted service.
         </p>
         <p>
           Running your own copy is different: that is covered by the{' '}
@@ -58,6 +58,10 @@ const SECTIONS: LegalSection[] = [
         <li>
           After that, a pass gives you 30 or 90 days for one payment. Buying early adds the new days
           after the ones you have.
+        </li>
+        <li>
+          A founding price, while it’s offered, is for a person’s first pass only. Later passes and
+          renewals are full price.
         </li>
         <li>A pass ends on its own, unless you turn on automatic renewal.</li>
         <li>
@@ -118,9 +122,9 @@ const SECTIONS: LegalSection[] = [
           <li>JobBear didn’t work as described and we couldn’t fix it.</li>
         </ul>
         <p>
-          The refunded days are taken off your pass. Opening more accounts to get more refunds or
-          free trials isn’t allowed, and we may refuse those refunds. None of this limits the refund
-          or cancellation rights your local law gives you.
+          The refunded days are taken off your pass. Opening more accounts to get more refunds, free
+          trials or founding prices isn’t allowed, and we may refuse those refunds. None of this
+          limits the refund or cancellation rights your local law gives you.
         </p>
       </>
     ),
@@ -230,8 +234,10 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Questions or complaints? Write to {contact}, call{' '}
-          <Fact value={LEGAL.phone} missing="phone number" />, or write to{' '}
-          <Fact value={LEGAL.address} missing="postal address" />.
+          <a href={`tel:${LEGAL.phone?.replaceAll(' ', '')}`}>
+            <Fact value={LEGAL.phone} missing="phone number" />
+          </a>
+          , or write to <Fact value={LEGAL.address} missing="postal address" />.
         </p>
       </>
     ),

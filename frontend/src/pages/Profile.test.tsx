@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { tokenStorage } from '../api/client'
 import { mockFetch, renderWithProviders } from '../test/utils'
-import type { Account } from '../types'
+import type { Account, Billing } from '../types'
 import Profile from './Profile'
 
 const account: Account = {
@@ -78,5 +78,72 @@ describe('Profile', () => {
     await waitFor(() => expect(tokenStorage.get()).toBeNull())
     expect(deleted).toHaveBeenCalledWith({ confirm_email: 'alex@example.com' })
     expect(leave).toHaveBeenCalledWith('/')
+  })
+
+  describe('without a pass', () => {
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
+    const billing = (overrides: Partial<Billing> = {}): Billing => ({
+      enabled: true,
+      hosted: true,
+      operator: false,
+      state: 'trial',
+      trial_ends_at: inDays(5),
+      pass_ends_at: null,
+      access_until: inDays(5),
+      can_buy: true,
+      founding_price: true,
+      can_auto_renew: true,
+      renewal: null,
+      purchases: [],
+      ...overrides,
+    })
+
+    it.each(['trial', 'expired'] as const)('offers both passes (%s)', async (state) => {
+      const asked = vi.fn()
+      vi.stubGlobal('location', { ...window.location, assign: vi.fn() })
+      mockFetch({
+        ...routes,
+        'GET /billing': { body: billing({ state }) },
+        'POST /billing/checkout': (body) => {
+          asked(body)
+          return { body: { url: 'https://polar.sh/checkout/x' } }
+        },
+      })
+      renderWithProviders(<Profile />)
+      expect(await screen.findByText('Founding price $9, regular price $12')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Buy 90 days' }))
+      await waitFor(() => expect(asked).toHaveBeenCalledWith({ kind: 'pass_90' }))
+    })
+
+    it.each([
+      ['a pass is active', { state: 'pass' }],
+      ['the account never needs one', { state: 'unlimited' }],
+      ['passes aren’t on sale', { can_buy: false }],
+      [
+        'automatic renewal will start one',
+        {
+          renewal: {
+            kind: 'pass_30',
+            state: 'on',
+            amount: 1200,
+            currency: 'usd',
+            next_charge_at: inDays(4),
+          },
+        },
+      ],
+    ] satisfies [string, Partial<Billing>][])('offers nothing when %s', async (_why, overrides) => {
+      const asked = vi.fn()
+      mockFetch({
+        ...routes,
+        'GET /billing': () => {
+          asked()
+          return { body: billing(overrides) }
+        },
+      })
+      renderWithProviders(<Profile />)
+      await screen.findByRole('button', { name: 'Save name' })
+      await waitFor(() => expect(asked).toHaveBeenCalled())
+      expect(screen.queryByRole('button', { name: /^(Buy|Renew) \d/ })).not.toBeInTheDocument()
+    })
   })
 })

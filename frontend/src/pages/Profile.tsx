@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useId, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import BearCharacter from '../components/BearCharacter'
+import PassOptions from '../components/billing/PassOptions'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
@@ -53,6 +54,7 @@ export default function Profile() {
     <>
       <PageHeader title="Profile" description="Your account and your data." />
       <AtAGlance account={account.data} />
+      <NoPassYet />
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-2">
         <NamePanel account={account.data} />
         <div id="data" className="grid scroll-mt-24 gap-6">
@@ -61,6 +63,19 @@ export default function Profile() {
         </div>
       </div>
     </>
+  )
+}
+
+/** The passes on sale, while the account runs on its trial or has run out. */
+function NoPassYet() {
+  const { data } = useBilling()
+  const withoutPass = data?.state === 'trial' || data?.state === 'expired'
+  // With automatic renewal on, a pass already follows the trial: nothing to offer.
+  if (!data?.can_buy || !withoutPass || data.renewal?.state === 'on') return null
+  return (
+    <div className="mt-8">
+      <PassOptions billing={data} />
+    </div>
   )
 }
 

@@ -59,6 +59,10 @@ const SECTIONS: LegalSection[] = [
           Después, un pase te da 30 o 90 días por un solo pago. Si compras antes, los días nuevos se
           suman a los que te quedan.
         </li>
+        <li>
+          El precio de fundador, mientras se ofrezca, es solo para el primer pase de cada persona.
+          Los pases siguientes y las renovaciones tienen el precio normal.
+        </li>
         <li>Un pase termina solo, a menos que actives la renovación automática.</li>
         <li>
           Cuando termina tu prueba o tu pase, puedes seguir leyendo, exportando y borrando tus
@@ -122,8 +126,8 @@ const SECTIONS: LegalSection[] = [
         </ul>
         <p>
           Los días reembolsados se descuentan de tu pase. No se permite abrir más cuentas para
-          obtener más reembolsos o pruebas gratis, y podemos rechazar esos reembolsos. Nada de esto
-          limita los derechos de reembolso o cancelación que te da la ley.
+          obtener más reembolsos, pruebas gratis o precios de fundador, y podemos rechazar esos
+          reembolsos. Nada de esto limita los derechos de reembolso o cancelación que te da la ley.
         </p>
       </>
     ),
@@ -233,8 +237,10 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           ¿Preguntas o quejas? Escribe a {contact}, llama al{' '}
-          <Fact value={LEGAL.phone} missing="teléfono" /> o acude a{' '}
-          <Fact value={LEGAL.address} missing="domicilio" />.
+          <a href={`tel:${LEGAL.phone?.replaceAll(' ', '')}`}>
+            <Fact value={LEGAL.phone} missing="teléfono" />
+          </a>{' '}
+          o acude a <Fact value={LEGAL.address} missing="domicilio" />.
         </p>
       </>
     ),
