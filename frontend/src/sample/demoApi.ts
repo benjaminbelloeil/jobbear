@@ -15,6 +15,7 @@ import type {
   Company,
   Email,
   EmailActivity,
+  EmailBody,
   EmailDay,
   EmailRecord,
   EmailSyncResult,
@@ -38,12 +39,14 @@ import type {
   WeeklyStats,
   Forwarding,
   Account,
+  EmailLink,
 } from '../types'
 import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
 import {
   SAMPLE_GHOST_AFTER_DAYS,
   SAMPLE_TOTAL,
   sampleApplications,
+  sampleEmailLinks,
   sampleEmails,
   sampleEvents,
   sampleFunnel,
@@ -243,6 +246,11 @@ export const demoApi = {
     return db.events.filter((event) => event.application_id === id)
   },
 
+  links(id: number): EmailLink[] {
+    demoApi.application(id)
+    return sampleEmailLinks[id] ?? []
+  },
+
   companies(): Company[] {
     return [...db.companies].sort((a, b) => a.name.localeCompare(b.name))
   },
@@ -285,6 +293,10 @@ export const demoApi = {
 
   reviewQueue(): Email[] {
     return db.emails.filter((email) => email.reviewed_at === null)
+  },
+
+  emailBody(id: number): EmailBody {
+    return { body_text: db.emails.find((email) => email.id === id)?.snippet ?? null }
   },
 
   /** A month of email for the Settings graphs, always ending today. */

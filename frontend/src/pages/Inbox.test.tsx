@@ -19,6 +19,29 @@ describe('Inbox', () => {
     expect(screen.getByText('2 emails need a decision.')).toBeInTheDocument()
   })
 
+  it('opens the whole email, as plain text', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [makeEmail({ id: 1, subject: 'An update' })] },
+      'GET /emails/1/body': { body: { body_text: 'Hi Alex,\n<b>We chose someone else.</b>' } },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Read the whole email' }))
+    const whole = await screen.findByRole('region', { name: 'Whole email: An update' })
+    expect(whole).toHaveTextContent('<b>We chose someone else.</b>')
+    fireEvent.click(screen.getByRole('button', { name: 'Show less' }))
+    expect(whole).not.toBeInTheDocument()
+  })
+
+  it('says so when the email can’t be opened', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [makeEmail({ id: 1 })] },
+      'GET /emails/1/body': { status: 404, body: { detail: 'gone' } },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Read the whole email' }))
+    expect(await screen.findByText(/Couldn’t open the email/)).toBeInTheDocument()
+  })
+
   it('shows inbox zero when the queue is empty', async () => {
     mockFetch({ 'GET /emails/review': { body: [] } })
     renderWithProviders(<Inbox />)

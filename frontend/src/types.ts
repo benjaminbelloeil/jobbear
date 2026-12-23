@@ -155,6 +155,11 @@ export interface Email {
   processed_at: string | null
 }
 
+/** GET /emails/{id}/body. Null for old emails stored without their text. */
+export interface EmailBody {
+  body_text: string | null
+}
+
 /**
  * Where an email ended up. updated: the AI changed a status by itself. asked: it needed you.
  * filed: read, nothing to change. unread: waiting for the next sync.
@@ -386,6 +391,14 @@ export interface PassPurchase {
   ends_at: string
   created_at: string
   refunded_at: string | null
+}
+
+/** GET /applications/{id}/links: a useful link found in one of the application's emails. */
+export interface EmailLink {
+  kind: 'ASSESSMENT' | 'SCHEDULING' | 'POSTING' | 'OTHER'
+  url: string
+  sender: string
+  found_at: string
 }
 
 /** Automatic renewal once it was turned on. null in Billing = off, how everyone starts. */

@@ -4,7 +4,14 @@
 import type { SourceFunnelRow } from '../components/charts/SourceFunnel'
 import type { StatusCount } from '../components/charts/StatusBreakdown'
 import type { Metric } from '../components/MetricStrip'
-import type { Application, ApplicationStatus, Email, StatusEvent, WeeklyStats } from '../types'
+import type {
+  Application,
+  ApplicationStatus,
+  Email,
+  EmailLink,
+  StatusEvent,
+  WeeklyStats,
+} from '../types'
 
 export const sampleMetrics: Metric[] = [
   { label: 'Response rate', value: '31%', hint: '15 of 48 heard back' },
@@ -368,41 +375,25 @@ export const sampleKeywordMatch: Record<number, SampleKeywordMatch> = {
   },
 }
 
-export interface SampleEmailLink {
-  id: number
-  /** What the link is for, so the UI can pick an icon and a label. */
-  kind: 'ASSESSMENT' | 'SCHEDULING' | 'POSTING' | 'OTHER'
-  label: string
-  url: string
-  from: string
-  found_at: string
-}
-
-/** Links pulled from recruiter emails during sync, newest first, by application id. */
-export const sampleEmailLinks: Record<number, SampleEmailLink[]> = {
+/** Links found in recruiter emails, newest first, by application id. */
+export const sampleEmailLinks: Record<number, EmailLink[]> = {
   1: [
     {
-      id: 3,
       kind: 'SCHEDULING',
-      label: 'Book your technical screen',
       url: 'https://cal.example/northwind/tech-screen',
-      from: 'talent@northwind.example',
+      sender: 'talent@northwind.example',
       found_at: '2026-09-30T14:20:00Z',
     },
     {
-      id: 2,
       kind: 'OTHER',
-      label: 'How we interview',
       url: 'https://northwind.example/careers/interview-guide',
-      from: 'talent@northwind.example',
+      sender: 'talent@northwind.example',
       found_at: '2026-09-30T14:20:00Z',
     },
     {
-      id: 1,
       kind: 'ASSESSMENT',
-      label: 'Online assessment',
       url: 'https://assess.codeforge.example/northwind/7f3k',
-      from: 'talent@northwind.example',
+      sender: 'talent@northwind.example',
       found_at: '2026-09-20T11:05:00Z',
     },
   ],

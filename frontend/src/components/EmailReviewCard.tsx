@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { Email } from '../types'
 import Icon from './Icon'
+import WholeEmail from './inbox/WholeEmail'
 import { CLASSIFICATION_LABELS } from './statusStyles'
 
 interface EmailReviewCardProps {
@@ -38,9 +39,7 @@ export default function EmailReviewCard({ email, actions }: EmailReviewCardProps
         <h2 className="mt-1.5 text-lg leading-snug font-semibold tracking-tight">
           {email.subject}
         </h2>
-        {email.snippet && (
-          <p className="mt-1.5 line-clamp-2 max-w-prose text-sm text-bark-700">{email.snippet}</p>
-        )}
+        <WholeEmail email={email} />
         {actions && <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
 

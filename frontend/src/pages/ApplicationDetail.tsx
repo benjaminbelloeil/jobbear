@@ -20,8 +20,8 @@ import { ApplicationNotFound } from '../components/states/empties'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { ApplicationDetailSkeleton } from '../components/states/skeletons'
-import { useApplication, useApplicationEvents } from '../hooks/useApplications'
-import { useApplicationExtras } from '../hooks/useApplicationExtras'
+import { useApplication, useApplicationEvents, useApplicationLinks } from '../hooks/useApplications'
+import { useKeywordMatch } from '../hooks/useKeywordMatch'
 import { useResumes } from '../hooks/useResumes'
 import type { Application } from '../types'
 
@@ -61,7 +61,8 @@ function Detail({ app }: { app: Application }) {
   }
   // The history loads separately; the page shows as soon as the application is here.
   const events = useApplicationEvents(app.id)
-  const { match, links } = useApplicationExtras(app.id)
+  const match = useKeywordMatch(app.id)
+  const links = useApplicationLinks(app.id)
   const resumes = useResumes()
   const resume = resumes.data?.find((row) => row.id === app.resume_id)
 
@@ -152,8 +153,10 @@ function Detail({ app }: { app: Application }) {
             title="Links from your emails"
             description="Assessments, booking pages and guides."
           >
-            {links.length > 0 ? (
-              <EmailLinks links={links} />
+            {links.isPending ? null : links.isError ? (
+              <p className="text-sm text-bark-700">Couldn’t load the links. Reload to try again.</p>
+            ) : links.data.length > 0 ? (
+              <EmailLinks links={links.data} />
             ) : (
               <EmptyState compact title="No links yet">
                 Links in recruiter emails, like an assessment or a booking page, appear here.
