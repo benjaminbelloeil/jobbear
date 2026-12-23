@@ -53,6 +53,11 @@ const COMPANIES = [
     does: 'Aloja el buzón de soporte',
     sees: 'lo que escribes a soporte',
   },
+  {
+    name: 'Greenhouse, Lever y Ashby',
+    does: 'Sitios de empleo de los que JobBear lee una vacante, cuando agregas un enlace a una',
+    sees: 'qué vacante se pidió, desde nuestro servidor, sin ningún dato tuyo',
+  },
 ]
 
 const contact = <a href={`mailto:${LEGAL.contact}`}>{LEGAL.contact}</a>

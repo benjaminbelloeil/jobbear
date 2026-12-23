@@ -24,8 +24,8 @@ export const LEGAL: {
   noticeDays: number
 } = {
   draft: false,
-  updated: 'December 22, 2026',
-  updatedEs: '22 de diciembre de 2026',
+  updated: 'December 23, 2026',
+  updatedEs: '23 de diciembre de 2026',
   /** Full legal name of the person or company behind jobbear.org. */
   operator: 'Benjamin Raymond Belloeil',
   /** Postal address. Many countries require one on a site that sells something. */
