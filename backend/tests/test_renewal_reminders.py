@@ -76,7 +76,7 @@ def test_a_week_ahead_says_what_when_and_how_to_cancel(
     assert email["to"] == [user.email]
     assert email["subject"] == "Your JobBear pass renews on January 3, 2027"
     for part in (email["text"], email["html"]):
-        assert "12.00 USD" in part
+        assert "12.00 USD (plus tax in the US, Canada and India)" in part
         assert "January 3, 2027 at 09:00 UTC" in part
         assert "30 days" in part
         assert "https://jobbear.test/settings?tab=billing" in part

@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { useBillingPortal, useSetAutoRenew, useStartAutoRenew } from '../../hooks/useBilling'
 import { errorMessage } from '../../lib/apiErrors'
-import { money } from '../../lib/money'
+import { money, TAX_ADDED_IN } from '../../lib/money'
 import { PASSES, firstChargeDate, lastPaid, passDays } from '../../lib/passes'
 import { isDemo } from '../../mode'
 import type { Billing, PassKind, Renewal } from '../../types'
@@ -148,8 +148,9 @@ function Manage({ billing, renewal }: { billing: Billing; renewal: Renewal }) {
               </div>
             )}
             <div>
-              <dt className="text-bark-500">Amount, before tax</dt>
+              <dt className="text-bark-500">Amount</dt>
               <dd className="mt-0.5 font-semibold tabular-nums">{price}</dd>
+              <dd className="mt-0.5 text-bark-500">Plus tax in {TAX_ADDED_IN}</dd>
             </div>
             <div>
               <dt className="text-bark-500">Adds</dt>

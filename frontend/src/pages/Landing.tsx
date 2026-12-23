@@ -16,6 +16,7 @@ import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
 import { useWaitlist } from '../hooks/useWaitlist'
+import { TAX_ADDED_IN } from '../lib/money'
 import { isDemo } from '../mode'
 
 // Where the hosted demo lives (demo.jobbear.org), for a real build's "Try the demo" button.
@@ -488,6 +489,9 @@ export default function Landing() {
               )
             })}
           </div>
+          <p className="mt-5 text-sm text-bark-700">
+            Prices in US dollars, tax included. In {TAX_ADDED_IN}, tax is added at checkout.
+          </p>
 
           {/* One reservation form for both passes */}
           <div

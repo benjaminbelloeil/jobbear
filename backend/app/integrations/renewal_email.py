@@ -13,6 +13,10 @@ from html import escape
 
 from app.integrations.sign_in_email import SignInEmail, _render, _small
 
+# Polar's "location based" tax setting: the price already includes tax everywhere except in
+# these three countries, where it is added on top. We don't know where the buyer lives, so say both.
+TAX_NOTE = "(plus tax in the US, Canada and India)"
+
 
 def _money(amount: int, currency: str) -> str:
     """1200, "usd" -> "12.00 USD". The code, not a symbol: "$" is also the Mexican peso."""
@@ -30,7 +34,7 @@ def build_renewal_reminder_email(
     subject = f"Your JobBear pass renews on {date}"
     # With the time: in Mexico, 02:00 UTC is still the evening before, so a bare date could
     # tell someone they have a day more to cancel than they do.
-    charge = f"On {date} at {when:%H:%M} UTC, Polar will charge your card {price} plus any tax."
+    charge = f"On {date} at {when:%H:%M} UTC, Polar will charge your card {price} {TAX_NOTE}."
     adds = f"That adds {days} days to your pass, after the ones you have."
     cancel = "Don't want it? Cancel before then and you won't be charged. It's free to cancel,"
     cancel += " and you keep the days you've already paid for."
@@ -48,7 +52,7 @@ def build_renewal_reminder_email(
     )
     html = _render(
         subject=subject,
-        preheader=f"{price} plus any tax. You can cancel before then.",
+        preheader=f"{price} {TAX_NOTE}. You can cancel before then.",
         heading="Your pass renews soon",
         intro=f"{charge} {adds}",
         href=manage_url,

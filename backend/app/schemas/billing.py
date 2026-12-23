@@ -30,7 +30,7 @@ class PassPurchaseRead(BaseModel):
 class RenewalRead(BaseModel):
     kind: PassKindName
     state: RenewalState
-    amount: int  # per charge, before tax, in cents
+    amount: int  # listed price per charge, in cents
     currency: str
     next_charge_at: datetime | None
 

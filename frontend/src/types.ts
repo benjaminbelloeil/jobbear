@@ -336,7 +336,7 @@ export interface Renewal {
   kind: PassKind
   /** canceled: no more charges, can be turned back on until the period ends. */
   state: 'on' | 'canceled' | 'payment_failed'
-  /** Per charge, before tax, in cents. */
+  /** Listed price per charge, in cents. Tax is added on top only in TAX_ADDED_IN. */
   amount: number
   currency: string
   next_charge_at: string | null

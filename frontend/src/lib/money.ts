@@ -6,3 +6,9 @@ export function money(amount: number, currency: string): string {
     return `${(amount / 100).toFixed(2)} ${currency.toUpperCase()}`
   }
 }
+
+/**
+ * Where Polar adds tax on top of the listed price. Everywhere else the price already includes it
+ * (Polar's "location based" tax setting; the email says the same in renewal_email.py).
+ */
+export const TAX_ADDED_IN = 'the US, Canada and India'
