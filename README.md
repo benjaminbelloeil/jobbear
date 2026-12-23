@@ -29,7 +29,7 @@ first reply.
 > Built to replace my Notion + manual tracking while I apply to 5+ software engineering roles a day.
 
 > [!TIP]
-> **[Try the live demo](https://jobbear.benjaminbelloeil.workers.dev)**: the full interface on sample data, no sign-up. To use it
+> **[Try the live demo](https://demo.jobbear.org)**: the full interface on sample data, no sign-up. To use it
 > with your own email, [self-host it](docs/self-hosting.md) for free.
 
 ## See it
@@ -82,9 +82,9 @@ what actually happened and when.
 
 | | What you get | Cost |
 |---|---|---|
-| **[Demo](https://jobbear.benjaminbelloeil.workers.dev)** | The full interface on sample data, no sign-up | Free |
+| **[Demo](https://demo.jobbear.org)** | The full interface on sample data, no sign-up | Free |
 | **[Self-hosted](docs/self-hosting.md)** | Everything, on your own machine, with your own AI key | Free, forever |
-| **JobBear Cloud** *(planned)* | Hosted for you, AI included. 30- or 90-day passes that only renew if you turn it on | Per pass |
+| **[JobBear Cloud](https://jobbear.org)** *(opening soon)* | Hosted for you, AI included. 30- or 90-day passes that only renew if you turn it on | Per pass |
 
 Every feature is in the open-source version. Cloud passes pay for convenience, not features.
 
@@ -111,7 +111,7 @@ JobBear sends a sign-in link, and with the default `EMAIL_PROVIDER=log` the link
 | Frontend | React, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts |
 | AI and email | Gemini or Claude API, Gmail API, Resend (sign-in emails) |
 | Testing | pytest, Vitest, React Testing Library |
-| DevOps | Docker Compose, GitHub Actions, Cloudflare Workers (frontend), Railway (API, planned) |
+| DevOps | Docker Compose, GitHub Actions, Cloudflare Workers (frontend), Railway (API) |
 
 ## Documentation
 
@@ -136,15 +136,16 @@ JobBear sends a sign-in link, and with the default `EMAIL_PROVIDER=log` the link
 - [x] Gmail sync + AI classification, with a review inbox for unsure emails
 - [x] Accounts with email sign-in links (no passwords)
 - [x] Notion import, setup checklist and status page
-- [x] [Live demo](https://jobbear.benjaminbelloeil.workers.dev)
-- [ ] Hosted backend on Railway
+- [x] [Live demo](https://demo.jobbear.org)
+- [x] Hosted backend on Railway, with nightly encrypted backups
+- [x] Forwarding address, so any email provider works
 - [ ] **v1.5** Save the job posting with each application (pasted, or filled from Greenhouse, Lever and Ashby links)
 - [ ] **v2** Resume versions: which resume went where, and how each one performs
 - [ ] **v2** Keyword match: which skills in the posting your resume covers, with the evidence
 - [ ] More AI providers: OpenAI, Grok, Ollama (Gemini and Claude work today)
-- [ ] Forwarding address, so any email provider works
 - [ ] Production compose file for VPS hosting
-- [ ] JobBear Cloud
+- [ ] Sign in with Google
+- [ ] JobBear Cloud open to everyone
 
 ## Contributing
 
