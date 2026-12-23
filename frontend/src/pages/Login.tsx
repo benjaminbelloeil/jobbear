@@ -41,11 +41,12 @@ const order = (i: number) => ({ '--i': i }) as CSSProperties
 /** Optional link to the hosted public demo, for the "Try the demo" button in a real build. */
 const DEMO_URL = import.meta.env.VITE_DEMO_URL
 
-type SignInError = 'email' | 'network' | 'server'
+type SignInError = 'email' | 'limit' | 'network' | 'server'
 
 // Short on purpose: the message replaces the one-line subtitle, which never wraps.
 const ERROR_TEXT: Record<SignInError, string> = {
   email: 'Check the email address.',
+  limit: 'Too many tries. Wait an hour.',
   network: "Can't reach the server.",
   server: 'Server error. Try again.',
 }
@@ -60,6 +61,7 @@ function toSignInError(error: unknown): SignInError {
   if (error instanceof ApiError) {
     // 422: the backend's EmailStr is stricter than the browser's type="email" (e.g. "a@b").
     if (error.status === 422) return 'email'
+    if (error.status === 429) return 'limit'
     return 'server'
   }
   // fetch() itself failed or timed out: offline, wrong VITE_API_URL, API down, CORS.

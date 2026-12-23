@@ -85,6 +85,38 @@ def _sent_this_hour(
     return count or 0
 
 
+def _new_address_quota_used_up(db: Session, settings: Settings, email: str, now: datetime) -> bool:
+    """Has today's share of emails to people without an account run out?
+
+    The email plan has a daily total. Without this, a script typing made-up addresses would
+    use it all up and nobody could sign in. Accounts and the owner are never held back.
+
+    Logged as an error so crash reporting tells the owner: it is either abuse or a good day,
+    and a good day means it's time for a bigger email plan.
+    """
+    limit = settings.new_address_emails_per_day
+    if not limit or email == owner_email(settings):
+        return False
+    accounts = select(User.email)
+    if db.scalar(accounts.where(User.email == email)) is not None:
+        return False
+    since = now - timedelta(days=1)
+    sent = 0
+    for model in (LoginToken, NoAccountNotice):
+        sent += (
+            db.scalar(
+                select(func.count())
+                .select_from(model)
+                .where(model.created_at > since, model.email.not_in(accounts))
+            )
+            or 0
+        )
+    if sent < limit:
+        return False
+    logger.error("Emails to new addresses paused: the daily limit of %d is used up", limit)
+    return True
+
+
 def may_sign_in(db: Session, settings: Settings, email: str) -> bool:
     """The owner always; existing accounts always; anyone else only when sign-up is open."""
     if settings.signup_open or email == owner_email(settings):
@@ -106,6 +138,8 @@ def request_link(
     A failed send is logged, not raised, for the same reason.
     """
     email = normalize_email(email)
+    if _new_address_quota_used_up(db, settings, email, now):
+        return
     if not may_sign_in(db, settings, email):
         _notify_no_account(db, settings, email, now, send_no_account)
         return

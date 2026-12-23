@@ -350,3 +350,56 @@ def test_resend_provider_sends_the_notice(monkeypatch: pytest.MonkeyPatch) -> No
     assert sent["subject"] == "There's no JobBear account for this email"
     assert "https://app.example/#pricing" in sent["text"]
     assert "auth/verify" not in sent["text"] + sent["html"]
+
+
+# --- Protecting the day's sending quota ---
+
+
+def test_strangers_cannot_use_up_the_days_emails(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch, other_user: User
+) -> None:
+    """New addresses stop at the daily cap; people with an account still get their link."""
+    monkeypatch.setattr(settings, "signup_open", True)
+    monkeypatch.setattr(settings, "new_address_emails_per_day", 2)
+    outbox = Outbox()
+
+    for name in ("a", "b", "c"):
+        ask(db_session, f"{name}@example.com", outbox)
+    ask(db_session, other_user.email, outbox)
+    ask(db_session, TEST_ADMIN_EMAIL, outbox)
+
+    assert [to for to, _ in outbox.sent] == [
+        "a@example.com",
+        "b@example.com",
+        other_user.email,
+        TEST_ADMIN_EMAIL,
+    ]
+
+
+def test_no_account_notices_count_toward_the_same_daily_cap(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "new_address_emails_per_day", 1)
+    notices = Outbox()
+
+    ask(db_session, "a@example.com", Outbox(), notices=notices)
+    ask(db_session, "b@example.com", Outbox(), notices=notices)
+    ask(db_session, "c@example.com", Outbox(), now=NOW + timedelta(hours=25), notices=notices)
+
+    assert [to for to, _ in notices.sent] == ["a@example.com", "c@example.com"]
+
+
+def test_one_visitor_cannot_ask_for_links_to_many_addresses(
+    anon_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "magic_link_max_per_ip_per_hour", 2)
+
+    def post(name: str, ip: str) -> int:
+        return anon_client.post(
+            "/auth/magic-link", json={"email": f"{name}@example.com"}, headers={"X-Real-IP": ip}
+        ).status_code
+
+    assert [post(name, "203.0.113.7") for name in "abc"] == [202, 202, 429]
+    assert post("d", "203.0.113.8") == 202  # someone else isn't affected
+    # One home IPv6 connection owns a whole /64, so its addresses count as one visitor.
+    assert [post(n, f"2001:db8:1:2::{n}") for n in "abc"] == [202, 202, 429]

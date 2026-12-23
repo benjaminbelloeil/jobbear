@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     magic_link_minutes: int = Field(default=15, gt=0)
     # Links one address may request per hour, so the form can't be used to flood an inbox.
     magic_link_max_per_hour: int = Field(default=5, gt=0)
+    # Links one visitor (IP address) may request per hour, for any addresses.
+    magic_link_max_per_ip_per_hour: int = Field(default=30, gt=0)
+    # Emails a day to addresses without an account. Resend's free plan sends 100 a day in
+    # all, so this keeps the rest for people who already have one. 0 = no limit.
+    new_address_emails_per_day: int = Field(default=60, ge=0)
 
     # Crash reporting (integrations/error_tracking.py). Empty = off, so a self-hosted copy
     # sends nothing to Sentry unless its owner sets a DSN.
