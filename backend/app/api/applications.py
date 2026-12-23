@@ -22,6 +22,7 @@ from app.schemas.application import (
 )
 from app.services import status_rules
 from app.services.ownership import get_owned
+from app.services.resumes import default_resume_id
 from app.services.status_rules import InvalidTransitionError, default_next_action
 
 router = APIRouter(prefix="/applications", tags=["applications"])
@@ -101,8 +102,12 @@ def create_application(
             detail=f"Company with id '{payload.company_id}' not found.",
         )
     _check_resume(db, payload.resume_id, user.id)
+    values = payload.model_dump()
+    # Left out means "the usual one"; null means "I don't want to record it".
+    if "resume_id" not in payload.model_fields_set:
+        values["resume_id"] = default_resume_id(db, user.id)
     application = Application(
-        **payload.model_dump(),
+        **values,
         user_id=user.id,
         status=ApplicationStatus.APPLIED,
         next_action=default_next_action(ApplicationStatus.APPLIED),

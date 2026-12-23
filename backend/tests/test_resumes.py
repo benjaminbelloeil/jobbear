@@ -188,3 +188,34 @@ def test_rates_count_each_application_once(
     (resume,) = client.get("/resumes").json()
     assert (resume["applications"], resume["replies"], resume["interviews"]) == (4, 2, 1)
     assert (resume["response_rate"], resume["interview_rate"]) == (0.5, 0.25)
+
+
+# --- The default version ---
+
+
+def test_the_first_version_is_the_default_and_only_one_can_be(client: TestClient) -> None:
+    first, second = upload(client).json(), upload(client).json()
+    assert (first["is_default"], second["is_default"]) == (True, False)
+
+    url = f"/resumes/{second['id']}"
+    assert client.patch(url, data={"is_default": "true"}).json()["is_default"] is True
+    defaults = {r["id"]: r["is_default"] for r in client.get("/resumes").json()}
+    assert defaults == {first["id"]: False, second["id"]: True}
+
+    # It isn't a change to the resume, so its date stays.
+    assert client.get("/resumes").json()[0]["updated_at"] == second["updated_at"]
+
+    # Renaming keeps it; turning it off leaves none.
+    assert client.patch(url, data={"name": "Main"}).json()["is_default"] is True
+    assert client.patch(url, data={"is_default": "false"}).json()["is_default"] is False
+
+
+def test_a_new_application_gets_the_default_unless_told_otherwise(
+    client: TestClient, company: Company
+) -> None:
+    resume_id = upload(client).json()["id"]
+    body = {"company_id": company.id, "position": "Dev", "applied_at": "2026-12-01"}
+
+    assert client.post("/applications", json=body).json()["resume_id"] == resume_id
+    unrecorded = client.post("/applications", json={**body, "resume_id": None})
+    assert unrecorded.json()["resume_id"] is None

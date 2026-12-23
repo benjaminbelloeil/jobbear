@@ -41,6 +41,7 @@ from app.models import (
     EventSource,
     StatusEvent,
 )
+from app.services.resumes import default_resume_id
 from app.services.status_rules import default_next_action
 
 # Hosts whose links are one job posting, e.g. jobs.lever.co/<company>/<id>.
@@ -82,7 +83,7 @@ def _same_role(a: str, b: str) -> bool:
     return _appears(a, b) or _appears(b, a)
 
 
-def _find_company(db: Session, user_id: int, name: str) -> Company | None:
+def find_company(db: Session, user_id: int, name: str) -> Company | None:
     """The user's company with this name, ignoring case, punctuation and "Inc."."""
     key = _company_key(name)
     companies = db.scalars(select(Company).where(Company.user_id == user_id).order_by(Company.id))
@@ -149,7 +150,7 @@ def add_application(
     The company is reused if the user already has it. The first status event is dated when
     the email arrived and points to the email, like any other change an email causes.
     """
-    company = _find_company(db, email.user_id, company_name)
+    company = find_company(db, email.user_id, company_name)
     if company is None:
         company = Company(
             user_id=email.user_id,
@@ -168,6 +169,7 @@ def add_application(
         status=ApplicationStatus.APPLIED,
         next_action=default_next_action(ApplicationStatus.APPLIED),
         applied_at=applied_at or email.received_at.date(),
+        resume_id=default_resume_id(db, email.user_id),
         last_activity_at=email.received_at,
     )
     application.status_events.append(
@@ -211,7 +213,7 @@ def find_or_add(
     if not (_appears(company_name, text) and _appears(position, text)):
         return matched, False
 
-    company = matched.company if matched else _find_company(db, email.user_id, company_name)
+    company = matched.company if matched else find_company(db, email.user_id, company_name)
     open_ones = _open_applications(db, company) if company else []
     same = [app for app in open_ones if _same_role(app.position, position)]
     if len(same) == 1:

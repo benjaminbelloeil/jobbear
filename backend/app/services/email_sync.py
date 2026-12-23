@@ -51,6 +51,7 @@ from app.models import Application, Email, EventSource, User
 from app.schemas.email import EmailSyncResult
 from app.services.billing import access_clause
 from app.services.email_applications import find_or_add
+from app.services.postings import save_posting_from_link
 from app.services.review_queue import is_history, is_settled
 from app.services.status_rules import InvalidTransitionError, change_status
 from app.services.user_settings import chosen_thresholds
@@ -138,6 +139,9 @@ def process_email(
     matched = email.application or match_email(db, email)
     result = classify(email.subject, email.snippet or "")
     application, created = find_or_add(db, email, matched, result, threshold)
+
+    if created and application is not None:
+        save_posting_from_link(application, now)
 
     email.application = application
     email.classification = result.classification

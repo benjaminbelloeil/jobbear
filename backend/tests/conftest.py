@@ -22,8 +22,10 @@ from app import models  # noqa: F401  (registers every table on Base.metadata)
 from app.api.deps import get_current_user
 from app.config import settings
 from app.db import Base, get_db
+from app.integrations.job_postings import Posting, PostingUnavailableError
 from app.main import app
 from app.models import Application, ApplicationStatus, Company, NextAction, User
+from app.services import postings
 from app.services.auth import create_access_token
 from tests.auth_utils import TEST_ADMIN_EMAIL, TEST_JWT_ALGORITHM, TEST_JWT_SECRET
 
@@ -160,3 +162,13 @@ def gmail_off(monkeypatch: pytest.MonkeyPatch) -> None:
     Tests that need the Gmail path turn it back on and replace the Google calls with fakes.
     """
     monkeypatch.setattr(settings, "gmail_enabled", False)
+
+
+@pytest.fixture(autouse=True)
+def no_job_site_requests(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An email with a posting link would make the sync call a real job site: never in tests."""
+
+    def refuse(_url: str) -> Posting:
+        raise PostingUnavailableError("test")
+
+    monkeypatch.setattr(postings, "fetch_posting", refuse)
