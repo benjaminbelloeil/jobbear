@@ -9,6 +9,7 @@ import ChipInput from './email/ChipInput'
 import { type Provider, type Scope, type Step, stepsFor } from './email/forwardingSteps'
 import ScreenSketch from './email/ScreenSketch'
 import Icon from './Icon'
+import OutlookMark from './OutlookMark'
 
 const PROVIDERS: { id: Provider; label: string; detail: string; mark: ReactNode }[] = [
   {
@@ -25,7 +26,7 @@ const PROVIDERS: { id: Provider; label: string; detail: string; mark: ReactNode 
     id: 'outlook',
     label: 'Outlook',
     detail: 'Hotmail, Live, Microsoft 365',
-    mark: <Icon name="mail" size={20} className="text-lake" />,
+    mark: <OutlookMark />,
   },
   {
     id: 'other',
@@ -110,6 +111,44 @@ function PasteBox({ text, label }: { text: string; label: string }) {
   )
 }
 
+/** Words to paste one by one: press to copy, and a tick keeps your place in the list. */
+function PasteWords({ words }: { words: string[] }) {
+  const { copied, copy } = useCopy()
+  const [used, setUsed] = useState<ReadonlySet<string>>(new Set())
+  return (
+    <div className="mt-4">
+      <ul className="flex flex-wrap gap-2">
+        {words.map((word) => (
+          <li key={word} className="max-w-full">
+            <button
+              type="button"
+              aria-label={used.has(word) ? `Copy ${word} again` : `Copy ${word}`}
+              onClick={() => {
+                void copy(word, word)
+                setUsed((before) => new Set(before).add(word))
+              }}
+              className={`inline-flex min-h-10 max-w-full items-center gap-2 rounded-control border px-3 text-sm transition-colors ${
+                used.has(word)
+                  ? 'border-pine-200 bg-pine-50 text-pine-700'
+                  : 'border-birch-300 bg-white text-bark hover:border-bark-400'
+              }`}
+            >
+              <Icon name={used.has(word) ? 'check' : 'note'} size={14} className="shrink-0" />
+              <span className="truncate">{word}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="hint tabular-nums">
+        {words.filter((word) => used.has(word)).length} of {words.length} copied
+      </p>
+      <span className="sr-only" aria-live="polite">
+        {copied ? `${copied} copied to the clipboard.` : ''}
+      </span>
+    </div>
+  )
+}
+
 /** The steps, one open at a time. Mounted fresh when the provider or scope changes. */
 function Stepper({ steps, data }: { steps: Step[]; data: Forwarding }) {
   // Coming back with Gmail's confirmation waiting: open the step that needs you.
@@ -183,6 +222,7 @@ function Stepper({ steps, data }: { steps: Step[]; data: Forwarding }) {
                     <div className="min-w-0">
                       <p className="text-sm leading-relaxed text-bark-700">{step.body}</p>
                       {step.paste && <PasteBox {...step.paste} />}
+                      {step.words && <PasteWords words={step.words} />}
                       {step.live && (
                         <div className="mt-4">
                           <LiveStatus kind={step.live} data={data} />
@@ -315,7 +355,7 @@ export function ForwardingGuide({ data, address }: { data: Forwarding; address: 
         <div className="mt-5">
           {scope === 'keywords' ? (
             <ChipInput
-              label="Words to look for in the subject"
+              label="Words to look for in the subject or body"
               values={keywords}
               onChange={setKeywords}
               parse={parseKeywords}

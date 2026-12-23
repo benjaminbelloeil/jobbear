@@ -5,7 +5,8 @@ Intake is forwarding (4.3), so nothing is fetched here: the emails are already i
 (of one account or of all of them, see sync_emails), oldest first, and for each one:
 
     1. Match it to an application (4.4). An email that is already linked keeps its link.
-    2. Classify it (4.2) and store `classification` and `confidence`.
+    2. Classify it (4.2) and store `classification`, `confidence` and the guesses. A sure
+       confirmation of an application nobody typed in adds it (services.email_applications).
     3. If it matched, `should_auto_update` is true, and the transition is allowed, apply
        the status with `change_status(..., EventSource.EMAIL)` and link the event to the
        email (`event.email_id`). An invalid transition is not an error: the email is left
@@ -49,6 +50,7 @@ from app.integrations.matching import match_email
 from app.models import Application, Email, EventSource, User
 from app.schemas.email import EmailSyncResult
 from app.services.billing import access_clause
+from app.services.email_applications import find_or_add
 from app.services.review_queue import is_history, is_settled
 from app.services.status_rules import InvalidTransitionError, change_status
 from app.services.user_settings import chosen_thresholds
@@ -127,18 +129,22 @@ def _apply_status(
 
 def process_email(
     db: Session, email: Email, classify: Classifier, *, threshold: float, now: datetime
-) -> tuple[bool, bool]:
-    """Run one email through the pipeline. Returns (matched, auto_updated). No commit.
+) -> tuple[bool, bool, bool]:
+    """Run one email through the pipeline. Returns (matched, auto_updated, created). No commit.
 
     The classifier runs before anything is written, so if it raises, the email row is
     untouched and the rollback has nothing of ours to undo.
     """
-    application = email.application or match_email(db, email)
+    matched = email.application or match_email(db, email)
     result = classify(email.subject, email.snippet or "")
+    application, created = find_or_add(db, email, matched, result, threshold)
 
     email.application = application
     email.classification = result.classification
     email.confidence = result.confidence
+    email.company_guess = result.company_guess
+    email.position_guess = result.position_guess
+    email.location_guess = result.location_guess
 
     auto_updated = False
     if (
@@ -149,7 +155,7 @@ def process_email(
         auto_updated = _apply_status(db, email, application, result)
 
     email.processed_at = now
-    return application is not None, auto_updated
+    return application is not None, auto_updated, created
 
 
 def needs_review(email: Email, *, auto_updated: bool, threshold: float) -> bool:
@@ -203,7 +209,9 @@ def sync_emails(
         used[email.user_id] += 1  # before the call: one that fails may still be billed
         sure = thresholds.get(email.user_id, threshold)
         try:
-            matched, auto_updated = process_email(db, email, classify, threshold=sure, now=now)
+            matched, auto_updated, created = process_email(
+                db, email, classify, threshold=sure, now=now
+            )
             db.commit()
         except Exception:
             # Broad on purpose: whatever went wrong, this email must stay unprocessed
@@ -222,13 +230,15 @@ def sync_emails(
         consecutive_failures = 0
         result.processed += 1
         result.matched += matched
+        result.created += created
         result.auto_updated += auto_updated
         result.needs_review += needs_review(email, auto_updated=auto_updated, threshold=sure)
 
     logger.info(
-        "Email sync: %d processed, %d auto-updated, %d for review, %d errors, "
+        "Email sync: %d processed, %d added, %d auto-updated, %d for review, %d errors, "
         "%d over the daily limit",
         result.processed,
+        result.created,
         result.auto_updated,
         result.needs_review,
         result.errors,

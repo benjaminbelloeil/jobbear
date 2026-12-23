@@ -45,6 +45,10 @@ class Email(Base):
         Enum(EmailClassification, name="email_classification")
     )
     confidence: Mapped[float | None]
+    # What the AI read in the email. They fill in a new application, by itself or from the Inbox.
+    company_guess: Mapped[str | None] = mapped_column(String(200))
+    position_guess: Mapped[str | None] = mapped_column(String(300))
+    location_guess: Mapped[str | None] = mapped_column(String(200))
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     application: Mapped["Application | None"] = relationship(back_populates="emails")

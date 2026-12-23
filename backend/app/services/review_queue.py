@@ -29,7 +29,7 @@ the same email run one after the other. The second one then sees `reviewed_at` a
 instead of both passing the check and writing two status events.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -44,6 +44,7 @@ from app.models import (
     EventSource,
     StatusEvent,
 )
+from app.services.email_applications import add_application
 from app.services.status_rules import change_status
 from app.services.user_settings import effective_threshold
 
@@ -185,6 +186,38 @@ def apply_review(
         event.email_id = email.id
 
     email.application = application
+    email.reviewed_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(email)
+    return email
+
+
+def add_from_review(
+    db: Session,
+    user_id: int,
+    email_id: int,
+    *,
+    company: str,
+    position: str,
+    location: str | None = None,
+    applied_at: date | None = None,
+) -> Email:
+    """Add the application this email is about, then move it to the status the email implies."""
+    email = _get_open_email(db, user_id, email_id)
+    application = add_application(
+        db,
+        email,
+        company_name=company,
+        position=position,
+        location=location or None,
+        applied_at=applied_at,
+    )
+    implied = status_for_classification(email.classification) if email.classification else None
+    if implied is not None:
+        event = change_status(
+            db, application, implied, source=EventSource.EMAIL, occurred_at=email.received_at
+        )
+        event.email_id = email.id
     email.reviewed_at = datetime.now(UTC)
     db.commit()
     db.refresh(email)

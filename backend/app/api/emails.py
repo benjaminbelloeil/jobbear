@@ -7,13 +7,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, 
 from app.api.deps import CurrentUser, DbSession
 from app.config import settings
 from app.integrations.classifier import ClassifierConfigError
-from app.jobs.scheduler import SyncAlreadyRunningError, run_email_sync
+from app.jobs.scheduler import SyncAlreadyRunningError, run_email_sync, sort_soon
 from app.schemas.email import (
     EmailActivity,
     EmailRead,
     EmailSyncResult,
     InboundEmail,
     InboundEmailResult,
+    ReviewAddRequest,
     ReviewApplyRequest,
 )
 from app.services.email_activity import email_activity
@@ -30,6 +31,7 @@ from app.services.review_queue import (
     ApplicationNotFoundError,
     EmailNotFoundError,
     NoApplicationError,
+    add_from_review,
     apply_review,
     dismiss_review,
     list_review_queue,
@@ -100,6 +102,7 @@ def receive_inbound_email(
     if email is None:
         response.status_code = status.HTTP_200_OK
         return InboundEmailResult(stored=False)
+    sort_soon()
     return InboundEmailResult(stored=True, id=email.id)
 
 
@@ -180,6 +183,32 @@ def apply_email(
     except (NoApplicationError, InvalidTransitionError) as e:
         # 422 like POST /applications/{id}/status, so the frontend handles both the same way.
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
+    return EmailRead.model_validate(email)
+
+
+@router.post(
+    "/{email_id}/application",
+    response_model=EmailRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        404: {"description": "Email not found."},
+        409: {"description": "Email already reviewed; nothing changed."},
+    },
+)
+def add_application_from_email(
+    email_id: int, payload: ReviewAddRequest, db: DbSession, user: CurrentUser
+) -> EmailRead:
+    """Add the application an email is about: the Inbox's "Add application" button.
+
+    The company is created if it's new, and the application moves to the status the email
+    implies (an interview invite puts it in INTERVIEWING).
+    """
+    try:
+        email = add_from_review(db, user.id, email_id, **payload.model_dump())
+    except EmailNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except AlreadyReviewedError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     return EmailRead.model_validate(email)
 
 

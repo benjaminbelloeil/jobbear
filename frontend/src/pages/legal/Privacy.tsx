@@ -97,7 +97,8 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <strong>Your job search:</strong> the companies, applications, notes and status history
-            you enter, import, or get from email.
+            you enter, import, or get from email, plus the job descriptions and resumes (PDF) you
+            save. Resumes and job descriptions are never sent to the AI.
           </li>
           <li>
             <strong>Emails you forward:</strong> sender, reply-to address, subject, date, text,
@@ -140,13 +141,15 @@ const SECTIONS: LegalSection[] = [
         <p>
           For each saved email, the AI gets the{' '}
           <strong>subject and the first 500 characters</strong>, with links removed. It answers with
-          a label such as “rejection” or “interview”, how sure it is, and which company it thinks
-          wrote. It doesn’t get the rest of the email, your notes, or your other applications.
+          a label such as “rejection” or “interview”, how sure it is, and the company, job title and
+          location it read there. It doesn’t get the rest of the email, your notes, or your other
+          applications.
         </p>
         <p>
-          If the AI is sure enough, JobBear changes that application’s status by itself. Otherwise
-          the email waits in your inbox for you to decide. You choose how sure it must be in
-          Settings, and you can change any status by hand.
+          If the AI is sure enough, JobBear changes that application’s status by itself, or adds the
+          application when the email confirms you applied. Otherwise the email waits in your inbox
+          for you to decide. You choose how sure it must be in Settings, and you can change any
+          status by hand.
         </p>
         <p>
           We use Google’s Gemini API or Anthropic’s Claude API. Customers’ emails only go through

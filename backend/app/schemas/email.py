@@ -1,8 +1,16 @@
 import hashlib
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
 from app.integrations.email_parsing import decode_header_text
 from app.models.enums import ApplicationStatus, EmailClassification
@@ -22,6 +30,9 @@ class EmailRead(BaseModel):
     received_at: datetime
     classification: EmailClassification | None
     confidence: float | None
+    company_guess: str | None
+    position_guess: str | None
+    location_guess: str | None
     reviewed_at: datetime | None
     processed_at: datetime | None
 
@@ -33,6 +44,7 @@ class EmailSyncResult(BaseModel):
     fetch_error: why the Gmail fetch failed, if it did; the stored emails are still processed.
     processed: emails that went through the pipeline and got `processed_at`.
     matched: of those, linked to an application.
+    created: of the matched ones, applications added from a confirmation email.
     auto_updated: of those, the status was changed without asking.
     needs_review: of those, left for the review queue.
     errors: emails that failed and stay unprocessed; the next pass retries them.
@@ -43,6 +55,7 @@ class EmailSyncResult(BaseModel):
     fetched: int = 0
     processed: int = 0
     matched: int = 0
+    created: int = 0
     auto_updated: int = 0
     needs_review: int = 0
     errors: int = 0
@@ -158,3 +171,13 @@ class ReviewApplyRequest(BaseModel):
 
     application_id: int | None = None
     to_status: ApplicationStatus | None = None
+
+
+class ReviewAddRequest(BaseModel):
+    """Body of POST /emails/{id}/application: the details, as the user left them."""
+
+    company: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    position: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    # The day the email arrived when left out.
+    applied_at: date | None = None

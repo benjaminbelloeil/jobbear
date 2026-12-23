@@ -140,7 +140,7 @@ export function needsYouFrom(
 }
 
 /**
- * "Going quiet": applications still in APPLIED, longest silence first. Silence is counted the
+ * Applications still in APPLIED, longest silence first. Silence is counted the
  * way the ghosting job counts it: from the last activity, or the application date if none.
  */
 export function goingQuietFrom(apps: Application[], now: Date, limit = 5): QuietItem[] {
@@ -155,6 +155,15 @@ export function goingQuietFrom(apps: Application[], now: Date, limit = 5): Quiet
     .sort((a, b) => b.daysQuiet - a.daysQuiet)
     .slice(0, limit)
 }
+
+/**
+ * The ones worth a look: at least halfway to being marked ghosted. Before that an application
+ * isn't going quiet, it is just new.
+ */
+export const quietFromDay = (ghostAfterDays: number) => Math.ceil(ghostAfterDays / 2)
+
+export const nearlyGhosted = (items: QuietItem[], ghostAfterDays: number) =>
+  items.filter((item) => item.daysQuiet >= quietFromDay(ghostAfterDays))
 
 /**
  * Up to three plain sentences about what works, built only from the numbers the API returns.

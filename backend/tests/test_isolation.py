@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Application, ApplicationStatus, Company, Email, User
+from app.models import Application, ApplicationStatus, Company, Email, Resume, User
 from app.services.auth import create_access_token
 
 NOW = datetime(2026, 12, 16, tzinfo=UTC)
@@ -56,9 +56,17 @@ def alices(db_session: Session, alice: User) -> dict[str, int]:
         received_at=NOW,
         processed_at=NOW,
     )
-    db_session.add_all([company, application, email])
+    resume = Resume(
+        user_id=alice.id, name="Backend", file_name="cv.pdf", size_bytes=5, data=b"%PDF-"
+    )
+    db_session.add_all([company, application, email, resume])
     db_session.commit()
-    return {"company": company.id, "application": application.id, "email": email.id}
+    return {
+        "company": company.id,
+        "application": application.id,
+        "email": email.id,
+        "resume": resume.id,
+    }
 
 
 @pytest.mark.parametrize(
@@ -74,6 +82,10 @@ def alices(db_session: Session, alice: User) -> dict[str, int]:
         ("DELETE", "/companies/{company}", None),
         ("POST", "/emails/{email}/apply", {"application_id": None}),
         ("POST", "/emails/{email}/dismiss", None),
+        ("POST", "/emails/{email}/application", {"company": "X", "position": "Y"}),
+        ("PATCH", "/resumes/{resume}", None),
+        ("GET", "/resumes/{resume}/file", None),
+        ("DELETE", "/resumes/{resume}", None),
     ],
 )
 def test_another_users_rows_are_not_found(

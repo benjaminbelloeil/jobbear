@@ -22,7 +22,7 @@ from app.integrations.classifier import Classifier, ClassifierConfigError
 from app.integrations.gmail_client import GmailNotConnectedError
 from app.jobs import scheduler
 from app.main import app
-from app.models import Application, ApplicationStatus, SyncRun, User
+from app.models import Application, ApplicationStatus, Email, SyncRun, User
 from app.schemas.email import EmailSyncResult
 from app.services.gmail_sync import GmailFetchResult
 from tests.test_email_sync import INTERVIEW, fake_classifier, make_email
@@ -85,6 +85,7 @@ def test_sync_now_returns_the_sync_result(
         "fetch_error": None,
         "processed": 1,
         "matched": 1,
+        "created": 0,
         "auto_updated": 1,
         "needs_review": 0,
         "errors": 0,
@@ -457,3 +458,57 @@ def test_the_schedule_waits_for_a_click_instead_of_skipping(
 
     assert "skipped" not in caplog.text
     assert not scheduler._sync_lock.locked()
+
+
+# --- Sorting an email as soon as it arrives ---
+
+
+def test_arriving_emails_share_one_pass_a_few_seconds_later(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sched = scheduler.create_scheduler()
+    sched.start(paused=True)
+    monkeypatch.setattr(scheduler, "active_scheduler", sched)
+    try:
+        for _ in range(3):
+            scheduler.sort_soon()
+        jobs = [job for job in sched.get_jobs() if job.id == scheduler.NEW_EMAIL_JOB_ID]
+        assert len(jobs) == 1
+        assert jobs[0].func is scheduler.sort_new_email
+        # A second pass may queue behind a running one, whose list was read too early.
+        assert jobs[0].max_instances == 2
+    finally:
+        sched.shutdown(wait=False)
+
+
+def test_storing_an_email_asks_for_a_pass_and_a_duplicate_does_not(
+    anon_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[bool] = []
+    monkeypatch.setattr("app.api.emails.sort_soon", lambda: asked.append(True))
+    monkeypatch.setattr(settings, "inbound_email_secret", "s")
+    payload = {
+        "message_id": "<new@example.com>",
+        "sender": "a@b.com",
+        "received_at": "2026-12-23T10:00:00Z",
+    }
+    for _ in range(2):
+        anon_client.post("/emails/inbound", json=payload, headers={"X-Inbound-Secret": "s"})
+    assert asked == [True]
+
+
+def test_sorting_new_email_is_not_the_servers_scheduled_sync(
+    sync_db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It must not fetch Gmail, nor count as "Last sync" and hide a stopped schedule."""
+    make_email(sync_db, "Interview invitation")
+    monkeypatch.setattr(scheduler, "make_classifier", lambda _s: fake_classifier(INTERVIEW)[0])
+
+    def must_not_fetch(*_args: object) -> tuple[int, str | None]:
+        raise AssertionError("Gmail belongs to the scheduled sync")
+
+    monkeypatch.setattr(scheduler, "fetch_gmail_now", must_not_fetch)
+    scheduler.sort_new_email()
+
+    assert sync_db.scalars(select(Email.processed_at)).one() is not None
+    assert sync_db.scalars(select(SyncRun)).all() == []

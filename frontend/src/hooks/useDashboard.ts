@@ -1,5 +1,11 @@
 import type { Insight } from '../components/InsightList'
-import { GHOST_AFTER_DAYS, goingQuietFrom, insightsFrom, needsYouFrom } from '../lib/dashboard'
+import {
+  GHOST_AFTER_DAYS,
+  goingQuietFrom,
+  insightsFrom,
+  nearlyGhosted,
+  needsYouFrom,
+} from '../lib/dashboard'
 import { isDemo } from '../mode'
 import {
   sampleGoals,
@@ -57,14 +63,18 @@ export function useGoingQuiet() {
   const quiet = isDemo()
     ? sampleGoingQuiet
     : goingQuietFrom(query.data?.items ?? [], new Date(), Infinity)
+  const ghostAfterDays = preferences.data?.ghosted_after_days ?? GHOST_AFTER_DAYS
   return {
     isPending: query.isPending,
     error: query.error,
     refetch: query.refetch,
-    items: quiet.slice(0, GOING_QUIET_SHOWN),
+    /** Halfway to the cut-off or further: what the dashboard shows. */
+    items: nearlyGhosted(quiet, ghostAfterDays).slice(0, GOING_QUIET_SHOWN),
+    /** The longest silences, however short: Settings measures them against its sliders. */
+    quietest: quiet.slice(0, GOING_QUIET_SHOWN),
     /** Days of silence for every application still waiting, longest first. */
     daysQuiet: quiet.map((item) => item.daysQuiet),
-    ghostAfterDays: preferences.data?.ghosted_after_days ?? GHOST_AFTER_DAYS,
+    ghostAfterDays,
   }
 }
 

@@ -14,13 +14,29 @@ export const HIRING_SENDERS = [
   'smartrecruiters.com',
 ]
 
+/**
+ * Looked for in the subject and the body, so they are phrases: "interview" alone would also
+ * match newsletters and private mail. Each one is typed into Outlook by hand, so none repeats
+ * what a shorter one already catches ("received your application" contains "your application").
+ */
 export const DEFAULT_KEYWORDS = [
   'your application',
   'thank you for applying',
+  'thanks for applying',
   'application received',
-  'interview',
-  'assessment',
+  'you applied',
+  'thank you for your interest',
+  'interview invitation',
+  'interview with',
+  'schedule an interview',
+  'phone screen',
+  'online assessment',
+  'coding challenge',
+  'hiring team',
+  'talent acquisition',
+  'other candidates',
   'job offer',
+  'offer letter',
 ]
 
 /** "Interview,  your application," → ['Interview', 'your application']. Order kept, no repeats. */
@@ -43,9 +59,9 @@ export function parseKeywords(text: string): string[] {
     })
 }
 
-/** For Gmail's "Has the words" box: from a hiring tool, or any of the words in the subject. */
+/** For Gmail's "Has the words" box: from a hiring tool, or any of the words anywhere. */
 export function gmailFilter(keywords: string[]): string {
   const from = `from:(${HIRING_SENDERS.join(' OR ')})`
   if (keywords.length === 0) return from
-  return `${from} OR subject:(${keywords.map((word) => `"${word}"`).join(' OR ')})`
+  return [from, ...keywords.map((word) => `"${word}"`)].join(' OR ')
 }

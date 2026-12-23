@@ -14,6 +14,7 @@ from app.models.enums import (
 from app.models.pass_purchase import PassPurchase
 from app.models.pass_renewal import PassRenewal
 from app.models.preferences import Preferences
+from app.models.resume import Resume
 from app.models.status_event import StatusEvent
 from app.models.sync_checkpoint import SyncCheckpoint
 from app.models.sync_run import SyncRun
@@ -32,6 +33,7 @@ __all__ = [
     "PassPurchase",
     "PassRenewal",
     "Preferences",
+    "Resume",
     "StatusEvent",
     "SyncCheckpoint",
     "SyncRun",

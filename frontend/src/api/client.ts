@@ -87,6 +87,8 @@ interface RequestOptions {
   body?: unknown
   query?: Query
   signal?: AbortSignal
+  /** Read the answer as a file instead of JSON. */
+  asBlob?: boolean
 }
 
 function buildUrl(path: string, query?: Query): string {
@@ -140,12 +142,14 @@ async function request<T>(method: string, path: string, options: RequestOptions 
   }
 
   if (response.status === 204) return undefined as T
+  if (options.asBlob) return (await response.blob()) as T
   return (await response.json()) as T
 }
 
 export const api = {
   get: <T>(path: string, options?: Omit<RequestOptions, 'body'>) =>
     request<T>('GET', path, options),
+  blob: (path: string) => request<Blob>('GET', path, { asBlob: true }),
   post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'body'>) =>
     request<T>('POST', path, { ...options, body }),
   patch: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'body'>) =>

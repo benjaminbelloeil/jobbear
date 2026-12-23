@@ -62,15 +62,55 @@ describe('Inbox actions', () => {
     expect(sent).toEqual({ application_id: 5, to_status: 'OA' })
   })
 
-  it('asks which application before applying an unmatched email', async () => {
+  it('offers to add an unmatched email as an application, filled in', async () => {
+    let sent: unknown
+    mockFetch({
+      'GET /emails/review': () => ({
+        body: sent ? [] : [makeEmail({ id: 2, subject: 'Hi there', company_guess: 'Nimbus Labs' })],
+      }),
+      'GET /applications': apps,
+      'POST /emails/2/application': (body) => {
+        sent = body
+        return { status: 201, body: makeEmail({ id: 2, reviewed_at: '2026-12-15T10:00:00Z' }) }
+      },
+    })
+    renderWithProviders(<Inbox />)
+    expect(await screen.findByLabelText('Company')).toHaveValue('Nimbus Labs')
+    // The email didn't say the role, so that is the one thing asked for.
+    fireEvent.click(screen.getByRole('button', { name: 'Add application' }))
+    expect(screen.getByText('Add the job title.')).toBeInTheDocument()
+    expect(sent).toBeUndefined()
+
+    fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'Backend Engineer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add application' }))
+    await waitFor(() => expect(screen.queryByText('Hi there')).not.toBeInTheDocument())
+    expect(sent).toMatchObject({ company: 'Nimbus Labs', position: 'Backend Engineer' })
+  })
+
+  it('can still link an unmatched email to an existing application', async () => {
     const fetchMock = mockFetch({
       'GET /emails/review': { body: [makeEmail({ id: 2, subject: 'Hi there' })] },
       'GET /applications': apps,
     })
     renderWithProviders(<Inbox />)
-    fireEvent.click(await screen.findByRole('button', { name: /Apply to application/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /one I already have/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Apply to application/ }))
     expect(screen.getByText('Pick the application this email is about.')).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+  })
+
+  it('waits for the AI instead of asking about an email it has not read', async () => {
+    mockFetch({
+      'GET /emails/review': {
+        body: [makeEmail({ classification: null, confidence: null, processed_at: null })],
+      },
+      'GET /applications': apps,
+    })
+    renderWithProviders(<Inbox />)
+    expect(await screen.findByText('Not read yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add application' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Do it myself' }))
+    expect(screen.getByRole('button', { name: 'Add application' })).toBeInTheDocument()
   })
 
   it('dismisses an email', async () => {

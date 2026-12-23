@@ -19,10 +19,12 @@ import { DashboardEmpty } from '../components/states/empties'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { DashboardSkeleton } from '../components/states/skeletons'
+import { useAccount } from '../hooks/useAccount'
 import { useGoingQuiet, useInsights, useNeedsYou } from '../hooks/useDashboard'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import { useSourceStats, useStatsSummary, useWeeklyStats } from '../hooks/useStats'
-import { toMetrics, toStatusCounts } from '../lib/dashboard'
+import { quietFromDay, toMetrics, toStatusCounts } from '../lib/dashboard'
+import { firstNameOf } from '../lib/firstName'
 
 /** Arrival order for the dashboard's one entrance (see .dash-in in index.css). */
 const order = (i: number) => ({ '--i': i }) as CSSProperties
@@ -94,6 +96,8 @@ export default function Dashboard() {
   const reviewQueue = useReviewQueue()
   const needsYou = useNeedsYou()
   const goingQuiet = useGoingQuiet()
+  const account = useAccount()
+  const firstName = account.data && firstNameOf(account.data)
   const insights = useInsights(summary.data, sources.data, weekly.data)
 
   const waiting = reviewQueue.data?.length ?? 0
@@ -115,7 +119,10 @@ export default function Dashboard() {
           <div className="min-w-0">
             {/* The sky follows the clock: sunrise, sun, sunset, then the moon. */}
             <h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
-              {greeting(now.getHours())}
+              <span className="min-w-0 wrap-break-word">
+                {greeting(now.getHours())}
+                {firstName && `, ${firstName}`}
+              </span>
               <SkyMark phase={skyPhase(now.getHours())} size={40} className="-my-2" />
             </h1>
             {/* Two different kinds of line: the date is quiet metadata, the to-do count is
@@ -230,7 +237,11 @@ export default function Dashboard() {
                     ghostAfterDays={goingQuiet.ghostAfterDays}
                   />
                 ) : (
-                  <p className="py-6 text-sm text-bark-500">Nothing is waiting on a first reply.</p>
+                  <p className="py-6 text-sm text-bark-500">
+                    {goingQuiet.daysQuiet.length === 0
+                      ? 'Nothing is waiting on a first reply.'
+                      : `Nothing has been quiet for long. An application shows up here after ${quietFromDay(goingQuiet.ghostAfterDays)} days without a reply.`}
+                  </p>
                 )}
               </PanelData>
             </Panel>

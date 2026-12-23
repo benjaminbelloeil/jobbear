@@ -10,6 +10,7 @@ import type {
   Company,
   Email,
   EmailSyncResult,
+  ReviewAddRequest,
   ReviewApplyRequest,
   StatusChangeRequest,
 } from '../types'
@@ -56,6 +57,7 @@ export function useCreateApplication() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       // New total, new week count, new source row.
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
   })
 }
@@ -74,6 +76,7 @@ export function useUpdateApplication(id: number) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       // The source or the date may have changed, and both feed the stats.
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
   })
 }
@@ -91,6 +94,7 @@ export function useChangeStatus(id: number) {
       // Its timeline gained a row, the lists show the new status, the rates moved.
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
   })
 }
@@ -123,6 +127,28 @@ export function useApplyEmail() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
+    },
+    onError: (error) => refreshIfAlreadyReviewed(queryClient, error),
+  })
+}
+
+/** POST /emails/{id}/application: add the application an email is about (Inbox). */
+export function useAddFromEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      ({ emailId, body }: { emailId: number; body: ReviewAddRequest }) =>
+        api.post<Email>(`/emails/${emailId}/application`, body),
+      ({ emailId, body }) => demoApi.addFromEmail(emailId, body),
+    ),
+    onSuccess: (email: Email) => {
+      removeFromQueue(queryClient, email.id)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
     onError: (error) => refreshIfAlreadyReviewed(queryClient, error),
   })
@@ -160,6 +186,7 @@ export function useSyncEmails() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
   })
 }

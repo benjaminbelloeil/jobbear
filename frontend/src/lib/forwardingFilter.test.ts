@@ -17,7 +17,7 @@ describe('parseKeywords', () => {
 describe('gmailFilter', () => {
   it('quotes each word, so phrases stay together', () => {
     expect(gmailFilter(['interview', 'job offer'])).toBe(
-      `from:(${HIRING_SENDERS.join(' OR ')}) OR subject:("interview" OR "job offer")`,
+      `from:(${HIRING_SENDERS.join(' OR ')}) OR "interview" OR "job offer"`,
     )
   })
 

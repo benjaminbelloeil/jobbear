@@ -14,6 +14,8 @@ export interface Step {
   sketch?: Sketch
   /** Text this step asks you to paste. */
   paste?: { text: string; label: string }
+  /** Words to paste one at a time, for apps that take a single entry per box. */
+  words?: string[]
   /** Steps that watch for something to arrive, drawn from GET /forwarding. */
   live?: 'confirm' | 'arrival'
 }
@@ -44,7 +46,6 @@ export function stepsFor(
   keywords: string[],
 ): Step[] {
   const pasteAddress = { text: address, label: 'Copy address' }
-  const pasteWords = { text: keywords.join(', '), label: 'Copy words' }
   const test = testStep(scope, keywords)
 
   if (provider === 'gmail') {
@@ -148,44 +149,9 @@ export function stepsFor(
   }
 
   if (provider === 'outlook') {
-    if (scope === 'all')
-      return [
-        {
-          title: 'Turn on forwarding',
-          body: (
-            <>
-              On outlook.com or in the Outlook app, open <On>Settings</On>, <On>Mail</On>, then{' '}
-              <On>Forwarding</On>. Turn on <On>Enable forwarding</On> and paste this in. If it says
-              forwarding is turned off, your work or school has blocked it: use a personal address.
-            </>
-          ),
-          paste: pasteAddress,
-          sketch: {
-            path: ['Settings', 'Mail', 'Forwarding'],
-            rows: [
-              { kind: 'choice', label: 'Enable forwarding', on: true, hot: true },
-              { kind: 'field', label: 'Forward my email to', value: address, hot: true },
-            ],
-          },
-        },
-        {
-          title: 'Keep your own copy',
-          body: (
-            <>
-              Tick <On>Keep a copy of forwarded messages</On>, so nothing leaves your inbox, then
-              press <On>Save</On>.
-            </>
-          ),
-          sketch: {
-            path: ['Settings', 'Mail', 'Forwarding'],
-            rows: [
-              { kind: 'choice', label: 'Keep a copy of forwarded messages', on: true, hot: true },
-              { kind: 'button', label: 'Save', hot: true },
-            ],
-          },
-        },
-        test,
-      ]
+    // One path for both choices: outlook.com's own Forwarding page is missing or locked on
+    // many accounts, and a rule can send everything too.
+    const everything = scope === 'all'
     return [
       {
         title: 'Add a rule',
@@ -203,30 +169,53 @@ export function stepsFor(
           ],
         },
       },
+      everything
+        ? {
+            title: 'Choose every message',
+            body: (
+              <>
+                Under <On>Add a condition</On>, choose <On>Apply to all messages</On>. It’s near the
+                end of the list.
+              </>
+            ),
+            sketch: {
+              path: ['Settings', 'Mail', 'Rules'],
+              rows: [
+                { kind: 'text', label: 'Add a condition' },
+                { kind: 'field', label: 'Condition', value: 'Apply to all messages', hot: true },
+              ],
+            },
+          }
+        : {
+            title: 'Tell it what to look for',
+            body: (
+              <>
+                Under <On>Add a condition</On>, choose <On>Subject or body includes</On>. Outlook
+                takes one entry at a time: copy one, paste it, press Enter, then do the next. The
+                ones you’ve copied get a tick.
+              </>
+            ),
+            words: keywords,
+            sketch: {
+              path: ['Settings', 'Mail', 'Rules'],
+              rows: [
+                { kind: 'text', label: 'Add a condition' },
+                {
+                  kind: 'field',
+                  label: 'Subject or body includes',
+                  value: keywords[0] ?? '',
+                  hot: true,
+                },
+              ],
+            },
+          },
       {
-        title: 'Tell it what to look for',
-        body: (
-          <>
-            Under <On>Add a condition</On>, choose <On>Subject includes</On>. Add these one at a
-            time, pressing Enter after each.
-          </>
-        ),
-        paste: pasteWords,
-        sketch: {
-          path: ['Settings', 'Mail', 'Rules'],
-          rows: [
-            { kind: 'text', label: 'Add a condition' },
-            { kind: 'field', label: 'Subject includes', value: keywords.join(', '), hot: true },
-          ],
-        },
-      },
-      {
-        title: 'Forward the matches',
+        title: everything ? 'Forward to JobBear' : 'Forward the matches',
         body: (
           <>
             Under <On>Add an action</On>, choose <On>Forward to</On>, paste your address and press{' '}
-            <On>Save</On>. If Outlook refuses, your work or school has blocked forwarding: use a
-            personal address.
+            <On>Save</On>. Your own copy stays in your inbox. If Outlook refuses, your work or
+            school has blocked forwarding: use a personal address.
           </>
         ),
         paste: pasteAddress,
@@ -265,8 +254,8 @@ export function stepsFor(
       ? [
           {
             title: 'Match these words',
-            body: <>Make a rule for when the subject contains any of them.</>,
-            paste: pasteWords,
+            body: <>Make a rule for when the subject or body contains any of them.</>,
+            words: keywords,
           },
         ]
       : []),

@@ -2,7 +2,7 @@
 
 Every email ends up in exactly one place, so the parts always add up to the total:
 
-    updated  the AI changed an application's status by itself
+    updated  the AI changed an application's status, or added the application, by itself
     asked    it needed the user: waiting in the Inbox now, or already decided by them
     filed    read, and there was nothing to change (a receipt, or not about a job)
     unread   stored but not read yet: the next sync picks it up

@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models import Application, Company
 from app.models.status_event import StatusEvent
 
 
@@ -190,3 +191,48 @@ def test_list_page_past_end_is_empty(client: TestClient) -> None:
     data = response.json()
     assert data["items"] == []
     assert data["total"] == 3
+
+
+# --- The job description ---
+
+
+def test_the_posting_is_saved_with_the_application_and_left_out_of_the_list(
+    client: TestClient, company: Company
+) -> None:
+    body = {
+        "company_id": company.id,
+        "position": "Engineer",
+        "applied_at": "2026-12-01",
+        "posting_text": "  What you'll do\n- Build APIs  ",
+    }
+    created = client.post("/applications", json=body).json()
+
+    assert created["posting_text"] == "What you'll do\n- Build APIs"
+    assert created["posting_saved_at"] is not None
+    detail = client.get(f"/applications/{created['id']}").json()
+    assert detail["posting_text"] == created["posting_text"]
+    assert "posting_text" not in client.get("/applications").json()["items"][0]
+
+
+def test_the_posting_can_be_added_kept_and_cleared_later(
+    client: TestClient, application: Application
+) -> None:
+    url = f"/applications/{application.id}"
+    assert client.get(url).json()["posting_saved_at"] is None
+
+    added = client.patch(url, json={"posting_text": "Build APIs"}).json()
+    assert added["posting_text"] == "Build APIs"
+    assert added["posting_saved_at"] is not None
+
+    # Editing something else, or sending the same text, keeps the day it was saved.
+    for change in ({"position": "Dev"}, {"posting_text": "Build APIs"}):
+        kept = client.patch(url, json=change).json()
+        assert kept["posting_saved_at"] == added["posting_saved_at"]
+
+    cleared = client.patch(url, json={"posting_text": "  "}).json()
+    assert (cleared["posting_text"], cleared["posting_saved_at"]) == (None, None)
+
+
+def test_a_posting_has_a_length_limit(client: TestClient, application: Application) -> None:
+    response = client.patch(f"/applications/{application.id}", json={"posting_text": "x" * 30_001})
+    assert response.status_code == 422

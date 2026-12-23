@@ -7,6 +7,7 @@ too; deletion follows by itself, because every such foreign key is ON DELETE CAS
 """
 
 import logging
+from base64 import b64encode
 from datetime import datetime
 from typing import Any
 
@@ -14,7 +15,16 @@ from sqlalchemy import delete, inspect, select
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.models import Application, Company, Email, PassPurchase, PassRenewal, StatusEvent, User
+from app.models import (
+    Application,
+    Company,
+    Email,
+    PassPurchase,
+    PassRenewal,
+    Resume,
+    StatusEvent,
+    User,
+)
 from app.models.preferences import Preferences
 from app.models.user import LoginToken, NoAccountNotice
 from app.services.billing import PaymentProvider, stop_renewal_for_deletion
@@ -71,6 +81,11 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
             for row in db.scalars(
                 select(Application).where(Application.user_id == mine).order_by(Application.id)
             )
+        ],
+        # The PDF as base64: JSON has no way to hold bytes.
+        "resumes": [
+            {**_row(row), "data": b64encode(row.data).decode("ascii")}
+            for row in db.scalars(select(Resume).where(Resume.user_id == mine).order_by(Resume.id))
         ],
         "status_events": [_row(row) for row in db.scalars(events)],
         "emails": [

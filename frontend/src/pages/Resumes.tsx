@@ -1,22 +1,31 @@
-import { useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import RateTable from '../components/charts/RateTable'
-import EmptyState from '../components/EmptyState'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
+import { pdfProblem } from '../components/resume/pdfFile'
+import ResumeUploadButton from '../components/resume/ResumeUploadButton'
+import { ResumesEmpty } from '../components/states/empties'
+import ErrorPanel from '../components/states/ErrorPanel'
+import PageState from '../components/states/PageState'
+import { ResumesSkeleton } from '../components/states/skeletons'
 import StatusBadge from '../components/StatusBadge'
+import { useApplications } from '../hooks/useApplications'
 import {
-  sampleApplications,
-  sampleResumeByApplication,
-  sampleResumes,
-  type SampleResume,
-} from '../sample/data'
+  type ResumeChanges,
+  useDeleteResume,
+  useDownloadResume,
+  useResumes,
+  useUpdateResume,
+} from '../hooks/useResumes'
+import { errorMessage } from '../lib/apiErrors'
 import { compareRates, MIN_TO_COMPARE } from '../lib/evidence'
-import { isDemo } from '../mode'
+import type { Resume } from '../types'
 
 const plainDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
+const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const percent = (rate: number) => `${Math.round(rate * 100)}%`
 
 /** A tiny drawn page: a name line, then text lines of different lengths. */
@@ -47,7 +56,7 @@ function VersionCard({
   selected,
   onSelect,
 }: {
-  resume: SampleResume
+  resume: Resume
   best: boolean
   selected: boolean
   onSelect: () => void
@@ -82,13 +91,15 @@ function VersionCard({
         <span
           className={`font-display text-3xl font-extrabold tracking-tight tabular-nums ${best ? 'text-honey' : ''}`}
         >
-          {percent(resume.response_rate)}
+          {resume.applications === 0 ? 'Not sent yet' : percent(resume.response_rate)}
         </span>
-        <span className={`text-sm ${best ? 'text-birch-300' : 'text-bark-500'}`}>
-          replies, {resume.applications} sent
-        </span>
+        {resume.applications > 0 && (
+          <span className={`text-sm ${best ? 'text-birch-300' : 'text-bark-500'}`}>
+            replies, {resume.applications} sent
+          </span>
+        )}
       </span>
-      {tooFew && (
+      {tooFew && resume.applications > 0 && (
         <span className={`mt-1 text-xs ${best ? 'text-birch-300' : 'text-bark-500'}`}>
           Too few sends to compare yet
         </span>
@@ -101,11 +112,8 @@ function VersionCard({
  * The road from sending to an interview for one version: three bars on one scale, so the
  * drop-off reads at a glance. A tick on the replies bar marks your average across versions.
  */
-function Funnel({ resume, average }: { resume: SampleResume; average: number }) {
-  // TODO(me): use the counts the API returns instead of rate × sent.
-  const sent = resume.applications
-  const replies = Math.round(resume.response_rate * sent)
-  const interviews = Math.round(resume.interview_rate * sent)
+function Funnel({ resume, average }: { resume: Resume; average: number }) {
+  const { applications: sent, replies, interviews } = resume
   const steps = [
     { label: 'Sent', count: sent, share: 1, bar: 'bg-bark', note: 'applications sent with it' },
     {
@@ -175,17 +183,164 @@ function Funnel({ resume, average }: { resume: SampleResume; average: number }) 
 
 const companyInitial = (name = '') => name.trim().charAt(0).toUpperCase() || '?'
 
+/** Rename a version, swap its PDF, or delete it. */
+function EditVersion({
+  resume,
+  onDone,
+  onDeleted,
+}: {
+  resume: Resume
+  onDone: () => void
+  onDeleted: () => void
+}) {
+  const update = useUpdateResume(resume.id)
+  const remove = useDeleteResume(resume.id)
+  const [name, setName] = useState(resume.name)
+  const [file, setFile] = useState<File | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [problem, setProblem] = useState('')
+  const nameInput = useRef<HTMLInputElement>(null)
+  const busy = update.isPending || remove.isPending
+
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    const found = name.trim() ? (file && pdfProblem(file)) || '' : 'Give this version a name.'
+    setProblem(found)
+    if (found) {
+      if (!name.trim()) nameInput.current?.focus()
+      return
+    }
+    const changes: ResumeChanges = {}
+    if (name.trim() !== resume.name) changes.name = name.trim()
+    if (file) changes.file = file
+    if (Object.keys(changes).length === 0) return onDone()
+    update.mutate(changes, { onSuccess: onDone })
+  }
+  const failed = update.error ?? remove.error
+  const message = problem || (failed ? errorMessage(failed, 'That didn’t work. Try again.') : '')
+  const sent = resume.applications
+
+  return (
+    <form
+      aria-label={`Edit ${resume.name}`}
+      noValidate
+      className="view-in border-y border-birch-200 bg-birch px-5 py-5 sm:px-6"
+      onSubmit={save}
+    >
+      <div className="grid gap-5 md:grid-cols-2">
+        <label className="block">
+          <span className="label">Version name</span>
+          <span className="field-group mt-1.5">
+            <Icon name="note" size={17} className="field-icon" />
+            <input
+              ref={nameInput}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+              maxLength={80}
+              aria-invalid={problem && !name.trim() ? true : undefined}
+              className="field bg-birch-50"
+            />
+          </span>
+          <span className="hint mt-1.5 block">How it shows up across JobBear.</span>
+        </label>
+        <div>
+          <span className="label" id="replace-label">
+            The PDF
+          </span>
+          <label className="mt-1.5 flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-dashed border-bark-400 bg-birch-50 px-3.5 py-2.5 transition-colors hover:border-bark hover:bg-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-bark has-focus-visible:outline-solid">
+            <Icon name="upload" size={17} className="text-bark-500" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">
+                {file ? file.name : `Replace ${resume.file_name}`}
+              </span>
+              <span className="block text-xs text-bark-500">PDF, up to 5 MB</span>
+            </span>
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              aria-labelledby="replace-label"
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null)
+                setProblem('')
+              }}
+              className="sr-only"
+            />
+          </label>
+          <span className="hint mt-1.5 block">
+            Uploaded the wrong file or fixed a typo? Swap it here.
+          </span>
+        </div>
+      </div>
+      <p role="alert" className="mt-4 text-sm font-medium text-berry empty:hidden">
+        {message}
+      </p>
+      {confirming ? (
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <p className="w-full text-sm text-bark-700">
+            Delete {resume.name} and its PDF? This can’t be undone.
+            {sent > 0 &&
+              ` The ${sent === 1 ? 'application' : `${sent} applications`} you sent with it will show no resume.`}
+          </p>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => {
+              if (!busy) remove.mutate(undefined, { onSuccess: onDeleted })
+            }}
+            aria-busy={remove.isPending || undefined}
+            className="btn-soft text-berry hover:bg-berry-50 hover:text-berry"
+          >
+            {remove.isPending ? 'Deleting…' : 'Delete version'}
+          </button>
+          <button type="button" onClick={() => setConfirming(false)} className="btn-ghost">
+            Keep it
+          </button>
+        </div>
+      ) : (
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            aria-disabled={busy || undefined}
+            aria-busy={update.isPending || undefined}
+            className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+          >
+            <Icon name="check" size={15} />
+            {update.isPending ? 'Saving…' : 'Save changes'}
+          </button>
+          <button type="button" onClick={onDone} className="btn-ghost">
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            className="btn-ghost ml-auto text-berry hover:bg-berry-50 hover:text-berry"
+          >
+            Delete version
+          </button>
+        </div>
+      )}
+    </form>
+  )
+}
+
 /** One version, up close: how it does, the applications it went out with, and editing. */
 function VersionDetail({
   resume,
   average,
-  sentWith,
+  onDeleted,
 }: {
-  resume: SampleResume
+  resume: Resume
   average: number
-  sentWith: typeof sampleApplications
+  onDeleted: () => void
 }) {
   const [editing, setEditing] = useState(false)
+  const download = useDownloadResume()
+  const applications = useApplications({ resume_id: resume.id, page_size: 100 })
+  // While another version's list loads, the old rows are still there: don't show them here.
+  const sentWith = applications.isPlaceholderData ? undefined : applications.data?.items
+  const total = applications.isPlaceholderData ? undefined : applications.data?.total
   const tooFew = resume.applications < MIN_TO_COMPARE
 
   return (
@@ -203,9 +358,12 @@ function VersionDetail({
                 {resume.file_name}
               </span>
               <span aria-hidden>·</span>
-              <span>Updated {plainDate.format(new Date(resume.updated_at))}</span>
+              <span>Updated {localDate.format(new Date(resume.updated_at))}</span>
             </p>
-            {tooFew && (
+            <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+              {download.error ? errorMessage(download.error, 'It didn’t download. Try again.') : ''}
+            </p>
+            {tooFew && resume.applications > 0 && (
               <p className="mt-2 text-sm text-bark-500">
                 Sent fewer than {MIN_TO_COMPARE} times, so these numbers are early.
               </p>
@@ -218,82 +376,23 @@ function VersionDetail({
               <Icon name="pencil" size={15} />
               Edit
             </button>
-            <button type="button" className="btn-soft">
+            <button
+              type="button"
+              onClick={() => {
+                if (!download.isPending) download.mutate(resume)
+              }}
+              aria-busy={download.isPending || undefined}
+              className="btn-soft"
+            >
               <Icon name="download" size={15} />
-              Download
+              {download.isPending ? 'Downloading…' : 'Download'}
             </button>
           </div>
         )}
       </header>
 
       {editing && (
-        // TODO(me): controlled fields; "Save" PATCHes the name and uploads the new PDF if one
-        //   was chosen (keep the old file until the upload succeeds). Delete asks first, and
-        //   applications that used this version keep their record of it.
-        <form
-          aria-label={`Edit ${resume.name}`}
-          className="view-in border-y border-birch-200 bg-birch px-5 py-5 sm:px-6"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setEditing(false)
-          }}
-        >
-          <div className="grid gap-5 md:grid-cols-2">
-            <label className="block">
-              <span className="label">Version name</span>
-              <span className="field-group mt-1.5">
-                <Icon name="note" size={17} className="field-icon" />
-                <input
-                  name="name"
-                  defaultValue={resume.name}
-                  required
-                  maxLength={80}
-                  className="field bg-birch-50"
-                />
-              </span>
-              <span className="hint mt-1.5 block">How it shows up across JobBear.</span>
-            </label>
-            <div>
-              <span className="label" id="replace-label">
-                The PDF
-              </span>
-              <label className="mt-1.5 flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-dashed border-bark-400 bg-birch-50 px-3.5 py-2.5 transition-colors hover:border-bark hover:bg-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-bark has-focus-visible:outline-solid">
-                <Icon name="upload" size={17} className="text-bark-500" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">
-                    Replace {resume.file_name}
-                  </span>
-                  <span className="block text-xs text-bark-500">PDF, up to 5 MB</span>
-                </span>
-                <input
-                  type="file"
-                  name="file"
-                  accept="application/pdf"
-                  aria-labelledby="replace-label"
-                  className="sr-only"
-                />
-              </label>
-              <span className="hint mt-1.5 block">
-                Uploaded the wrong file or fixed a typo? Swap it here.
-              </span>
-            </div>
-          </div>
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            <button type="submit" className="btn-primary">
-              <Icon name="check" size={15} />
-              Save changes
-            </button>
-            <button type="button" onClick={() => setEditing(false)} className="btn-ghost">
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn-ghost ml-auto text-berry hover:bg-berry-50 hover:text-berry"
-            >
-              Delete version
-            </button>
-          </div>
-        </form>
+        <EditVersion resume={resume} onDone={() => setEditing(false)} onDeleted={onDeleted} />
       )}
 
       <div className="grid gap-px bg-birch-200 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
@@ -304,7 +403,11 @@ function VersionDetail({
             interview.
           </p>
           <div className="mt-5">
-            <Funnel resume={resume} average={average} />
+            {resume.applications > 0 ? (
+              <Funnel resume={resume} average={average} />
+            ) : (
+              <p className="text-sm text-bark-500">Nothing to count until you send it.</p>
+            )}
           </div>
         </div>
 
@@ -314,13 +417,22 @@ function VersionDetail({
           <h3 className="flex items-baseline justify-between gap-2 font-semibold">
             Jobs you used it for
             <span className="text-sm font-normal text-bark-500 tabular-nums">
-              {sentWith.length} {sentWith.length === 1 ? 'job' : 'jobs'}
+              {total !== undefined && `${total} ${total === 1 ? 'job' : 'jobs'}`}
             </span>
           </h3>
           <p className="mt-0.5 text-sm text-bark-500">
             Every application where you sent this version. Open one to see where it stands.
           </p>
-          {sentWith.length > 0 ? (
+          {applications.error ? (
+            <ErrorPanel
+              compact
+              error={applications.error}
+              onRetry={() => void applications.refetch()}
+              what="these applications"
+            />
+          ) : !sentWith ? (
+            <div className="h-40" aria-busy="true" aria-label="Loading applications" />
+          ) : sentWith.length > 0 ? (
             <div className="relative mt-3 flex-1 lg:min-h-56">
               <ul
                 tabIndex={0}
@@ -358,7 +470,8 @@ function VersionDetail({
             </div>
           ) : (
             <p className="mt-3 rounded-control border border-dashed border-birch-300 px-4 py-6 text-center text-sm text-bark-500">
-              No applications use this version yet. Pick it under “Resume sent” when you log one.
+              No applications use this version yet. Pick it under “Resume sent” when you log one, or
+              with “Edit details” on one you already have.
             </p>
           )}
         </div>
@@ -367,71 +480,69 @@ function VersionDetail({
   )
 }
 
-/**
- * Resume versions are a v2 feature with no backend yet. The demo shows the finished idea on
- * sample data; a real build must not, because sample numbers there read as your own.
- */
-export default function Resumes() {
-  return isDemo() ? <ResumesDemo /> : <ResumesComingSoon />
+const HEADER = {
+  title: 'Resumes',
+  description: "Every version you've sent, and which one gets replies.",
 }
 
-function ResumesComingSoon() {
+export default function Resumes() {
+  const resumes = useResumes()
   return (
-    <>
-      <PageHeader
-        title="Resumes"
-        description="Every version you've sent, and which one gets replies."
-      />
-      <EmptyState title="Resume versions are on the way">
-        You'll upload each version you send and see which one gets replies, the same way the
-        dashboard compares sources. Nothing is tracked here yet.
-      </EmptyState>
-    </>
+    <PageState
+      isLoading={resumes.isPending}
+      error={resumes.error}
+      onRetry={() => void resumes.refetch()}
+      isEmpty={resumes.data?.length === 0}
+      skeleton={<ResumesSkeleton />}
+      empty={
+        <>
+          <PageHeader {...HEADER} />
+          <ResumesEmpty />
+        </>
+      }
+      what="your resumes"
+    >
+      {resumes.data && <Versions resumes={resumes.data} />}
+    </PageState>
   )
 }
 
-function ResumesDemo() {
-  // TODO(me): replace the sample list with a query for the user's resume versions and their
-  //   per-version response and interview rates. "Upload a version" opens a file picker and
-  //   uploads the PDF; "Download" fetches the stored file.
-  const resumes = sampleResumes
+function headline(resumes: Resume[]): string {
+  const result = compareRates(resumes)
+  if (resumes.length === 1) return 'Send a second version and JobBear compares the two.'
+  if (result.verdict === 'too_early') return 'Too early to tell which version works best.'
+  const { best, worst } = result
+  if (result.verdict === 'clear') return `${best.name} gets more replies than ${worst.name}.`
+  return best.response_rate === worst.response_rate
+    ? 'Your versions get replies equally often so far.'
+    : `${best.name} is ahead of ${worst.name}, but it’s too early to call it better.`
+}
+
+function Versions({ resumes }: { resumes: Resume[] }) {
   const result = compareRates(resumes)
   // Only a clear winner gets the "Most replies" card; a lucky lead looks like the others.
   const best = result.verdict === 'clear' ? result.best : undefined
 
-  const [selectedId, setSelectedId] = useState(best?.id ?? resumes[0]?.id)
-  const selected = resumes.find((resume) => resume.id === selectedId) ?? resumes[0]
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const selected = resumes.find((resume) => resume.id === selectedId) ?? best ?? resumes[0]
 
   const totalSent = resumes.reduce((sum, r) => sum + r.applications, 0)
-  const average =
-    totalSent === 0
-      ? 0
-      : resumes.reduce((sum, r) => sum + r.response_rate * r.applications, 0) / totalSent
-  const sentWith = sampleApplications.filter(
-    (app) => sampleResumeByApplication[app.id] === selected?.id,
-  )
+  const average = totalSent === 0 ? 0 : resumes.reduce((sum, r) => sum + r.replies, 0) / totalSent
 
   return (
     <>
       <PageHeader
-        title="Resumes"
-        description="Every version you've sent, and which one gets replies."
+        {...HEADER}
         actions={
-          <button type="button" className="btn-primary">
-            <Icon name="plus" size={16} />
-            Upload a version
-          </button>
+          <ResumeUploadButton
+            label="Upload a version"
+            onUploaded={(resume) => setSelectedId(resume.id)}
+          />
         }
       />
 
       <p className="mb-6 max-w-3xl font-display text-2xl leading-snug font-bold tracking-tight text-balance sm:text-3xl">
-        {result.verdict === 'too_early' && 'Too early to tell which version works best.'}
-        {result.verdict === 'unclear' &&
-          (result.best.response_rate === result.worst.response_rate
-            ? 'Your versions get replies equally often so far.'
-            : `${result.best.name} is ahead of ${result.worst.name}, but it’s too early to call it better.`)}
-        {result.verdict === 'clear' &&
-          `${result.best.name} gets more replies than ${result.worst.name}.`}
+        {headline(resumes)}
       </p>
 
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resume versions">
@@ -448,7 +559,12 @@ function ResumesDemo() {
       </ul>
 
       {selected && (
-        <VersionDetail key={selected.id} resume={selected} average={average} sentWith={sentWith} />
+        <VersionDetail
+          key={selected.id}
+          resume={selected}
+          average={average}
+          onDeleted={() => setSelectedId(null)}
+        />
       )}
 
       <Panel
