@@ -133,9 +133,10 @@ Node 24 is pinned by `frontend/.nvmrc`, and CI reads the same file. `not_found_h
 Router handles `/dashboard` and so on. `frontend/public/_headers` adds security headers and
 long caching for `/assets/*`.
 
-**Waitlist.** The landing page's "Reserve my pass" form posts to `/api/waitlist`, the one route
-the Worker runs code for (`frontend/worker/`). Signups go to the D1 database `jobbear-waitlist`,
-one row per email. Count them in **Storage & databases → D1 → jobbear-waitlist → Console**:
+**Waitlist.** Sign-up is open, so the landing page no longer shows the waitlist form. Its route
+`/api/waitlist`, the only one the Worker runs code for (`frontend/worker/`), still works. Signups
+are in the D1 database `jobbear-waitlist`, one row per email. Count them in **Storage & databases
+→ D1 → jobbear-waitlist → Console**:
 
 ```sql
 SELECT pass, COUNT(*) FROM waitlist GROUP BY pass;

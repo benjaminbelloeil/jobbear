@@ -107,12 +107,15 @@ export default function SiteHeader({ links, repoUrl }: { links: NavLink[]; repoU
         <div className="flex items-center gap-2 justify-self-end">
           <a
             href={repoUrl}
-            className="hidden items-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-birch-300 hover:text-birch-50 lg:inline-flex"
+            className="hidden items-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-birch-300 hover:text-birch-50 xl:inline-flex"
           >
             <Icon name="github" size={18} />
             GitHub
           </a>
-          <Link to="/login" className="btn-honey btn-lift px-5 py-2.5 font-semibold">
+          <Link
+            to="/login"
+            className="btn-honey btn-lift px-5 py-2.5 font-semibold whitespace-nowrap"
+          >
             Open the app
           </Link>
           <button

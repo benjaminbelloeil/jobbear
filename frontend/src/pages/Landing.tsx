@@ -8,16 +8,11 @@ import HowItWorks from '../components/landing/HowItWorks'
 import SiteFooter from '../components/landing/SiteFooter'
 import SiteHeader from '../components/landing/SiteHeader'
 import { NAV_LINKS, REPO_URL } from '../components/landing/siteLinks'
-import WaitlistForm, {
-  type WaitlistPass,
-  type WaitlistStatus,
-} from '../components/landing/WaitlistForm'
 import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
-import { useWaitlist } from '../hooks/useWaitlist'
 import { TAX_ADDED_IN } from '../lib/money'
-import { PASS_PRICES } from '../lib/passes'
+import { PASS_PRICES, TRIAL_DAYS } from '../lib/passes'
 import { isDemo } from '../mode'
 
 // Where the hosted demo lives (demo.jobbear.org), for a real build's "Try the demo" button.
@@ -92,26 +87,12 @@ const PASSES = [
   },
 ]
 
-const WAITLIST_PASSES: WaitlistPass[] = PASSES.map((pass) => ({
-  value: pass.featured ? 'season' : 'hunt',
-  name: pass.name,
-  founding: pass.founding,
-  days: pass.days,
-}))
-
-/** Development only: `/?waitlist=sending|done|error#reserve` previews each form state. */
-function previewWaitlistStatus(): WaitlistStatus | null {
-  if (!import.meta.env.DEV) return null
-  const value = new URLSearchParams(window.location.search).get('waitlist')
-  return value === 'sending' || value === 'done' || value === 'error' ? value : null
-}
-
 const PASS_FEATURES = [
   'Everything in self-hosted',
   'AI included, no key needed',
-  'One-click email connection',
+  'Your own address to forward job emails to',
   'Updates and backups handled for you',
-  '7-day free trial',
+  `${TRIAL_DAYS}-day free trial, no card needed`,
   'Your data stays readable after it ends',
 ]
 
@@ -124,7 +105,7 @@ const H2 =
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
 
 export default function Landing() {
-  // Arriving from another page with a #section (the login's "Sign up" goes to #reserve):
+  // Arriving from another page with a #section (a "no account" email links to #pricing):
   // a single-page app doesn't scroll there by itself, so do it once the page has drawn.
   const { hash } = useLocation()
   useEffect(() => {
@@ -139,7 +120,6 @@ export default function Landing() {
   }, [hash])
 
   const [copied, setCopied] = useState(false)
-  const waitlist = useWaitlist()
   const [answersRef, answersInView] = useInView<HTMLOListElement>({ threshold: 0.15, once: true })
   const [plansRef, plansInView] = useInView<HTMLDivElement>({ threshold: 0.15, once: true })
 
@@ -479,12 +459,13 @@ export default function Landing() {
                     ))}
                   </ul>
                   <div className="mt-auto pt-10">
-                    <a
-                      href="#reserve"
+                    {/* Both passes start with the same trial; the pass is picked later, in Settings. */}
+                    <Link
+                      to="/login?new"
                       className={`w-full btn-lift btn-lg ${dark ? 'btn-honey' : 'btn-primary'}`}
                     >
-                      Tell me when it opens
-                    </a>
+                      Start free trial
+                    </Link>
                   </div>
                 </article>
               )
@@ -494,34 +475,6 @@ export default function Landing() {
             The founding price is for the first 50 buyers, on their first pass. Prices in US
             dollars, tax included. In {TAX_ADDED_IN}, tax is added at checkout.
           </p>
-
-          {/* One reservation form for both passes */}
-          <div
-            id="reserve"
-            tabIndex={-1}
-            className="mt-6 grid scroll-mt-24 items-center gap-6 rounded-[1.75rem] border border-birch-300 bg-birch-50 p-7 sm:p-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:gap-12"
-          >
-            <div>
-              <h3 id="reserve-title" className="font-display text-2xl font-bold">
-                Hear when Cloud opens
-              </h3>
-              <p className="mt-2 max-w-xl text-bark-700">
-                JobBear Cloud isn’t open yet. Leave your email and we’ll write once, the day it
-                does. Everyone starts with a 7-day free trial, and the first 50 buyers pay the
-                founding price.
-              </p>
-            </div>
-            <div>
-              {/* Saved by the Worker into D1 (hooks/useWaitlist.ts, worker/waitlist.ts): the
-                count of signups is the willingness-to-pay test. */}
-              <WaitlistForm
-                labelledBy="reserve-title"
-                passes={WAITLIST_PASSES}
-                status={previewWaitlistStatus() ?? waitlist.status}
-                onSubmit={waitlist.onSubmit}
-              />
-            </div>
-          </div>
         </section>
 
         {/* Final call to action: a honey band, and the bear wakes up when you get here */}
