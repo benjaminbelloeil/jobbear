@@ -20,7 +20,9 @@ from app.schemas.application import (
     ApplicationUpdate,
     StatusChangeRequest,
 )
+from app.schemas.email import EmailLinkRead
 from app.services import status_rules
+from app.services.email_links import application_links
 from app.services.ownership import get_owned
 from app.services.resumes import default_resume_id
 from app.services.status_rules import InvalidTransitionError, default_next_action
@@ -136,6 +138,18 @@ def get_application(application_id: int, db: DbSession, user: CurrentUser) -> Ap
             detail=f"Application with id '{application_id}' not found.",
         )
     return ApplicationDetail.model_validate(db_application)
+
+
+@router.get("/{application_id}/links", response_model=list[EmailLinkRead])
+def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[EmailLinkRead]:
+    """The useful links in this application's emails, newest email first."""
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    return application_links(db, application_id)
 
 
 @router.patch("/{application_id}", response_model=ApplicationDetail)

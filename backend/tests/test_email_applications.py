@@ -16,6 +16,7 @@ from app.models import (
     Email,
     EmailClassification,
     EventSource,
+    User,
 )
 from app.schemas.email import EmailSyncResult
 from app.services.email_sync import sync_emails
@@ -279,3 +280,222 @@ def test_add_application_needs_a_company_and_a_role(
         f"/emails/{email.id}/application", json={"company": "  ", "position": "X"}
     )
     assert response.status_code == 422
+
+
+# --- What the AI read decides which application, not only the sender ------------------------
+
+
+def news(db: Session, body: str, *, sender: str = "Hiring <no-reply@ashbyhq.com>") -> Email:
+    return store(db, subject="An update", sender=sender, body=body, message_id="<news@example.com>")
+
+
+NO_FROM_NIMBUS = "Nimbus Labs will not move forward with your Backend Engineer application."
+
+
+def test_the_company_the_ai_read_finds_the_application(db_session: Session) -> None:
+    """Neither the sender nor the subject names the company, but the email does."""
+    mine = track(db_session, "Backend Engineer")
+    news(db_session, NO_FROM_NIMBUS)
+
+    result = run(db_session, says(EmailClassification.REJECTION))
+    assert (result.auto_updated, result.needs_review) == (1, 0)
+    assert mine.status == ApplicationStatus.REJECTED
+
+
+def test_a_company_the_email_does_not_name_changes_nothing(db_session: Session) -> None:
+    mine = track(db_session, "Backend Engineer", name="Globex")
+    news(db_session, NO_FROM_NIMBUS)
+
+    result = run(db_session, says(EmailClassification.REJECTION, company="Globex"))
+    assert (result.auto_updated, result.needs_review) == (0, 1)
+    assert mine.status == ApplicationStatus.APPLIED
+
+
+def test_the_role_the_ai_read_picks_between_two_applications(db_session: Session) -> None:
+    analyst = track(db_session, "Data Analyst")
+    backend = track(db_session, "Backend Engineer")
+    news(db_session, NO_FROM_NIMBUS)
+
+    run(db_session, says(EmailClassification.REJECTION))
+    assert backend.status == ApplicationStatus.REJECTED
+    assert analyst.status == ApplicationStatus.APPLIED
+
+
+def test_a_rejection_for_another_role_never_closes_this_one(db_session: Session) -> None:
+    analyst = track(db_session, "Data Analyst")
+    news(db_session, NO_FROM_NIMBUS, sender="Nimbus Labs <no-reply@ashbyhq.com>")
+
+    result = run(db_session, says(EmailClassification.REJECTION))
+    assert analyst.status == ApplicationStatus.APPLIED
+    assert (result.auto_updated, result.needs_review) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    ("typed", "same"),
+    [
+        ("Backend Engineering Internship", True),
+        ("Engineer Intern, Back-end", True),
+        ("Sr. Backend Engineer Intern", True),
+        ("Production Manager", False),
+    ],
+)
+def test_one_role_written_two_ways(db_session: Session, typed: str, same: bool) -> None:
+    mine = track(db_session, typed)
+    news(db_session, "Nimbus Labs will not move forward: Backend Engineer Intern.")
+    run(db_session, says(EmailClassification.REJECTION, position="Backend Engineer Intern"))
+    assert (mine.status == ApplicationStatus.REJECTED) == same
+
+
+def test_a_second_role_is_added_when_the_first_came_from_email(db_session: Session) -> None:
+    """Both titles are the company's own words, so two titles are two applications."""
+    store(db_session)
+    run(db_session, says())
+    store(
+        db_session,
+        body="We received your application for Data Analyst at Nimbus Labs.",
+        message_id="<second@example.com>",
+    )
+    assert run(db_session, says(position="Data Analyst")).created == 1
+    assert {app.position for app in applications(db_session)} == {
+        "Backend Engineer",
+        "Data Analyst",
+    }
+
+
+LONG = "Thank you for applying to the Backend Engineer role at Nimbus Labs. " + "We care. " * 60
+
+
+@pytest.mark.parametrize(
+    ("ending", "created"),
+    [
+        ("After careful review we will not be moving forward with your candidacy.", 0),
+        ("We have decided to proceed with other candidates.", 0),
+        ("Unfortunately, we have decided not to move forward at this time.", 0),
+        ("We would love to invite you to a 45 minute interview.", 0),
+        ("Please complete this Codility assessment within 5 days.", 0),
+        ("Lamentablemente, decidimos avanzar con otros candidatos.", 0),
+        # Said in many confirmations; neither is a rejection.
+        ("If you are not selected for this position, keep an eye on our jobs page.", 1),
+        ("If we see a fit, we will invite you to an interview.", 1),
+        ("Unfortunately we can't answer every question by email.", 1),
+    ],
+)
+def test_news_past_what_the_ai_reads_is_not_taken_for_a_confirmation(
+    db_session: Session, ending: str, created: int
+) -> None:
+    store(db_session, body=LONG + ending)
+    result = run(db_session, says())
+    assert (result.created, result.needs_review) == (created, 1 - created)
+
+
+# --- Links from an application's emails -----------------------------------------------------
+
+
+def test_links_from_an_applications_emails(client: TestClient, db_session: Session) -> None:
+    store(
+        db_session,
+        links=[
+            "https://nimbus.example/",
+            "https://www.linkedin.com/company/nimbus",
+            "https://job-boards.greenhouse.io/nimbus/jobs/4412",
+        ],
+    )
+    run(db_session, says())
+    (application,) = applications(db_session)
+    invite = store(
+        db_session,
+        subject="Nimbus Labs: your interview",
+        message_id="<invite@example.com>",
+        received_at=RECEIVED + timedelta(minutes=1),
+        links=[
+            "https://calendly.com/nimbus/screen",
+            "https://calendly.com.evil.example/x",
+            "https://nimbus.example/interview-guide",
+            "https://www.hackerrank.com/tests/abc",
+        ],
+    )
+    run(db_session, says(EmailClassification.INTERVIEW_INVITE))
+
+    response = client.get(f"/applications/{application.id}/links")
+    assert response.status_code == 200
+    assert [(link["kind"], link["url"]) for link in response.json()] == [
+        ("SCHEDULING", "https://calendly.com/nimbus/screen"),
+        ("OTHER", "https://calendly.com.evil.example/x"),
+        ("OTHER", "https://nimbus.example/interview-guide"),
+        ("ASSESSMENT", "https://www.hackerrank.com/tests/abc"),
+        ("POSTING", "https://job-boards.greenhouse.io/nimbus/jobs/4412"),
+    ]
+    assert response.json()[0]["sender"] == invite.sender
+
+
+def test_links_of_someone_elses_application_are_not_found(
+    client: TestClient, db_session: Session, other_user: User
+) -> None:
+    theirs = Application(
+        user_id=other_user.id,
+        company=Company(name="Globex", user_id=other_user.id),
+        position="X",
+        applied_at=date(2026, 12, 1),
+    )
+    db_session.add(theirs)
+    db_session.commit()
+    assert client.get(f"/applications/{theirs.id}/links").status_code == 404
+
+
+# --- Who wrote it ---------------------------------------------------------------------------
+
+REJECTED = says(EmailClassification.REJECTION)
+
+
+@pytest.mark.parametrize(
+    ("sender", "domain", "applied"),
+    [
+        ("Nimbus <no-reply@greenhouse.io>", None, True),
+        ("Nimbus <noreply@hackerrankforwork.com>", None, True),
+        ("Dana <dana@mail.nimbuslabs.com>", None, True),
+        ("Dana <dana@nimbus.io>", None, True),
+        ("Dana <dana@careers.nimbus.io>", "nimbus.io", True),
+        ("Nimbus Labs Recruiting <attacker@evil.example>", None, False),
+        ("Nimbus Labs <hr@nimbus-careers.example>", "nimbus.io", False),
+        ("Nimbus Labs <nimbuslabs@gmail.com>", None, False),
+        ("Nimbus Labs <hr@greenhouse.io.evil.example>", None, False),
+    ],
+)
+def test_only_a_known_sender_changes_a_status(
+    db_session: Session, sender: str, domain: str | None, applied: bool
+) -> None:
+    application = track(db_session, "Backend Engineer")
+    application.company.domain = domain
+    db_session.commit()
+    store(db_session, sender=sender, subject="Your application to Nimbus Labs")
+
+    run(db_session, REJECTED)
+
+    waiting = list_review_queue(db_session, default_user(db_session).id)
+    expected = ApplicationStatus.REJECTED if applied else ApplicationStatus.APPLIED
+    assert application.status == expected
+    assert len(waiting) == (0 if applied else 1)
+
+
+def test_a_sender_confirmed_once_is_known_from_then_on(db_session: Session) -> None:
+    application = track(db_session, "Backend Engineer")
+    first = store(db_session, sender="Kim <kim@agency.example>", message_id="<first@x>")
+    first.application = application
+    first.processed_at = first.reviewed_at = NOW
+    store(db_session, sender="Lee <lee@agency.example>", message_id="<second@x>")
+
+    run(db_session, REJECTED)
+
+    assert application.status == ApplicationStatus.REJECTED
+
+
+def test_a_confirmed_gmail_address_does_not_vouch_for_all_of_gmail(db_session: Session) -> None:
+    application = track(db_session, "Backend Engineer")
+    first = store(db_session, sender="Kim <kim@gmail.com>", message_id="<first@x>")
+    first.application = application
+    first.processed_at = first.reviewed_at = NOW
+    store(db_session, sender="Nimbus Labs <evil@gmail.com>", message_id="<second@x>")
+
+    run(db_session, REJECTED)
+
+    assert application.status == ApplicationStatus.APPLIED

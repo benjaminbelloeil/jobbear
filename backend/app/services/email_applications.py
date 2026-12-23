@@ -13,19 +13,30 @@ Rules that keep wrong applications out:
     - The company and the role must appear in the email itself (_appears). The AI can make a
       name up; the email's text can't.
     - An open application for the same role at that company is linked, never repeated.
-    - An open application for another role at that company: ask. It may be a second
-      application, or the same one under the title the user typed.
+    - An open application for another role at that company is a second application if the first
+      came from email too: both titles are the company's own. If the user typed the first one,
+      ask: it may be the same job under their own title.
     - Only closed applications there: this is a new one (they applied again).
+
+An email with news (a test, an interview, a rejection, an offer) goes through
+application_for_news: what the AI read in it can find the application when the sender and the
+subject don't, and stops a rejection for one role from closing the application for another.
+Its status only changes by itself if known_sender() recognises who wrote: anyone can write
+"you are rejected by Stripe", or hide instructions for the AI in an email.
 """
 
+import re
 from datetime import date
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.integrations.classifier import ClassificationResult
+from app.integrations.classifier import ClassificationResult, status_for_classification
+from app.integrations.email_parsing import email_address
 from app.integrations.matching import (
+    ASSESSMENT_SITES,
+    FREE_MAIL,
     OPEN_STATUSES,
     candidate_domains,
     is_ats,
@@ -41,6 +52,7 @@ from app.models import (
     EventSource,
     StatusEvent,
 )
+from app.services.email_intake import make_snippet
 from app.services.resumes import default_resume_id
 from app.services.status_rules import default_next_action
 
@@ -78,9 +90,36 @@ def _company_key(name: str) -> str:
     return "".join(words)
 
 
+# Ways to write one role that people and companies mix.
+_ROLE_PHRASES = (
+    ("back end", "backend"),
+    ("front end", "frontend"),
+    ("full stack", "fullstack"),
+    ("swe", "software engineer"),
+    ("sde", "software development engineer"),
+)
+_ROLE_WORDS = {
+    "engineering": "engineer",
+    "development": "developer",
+    "dev": "developer",
+    "internship": "intern",
+    "sr": "senior",
+    "jr": "junior",
+}
+
+
+def _role_words(role: str) -> set[str]:
+    text = f" {' '.join(_words(role))} "
+    for written, meant in _ROLE_PHRASES:
+        text = text.replace(f" {written} ", f" {meant} ")
+    return {_ROLE_WORDS.get(word, word) for word in text.split()}
+
+
 def _same_role(a: str, b: str) -> bool:
-    """ "Backend Engineer" and "Backend Engineer (Python)" are one role; one contains the other."""
-    return _appears(a, b) or _appears(b, a)
+    """ "Backend Engineer" and "Engineer, Back-end (Python)" are one role: one has all the
+    words of the other."""
+    first, second = _role_words(a), _role_words(b)
+    return bool(first and second) and (first <= second or second <= first)
 
 
 def find_company(db: Session, user_id: int, name: str) -> Company | None:
@@ -187,6 +226,133 @@ def add_application(
     return application
 
 
+def _email_text(email: Email) -> str:
+    return f"{email.sender}\n{email.subject}\n{email.body_text or email.snippet or ''}"
+
+
+def _came_from_email(application: Application) -> bool:
+    return any(
+        event.from_status is None and event.source == EventSource.EMAIL
+        for event in application.status_events
+    )
+
+
+# A company saying no, or inviting you, in the languages the job emails come in.
+_NEWS_WORDS = re.compile(
+    r"\bnot (?:to )?(?:be )?(?:mov(?:e|ing)|proceed(?:ing)?|progress(?:ing)?|advanc(?:e|ing))\b"
+    r"|\b(?:with|pursue|pursuing) other (?:candidates|applicants)\b"
+    r"|\b(?:not|n't) been (?:selected|successful)\b"
+    r"|\bno longer (?:being )?(?:considered|under consideration)\b"
+    r"|\bposition has (?:already )?been filled\b"
+    r"|\botros candidatos\b|\bno (?:has|hemos) sido seleccionad"
+    r"|\bno (?:continuar|avanzar|seguir)(?:emos)? con tu\b"
+    r"|\bautres candidat|\bne pas (?:donner suite|retenir)\b"
+    r"|\bandere(?:n)? (?:bewerber|kandidat)|\bleider (?:eine absage|nicht)\b"
+    r"|\binvit(?:e|ing) you (?:to|for)\b.{0,60}\b(?:interview|call|assessment|test|challenge)\b"
+    r"|\b(?:complete|take|finish) (?:this|the|your|our|an?)\b.{0,40}"
+    r"\b(?:assessment|coding (?:test|challenge)|take-home)\b"
+    r"|\b(?:pick|choose|select|book) a (?:time|slot)\b"
+    r"|\b(?:pleased|happy|thrilled|delighted) to offer you\b"
+    r"|\binvita(?:mos|rte)\b.{0,60}\b(?:entrevista|prueba|llamada)\b",
+    re.IGNORECASE,
+)
+_CONDITION = re.compile(r"\b(?:if|should you|whether|si|wenn|falls)\b", re.IGNORECASE)
+
+
+def news_not_read(email: Email, read: str) -> bool:
+    """True if the email says no, or invites you, and goes on after `read`, what the AI got.
+
+    These often open like a confirmation ("Thank you for applying to ...") and get to the point a
+    few paragraphs down. When the AI only gets the start (settings.ai_reads_full_email is off),
+    this looks at the rest here, on our own server. "If you are not selected ..." is a
+    condition many confirmations carry, not news.
+    """
+    body = " ".join((email.body_text or "").split())
+    if len(make_snippet(body, len(body)) or "") <= len(read):
+        return False
+    return any(
+        _NEWS_WORDS.search(sentence) and not _CONDITION.search(sentence)
+        for sentence in re.split(r"[.!?]\s", body.replace("\u2019", "'"))
+    )
+
+
+def application_for_news(
+    db: Session,
+    email: Email,
+    matched: Application | None,
+    result: ClassificationResult,
+    threshold: float,
+) -> Application | None:
+    """Which application a sure test, interview, rejection or offer is about. None = ask.
+
+    `matched` comes from the sender and the subject. The AI also read the company and the role,
+    and both count only if the email really says them.
+    """
+    if (
+        status_for_classification(result.classification) is None
+        or result.confidence < threshold
+        or email.application_id is not None  # linked before: never move it
+        or (matched is not None and matched.status not in OPEN_STATUSES)  # old mail: history
+    ):
+        return matched
+    text = _email_text(email)
+    position = result.position_guess
+    if position and not _appears(position, text):
+        position = None
+
+    if matched is not None:
+        if position is None or _same_role(matched.position, position):
+            return matched
+        company: Company | None = matched.company
+    elif result.company_guess and _appears(result.company_guess, text):
+        company = find_company(db, email.user_id, result.company_guess)
+    else:
+        return None
+    fitting = [
+        application
+        for application in (_open_applications(db, company) if company else [])
+        if position is None or _same_role(application.position, position)
+    ]
+    return fitting[0] if len(fitting) == 1 else None
+
+
+def known_sender(email: Email, application: Application) -> bool:
+    """True if the sender is one that would write about this application.
+
+    Either a hiring tool or test site, or the company's own domain. A company with no saved
+    domain is recognised by its name (nimbus.io or nimbuslabs.com for Nimbus Labs). Otherwise,
+    a sender the user already vouched for: it wrote the email that added this application, or one
+    they confirmed in the Inbox. Reply-To doesn't count: the sender can write anything there.
+    """
+    domain = sender_domain(email.sender)
+    if domain is None:
+        return False
+    if is_ats(domain) or set(candidate_domains(domain)) & ASSESSMENT_SITES:
+        return True
+
+    company = application.company
+    if company.domain:
+        known = company.domain.strip().rstrip(".").lower().removeprefix("www.")
+        if known in candidate_domains(domain) or domain in candidate_domains(known):
+            return True
+    else:
+        words = _words(company.name)
+        names = {"".join(words[: end + 1]) for end in range(len(words))}
+        if any(d.split(".")[0].replace("-", "") in names for d in candidate_domains(domain)):
+            return True
+
+    # A free mail domain is shared by everyone, so there the whole address must be the same.
+    def writer(sender: str) -> str | None:
+        return email_address(sender) if domain in FREE_MAIL else sender_domain(sender)
+
+    added_by = {event.email_id for event in application.status_events if event.from_status is None}
+    return any(
+        writer(other.sender) == writer(email.sender)
+        for other in application.emails
+        if other.id != email.id and (other.reviewed_at is not None or other.id in added_by)
+    )
+
+
 def find_or_add(
     db: Session,
     email: Email,
@@ -196,20 +362,21 @@ def find_or_add(
 ) -> tuple[Application | None, bool]:
     """The application a classified email belongs to, and whether it was just created.
 
-    `matched` is what the sender and subject alone found (integrations.matching). Anything
-    but a sure confirmation naming a company and a role keeps that match.
+    `matched` is what the sender and subject alone found (integrations.matching). Only a sure
+    confirmation naming a company and a role can add one; see application_for_news for the rest.
     """
+    if result.classification != EmailClassification.CONFIRMATION:
+        return application_for_news(db, email, matched, result, threshold), False
     company_name, position = result.company_guess, result.position_guess
     if (
-        result.classification != EmailClassification.CONFIRMATION
-        or result.confidence < threshold
+        result.confidence < threshold
         or not company_name
         or not position
         or email.application_id is not None  # linked before: never move it
         or (matched is not None and matched.status not in OPEN_STATUSES)  # old mail: history
     ):
         return matched, False
-    text = f"{email.sender}\n{email.subject}\n{email.body_text or email.snippet or ''}"
+    text = _email_text(email)
     if not (_appears(company_name, text) and _appears(position, text)):
         return matched, False
 
@@ -218,7 +385,7 @@ def find_or_add(
     same = [app for app in open_ones if _same_role(app.position, position)]
     if len(same) == 1:
         return same[0], False
-    if open_ones:
+    if same or not all(_came_from_email(app) for app in open_ones):
         return None, False
     application = add_application(
         db, email, company_name=company_name, position=position, location=result.location_guess

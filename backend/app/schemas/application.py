@@ -20,6 +20,16 @@ PostingText = Annotated[
 ]
 
 
+def _web_link(value: str | None) -> str | None:
+    """The page turns this into a link to click, so "javascript:..." must never be stored."""
+    if value and not value.strip().lower().startswith(("http://", "https://")):
+        raise ValueError("Paste the full link, starting with https://")
+    return value
+
+
+JobLink = Annotated[str | None, Field(max_length=1000), AfterValidator(_web_link)]
+
+
 class ApplicationBase(BaseModel):
     company_id: int
     position: str = Field(min_length=1, max_length=300)
@@ -34,6 +44,7 @@ class ApplicationBase(BaseModel):
 
 
 class ApplicationCreate(ApplicationBase):
+    job_url: JobLink = None
     posting_text: PostingText = None
 
 
@@ -42,7 +53,7 @@ class ApplicationUpdate(BaseModel):
 
     company_id: int | None = None
     position: str | None = Field(default=None, min_length=1, max_length=300)
-    job_url: str | None = Field(default=None, max_length=1000)
+    job_url: JobLink = None
     source: ApplicationSource | None = None
     location: str | None = Field(default=None, max_length=200)
     remote: bool | None = None

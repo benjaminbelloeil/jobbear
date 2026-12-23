@@ -142,6 +142,14 @@ def list_review_queue(db: Session, user_id: int, threshold: float | None = None)
     return [email for email in db.scalars(stmt) if not is_settled(email, threshold)]
 
 
+def get_email(db: Session, user_id: int, email_id: int) -> Email:
+    """The user's email, or EmailNotFoundError (also when it's someone else's)."""
+    email = db.get(Email, email_id)
+    if email is None or email.user_id != user_id:
+        raise EmailNotFoundError(email_id)
+    return email
+
+
 def _get_open_email(db: Session, user_id: int, email_id: int) -> Email:
     """Load and lock the user's email; raise if it isn't theirs, doesn't exist, or was
     already reviewed. Another user's email is reported as not found (see ownership)."""

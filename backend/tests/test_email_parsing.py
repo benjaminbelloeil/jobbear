@@ -1,5 +1,7 @@
 """Tests for app.integrations.email_parsing (plain text and links from an email body)."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from app.integrations.email_parsing import (
@@ -8,6 +10,7 @@ from app.integrations.email_parsing import (
     email_address,
     extract_links,
     html_to_text,
+    parse_forwarded_date,
     unwrap_forward,
 )
 
@@ -169,3 +172,68 @@ def test_a_reply_quoting_the_thread_is_not_a_forward() -> None:
 
 def test_auto_forward_without_a_subject_prefix_is_unwrapped() -> None:
     assert unwrap_forward(body_text(OUTLOOK_FORWARD), subject="Thanks for applying") is not None
+
+
+# --- Forwards as other mail programs write them ---------------------------------------------
+
+BLOCKS = {
+    "outlook desktop, no line above": (
+        "FW: Thanks",
+        "From: Nimbus <no-reply@nimbus.example>\nSent: Monday, November 9, 2026 9:12 AM\n"
+        "To: me@outlook.example\nSubject: Thanks\n\nHi",
+    ),
+    "german": (
+        "WG: Thanks",
+        "________________________________\nVon: Nimbus <no-reply@nimbus.example>\n"
+        "Gesendet: Montag, 9. November 2026 09:12\nAn: me@outlook.example\nBetreff: Thanks\n\nHi",
+    ),
+    "french": (
+        "TR: Thanks",
+        "________________________________\nDe : Nimbus <no-reply@nimbus.example>\n"
+        "Envoyé : lundi 9 novembre 2026 09:12\nÀ : me@outlook.example\nObjet : Thanks\n\nHi",
+    ),
+    "spanish, marker in spanish": (
+        "RV: Thanks",
+        "Inicio del mensaje reenviado:\n\nDe: Nimbus <no-reply@nimbus.example>\n"
+        "Asunto: Thanks\nFecha: 9 de noviembre de 2026, 9:12\nPara: me@outlook.example\n\nHi",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", BLOCKS)
+def test_unwraps_forwards_from_other_mail_programs(case: str) -> None:
+    subject, body = BLOCKS[case]
+    forwarded = unwrap_forward(body, subject)
+    assert forwarded is not None
+    assert (forwarded.sender, forwarded.subject, forwarded.body) == (
+        "Nimbus <no-reply@nimbus.example>",
+        "Thanks",
+        "Hi",
+    )
+    assert forwarded.sent_at == datetime(2026, 11, 9, 9, 12, tzinfo=UTC)
+
+
+def test_a_reply_quoting_headers_without_a_line_is_not_a_forward() -> None:
+    body = BLOCKS["outlook desktop, no line above"][1]
+    assert unwrap_forward("See below.\n\n" + body, "RE: Thanks") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Mon, Nov 9, 2026 at 9:12 PM", datetime(2026, 11, 9, 21, 12, tzinfo=UTC)),
+        ("mar, 10 mar 2026 a las 0:05", datetime(2026, 3, 10, 0, 5, tzinfo=UTC)),  # Tuesday
+        ("9 November 2026 at 12:30:00 AM CET", datetime(2026, 11, 9, 0, 30, tzinfo=UTC)),
+        ("9 novembre 2026", datetime(2026, 11, 9, 12, 0, tzinfo=UTC)),
+        ("09/11/2026 09:12", None),  # 9 November or 11 September: don't guess
+        ("31 February 2026 9:00", None),
+        ("yesterday", None),
+    ],
+)
+def test_forwarded_date(text: str, expected: datetime | None) -> None:
+    assert parse_forwarded_date(text) == expected
+
+
+def test_a_broken_link_is_skipped_not_fatal() -> None:
+    html = '<a href="https://[unsubscribe_url]">x</a><a href="https://nimbus.example/job">y</a>'
+    assert extract_links("", html) == ["https://nimbus.example/job"]

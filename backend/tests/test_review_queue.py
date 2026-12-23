@@ -16,6 +16,7 @@ from app.models import (
     EmailClassification,
     EventSource,
     StatusEvent,
+    User,
 )
 from app.services.status_rules import change_status
 from tests.conftest import default_user
@@ -338,3 +339,26 @@ def test_dismiss_twice_returns_409(client: TestClient, db_session: Session) -> N
 
 def test_dismiss_unknown_email_returns_404(client: TestClient) -> None:
     assert client.post("/emails/999999/dismiss").status_code == 404
+
+
+def test_the_whole_email_can_be_read(client: TestClient, db_session: Session) -> None:
+    email = make_email(db_session)
+    email.body_text = "Hi Alex,\n\n" + "Thanks for your time. " * 60 + "\n\nWe chose someone else."
+    db_session.commit()
+
+    response = client.get(f"/emails/{email.id}/body")
+
+    assert response.status_code == 200
+    assert response.json() == {"body_text": email.body_text}
+
+
+def test_someone_elses_email_cannot_be_read(client: TestClient, db_session: Session) -> None:
+    other = User(email="other@example.com")
+    db_session.add(other)
+    db_session.flush()
+    email = make_email(db_session)
+    email.user_id = other.id
+    db_session.commit()
+
+    assert client.get(f"/emails/{email.id}/body").status_code == 404
+    assert client.get("/emails/999999/body").status_code == 404

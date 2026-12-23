@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -236,3 +237,25 @@ def test_the_posting_can_be_added_kept_and_cleared_later(
 def test_a_posting_has_a_length_limit(client: TestClient, application: Application) -> None:
     response = client.patch(f"/applications/{application.id}", json={"posting_text": "x" * 30_001})
     assert response.status_code == 422
+
+
+def test_text_the_database_cannot_hold_is_refused_not_a_crash(
+    client: TestClient, db_session: Session, company: Company
+) -> None:
+    body = {"company_id": company.id, "position": "a\x00b", "applied_at": "2026-12-01"}
+    assert client.post("/applications", json=body).status_code == 422
+    db_session.rollback()  # the tests share one session; a real request has its own
+    assert client.get("/applications/99999999999999999999").status_code == 422
+
+
+@pytest.mark.parametrize(
+    "link", ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x"]
+)
+def test_a_job_link_must_be_a_web_link(client: TestClient, company: Company, link: str) -> None:
+    body = {
+        "company_id": company.id,
+        "position": "Engineer",
+        "applied_at": "2026-12-01",
+        "job_url": link,
+    }
+    assert client.post("/applications", json=body).status_code == 422

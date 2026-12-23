@@ -7,16 +7,17 @@ The Gmail sync (services/gmail_sync.py) stores through the same function, so an 
 arrives both ways (forwarded and fetched) is still stored once.
 
 What is kept: the full plain-text body, the links in it (email_parsing), Reply-To, and a
-SNIPPET_LENGTH snippet for the classifier.
+SNIPPET_LENGTH snippet (what the inbox previews).
 
 Forwards are unwrapped first (email_parsing.unwrap_forward): the stored sender, subject,
-Reply-To and body are the original email's, because the forwarder's own address says
-nothing about which company wrote. Then emails from IGNORED_SENDERS (job alerts,
-newsletters) are dropped without being stored.
+Reply-To, body and date are the original email's, because the forwarder's own address says
+nothing about which company wrote, nor today's date about when. Then emails from
+IGNORED_SENDERS (job alerts, newsletters) are dropped without being stored.
 """
 
 import logging
 import re
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -31,6 +32,10 @@ from app.services.user_settings import is_blocked_sender
 logger = logging.getLogger(__name__)
 
 SNIPPET_LENGTH = 500
+# The most text the AI gets of one email: far above any real one, but a limit on the cost.
+MAX_AI_TEXT = 20_000
+# A forwarded email older than this has a misread date, not a two-year-old application.
+MAX_FORWARD_AGE = timedelta(days=730)
 _WHITESPACE = re.compile(r"\s+")
 
 
@@ -42,12 +47,22 @@ _LINK_TEXT = re.compile(r"\[?\s*https?://\S+?\s*\]|https?://\S+")
 def make_snippet(text: str, length: int = SNIPPET_LENGTH) -> str | None:
     """First `length` characters of the body, without links, whitespace collapsed.
 
-    The snippet is what the inbox shows and the classifier reads, so links are dropped:
-    they carry no meaning there and push the actual words out of the 500 characters.
+    Links are dropped: they carry no meaning in a preview or to the classifier, and push
+    the actual words out of the limit.
     The full body and the links themselves are kept separately (body_text, links).
     """
     collapsed = _WHITESPACE.sub(" ", _LINK_TEXT.sub(" ", text)).strip()
     return collapsed[:length] or None
+
+
+def ai_text(email: Email, *, full: bool) -> str:
+    """What the AI reads besides the subject: the whole email if `full`, else the snippet.
+
+    `full` is settings.ai_reads_full_email. It is a switch because the privacy pages say which
+    of the two happens. Old emails stored without a body only have the snippet.
+    """
+    whole = make_snippet(email.body_text, MAX_AI_TEXT) if full and email.body_text else None
+    return whole or email.snippet or ""
 
 
 def _exists(db: Session, user_id: int, message_id: str) -> bool:
@@ -69,10 +84,14 @@ def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Ema
 
     body = body_text(payload.text, payload.html)
     sender, subject, reply_to = payload.sender, payload.subject, payload.reply_to
+    received_at = payload.received_at
     forwarded = unwrap_forward(body, payload.subject)
     if forwarded is not None:
         sender, reply_to, body = forwarded.sender, forwarded.reply_to, forwarded.body
         subject = forwarded.subject or subject
+        sent_at = forwarded.sent_at
+        if sent_at and received_at - MAX_FORWARD_AGE < sent_at < received_at:
+            received_at = sent_at
 
     if is_ignored_sender(sender):
         logger.info("Inbound email %s skipped: job alert or newsletter", payload.message_id)
@@ -88,7 +107,7 @@ def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Ema
         sender=sender[:500],
         subject=subject[:1000],
         reply_to=reply_to[:500] if reply_to else None,
-        received_at=payload.received_at,
+        received_at=received_at,
         snippet=make_snippet(body),
         body_text=body or None,
         links=extract_links(payload.text, payload.html),

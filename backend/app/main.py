@@ -4,11 +4,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Response, status
+from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DataError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import (
@@ -72,6 +73,15 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.exception_handler(DataError)
+    def refuse_unstorable_value(_request: Request, _error: DataError) -> JSONResponse:
+        """A value the database can't hold (a NUL character, an id of 20 digits) is a bad
+        request, not a crash. The error isn't echoed: it can quote the value."""
+        return JSONResponse(
+            {"detail": "Something in there can't be saved. Remove unusual characters."},
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
 
     @app.get("/health", response_model=HealthResponse, tags=["health"])
     def health(response: Response, db: Annotated[Session, Depends(get_db)]) -> HealthResponse:

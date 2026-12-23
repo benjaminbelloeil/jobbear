@@ -76,6 +76,7 @@ ALLOWED_TRANSITIONS = {
         ApplicationStatus.GHOSTED,
         ApplicationStatus.WITHDRAWN,
         ApplicationStatus.OA,
+        ApplicationStatus.OFFER,
     },
     ApplicationStatus.INTERVIEWING: {
         ApplicationStatus.OFFER,

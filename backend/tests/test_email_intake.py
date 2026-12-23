@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.email import Email
-from app.services.email_intake import SNIPPET_LENGTH, make_snippet
+from app.services.email_intake import MAX_AI_TEXT, SNIPPET_LENGTH, ai_text, make_snippet
 
 FIXTURE = Path(__file__).parent / "fixtures" / "inbound_email.json"
 SECRET = "test-inbound-secret"
@@ -235,3 +235,63 @@ def test_overlong_headers_are_stored_instead_of_bounced(
     email = db_session.get(Email, first.json()["id"])
     assert email is not None
     assert email.subject == "s" * 1000
+
+
+def test_a_broken_link_or_hidden_character_does_not_lose_the_email(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    # Postgres can't store NUL, and half an emoji (the receiver cuts long bodies) isn't text.
+    payload |= {
+        "subject": "Hi\x00 there",
+        "text": "Thanks\x00 for applying \ud83d",
+        "html": '<a href="https://[unsubscribe_url]">x</a>',
+    }
+    response = client.post(
+        URL,
+        content=json.dumps(payload),
+        headers={"X-Inbound-Secret": SECRET, "Content-Type": "application/json"},
+    )
+    assert response.status_code == 201
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert (email.subject, email.body_text) == ("Hi there", "Thanks for applying")
+
+
+def test_a_forward_keeps_the_day_the_original_was_sent(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload |= {
+        "subject": "Fwd: Thanks",
+        "received_at": "2026-12-01T10:00:00+00:00",
+        "html": "",
+        "text": "---------- Forwarded message ---------\nFrom: Nimbus <a@nimbus.example>\n"
+        "Date: Mon, Nov 9, 2026 at 9:12 AM\nSubject: Thanks\n\nHi",
+    }
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.received_at.isoformat() == "2026-11-09T09:12:00+00:00"
+
+    # A date in the future is wrong: the arrival is the best we know.
+    payload |= {"message_id": "<2@x>", "text": payload["text"].replace("2026", "2027")}
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.received_at.isoformat() == payload["received_at"]
+
+
+def test_the_ai_gets_the_start_unless_the_switch_is_on() -> None:
+    body = "Hi Alex, " + "thanks for applying. " * 60
+    body += "See https://acme.example/x We chose others."
+    email = Email(body_text=body, snippet=make_snippet(body))
+
+    assert ai_text(email, full=False) == email.snippet
+    assert ai_text(email, full=True).endswith("See We chose others.")
+
+
+def test_the_whole_email_still_has_a_limit_and_a_fallback() -> None:
+    huge = Email(body_text="a" * (MAX_AI_TEXT + 5), snippet="a")
+    old = Email(body_text=None, snippet="Only the start was kept.")
+
+    assert len(ai_text(huge, full=True)) == MAX_AI_TEXT
+    assert ai_text(old, full=True) == "Only the start was kept."

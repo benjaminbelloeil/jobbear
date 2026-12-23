@@ -3,18 +3,12 @@
 // with the shared secret. Template only: see README.md for what to set up.
 import PostalMime from "postal-mime";
 
-const MAX_TEXT = 20_000; // the API keeps only a short snippet; don't ship huge bodies
-const MAX_HTML = 200_000; // sent for its links: an HTML-only email has them nowhere else
+const MAX_TEXT = 20_000; // more than any job email says; don't ship huge bodies
+const MAX_HTML = 200_000; // for its links, and for the text of an HTML-only email
 
 function toIsoDate(header) {
   const parsed = header ? new Date(header) : new Date();
   return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
-}
-
-function plainText(parsed) {
-  if (parsed.text) return parsed.text;
-  // HTML-only email: crude tag strip is enough for a snippet.
-  return (parsed.html || "").replace(/<[^>]+>/g, " ");
 }
 
 export default {
@@ -28,7 +22,10 @@ export default {
       sender: headers.get("from") || message.from,
       subject: headers.get("subject") || "",
       received_at: toIsoDate(headers.get("date")),
-      text: plainText(parsed).slice(0, MAX_TEXT),
+      reply_to: headers.get("reply-to"),
+      // Empty for an HTML-only email: the API turns the HTML into text itself. Stripping the
+      // tags here left the <style> rules in, and the AI read CSS instead of the email.
+      text: (parsed.text || "").slice(0, MAX_TEXT),
       html: (parsed.html || "").slice(0, MAX_HTML),
       // The address Cloudflare delivered it to (the envelope recipient, not the To header,
       // which still says the user's own Gmail after forwarding). The API uses it to pick
