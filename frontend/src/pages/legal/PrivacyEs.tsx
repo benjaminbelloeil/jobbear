@@ -102,9 +102,12 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <strong>Los correos que reenvías:</strong> remitente, dirección de respuesta, asunto,
-            fecha, texto, enlaces y lo que decidió la IA. No se guardan archivos adjuntos. Las
-            alertas de empleo y boletines conocidos, y los remitentes que bloqueas, se descartan sin
-            guardarse.
+            fecha, texto, enlaces y lo que decidió la IA. Si el correo trae una invitación de
+            calendario, JobBear la lee y guarda el título, la hora y los enlaces del evento, no el
+            archivo. Los demás archivos adjuntos nunca se leen ni se guardan. Las fechas de
+            entrevistas y los plazos que aparecen en el texto los lee el propio código de JobBear,
+            no la IA. Las alertas de empleo y boletines conocidos, y los remitentes que bloqueas, se
+            descartan sin guardarse.
           </li>
           <li>
             <strong>Pagos:</strong> qué pase compraste, cuándo, el importe, los reembolsos y si la

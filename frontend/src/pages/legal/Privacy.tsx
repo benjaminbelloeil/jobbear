@@ -108,8 +108,11 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <strong>Emails you forward:</strong> sender, reply-to address, subject, date, text,
-            links, and what the AI decided. Attachments are not kept. Known job alerts and
-            newsletters, and senders you block, are dropped without being saved.
+            links, and what the AI decided. If a calendar invite is attached, JobBear reads it and
+            keeps the event’s title, time and links, not the file. Other attachments are never read
+            or kept. Interview dates and deadlines in the text are read by JobBear’s own code, not
+            the AI. Known job alerts and newsletters, and senders you block, are dropped without
+            being saved.
           </li>
           <li>
             <strong>Payments:</strong> which pass you bought, when, the amount, any refund, and

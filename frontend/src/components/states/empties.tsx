@@ -138,13 +138,13 @@ export function CalendarEmpty() {
       <div className="min-w-0 flex-1 basis-72">
         <p className="font-semibold">Nothing scheduled yet</p>
         <p className="mt-0.5 text-sm text-bark-700">
-          JobBear can’t read interview dates from your emails yet. For now, write them in the
-          application’s notes.
+          When a job email names an interview or a deadline, JobBear puts it here. So do
+          applications that are due a follow-up.
         </p>
       </div>
-      <Link to="/applications" className="btn-soft">
-        <Icon name="applications" size={16} />
-        Open applications
+      <Link to="/settings?tab=email" className="btn-soft">
+        <Icon name="mail" size={16} />
+        Email settings
       </Link>
     </div>
   )

@@ -401,6 +401,56 @@ export interface EmailLink {
   found_at: string
 }
 
+/** Something on the calendar. `starts_at` when the time is known, else only `day`. */
+export interface CalendarItem {
+  /** null for a follow-up: it is worked out, not stored, so it can't be removed. */
+  id: number | null
+  kind: 'INTERVIEW' | 'ASSESSMENT' | 'DECISION' | 'FOLLOW_UP'
+  /** The invite's own words, written by the sender: only ever shown as plain text. */
+  title: string | null
+  application_id: number
+  company: string
+  position: string
+  day: string
+  /** For an assessment or a decision, when it is due. */
+  starts_at: string | null
+  ends_at: string | null
+  /** The call or the test. */
+  link: string | null
+}
+
+/** A date from an email that JobBear isn't sure about, so it asks. */
+export interface CalendarQuestion {
+  id: number
+  kind: 'INTERVIEW' | 'ASSESSMENT' | 'DECISION'
+  title: string | null
+  application_id: number
+  company: string
+  position: string
+  day: string
+  starts_at: string | null
+  ends_at: string | null
+  /** "14:00:00" as the email wrote it, when it doesn't say in which time zone. */
+  local_time: string | null
+  doubt: 'UNKNOWN_SENDER' | 'NO_TIME_ZONE' | 'UNCLEAR_DAY' | 'SEVERAL' | 'PAST' | 'DIFFERENT_TIME'
+  sender: string
+  quote: string | null
+  /** Set when this would change an event on the calendar: what it says now. */
+  current: { day: string; starts_at: string | null } | null
+  /** It would call that event off. */
+  cancels: boolean
+}
+
+export interface CalendarData {
+  events: CalendarItem[]
+  questions: CalendarQuestion[]
+}
+
+/** The answer to a question, or a removal. Nothing in `body` = the date is right as it is. */
+export type CalendarAnswer =
+  | { id: number; action: 'confirm'; body: { day?: string; starts_at?: string } }
+  | { id: number; action: 'dismiss' }
+
 /** Automatic renewal once it was turned on. null in Billing = off, how everyone starts. */
 export interface Renewal {
   kind: PassKind

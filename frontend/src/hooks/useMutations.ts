@@ -7,6 +7,7 @@ import { demoApi } from '../sample/demoApi'
 import type {
   Application,
   ApplicationCreate,
+  CalendarAnswer,
   Company,
   Email,
   EmailSyncResult,
@@ -96,6 +97,26 @@ export function useChangeStatus(id: number) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
+  })
+}
+
+/**
+ * POST /calendar/{id}/confirm or /dismiss: answer a question about a date, or take an event
+ * off. It stays "pending" until the calendar is read again, so the old card never flashes back.
+ */
+export function useAnswerCalendar() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (answer: CalendarAnswer) =>
+        api.post<void>(
+          `/calendar/${answer.id}/${answer.action}`,
+          answer.action === 'confirm' ? answer.body : undefined,
+        ),
+      (answer) => demoApi.answerCalendar(answer),
+    ),
+    // Also after an error: a 404 means it was answered in another tab.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all }),
   })
 }
 

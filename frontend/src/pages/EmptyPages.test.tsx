@@ -9,9 +9,10 @@ import Dashboard from './Dashboard'
 describe('Pages before the first application', () => {
   beforeEach(() => tokenStorage.set('t'))
 
-  it('keeps the week on the calendar', () => {
+  it('keeps the week on the calendar', async () => {
+    mockFetch({ 'GET /calendar': { body: { events: [], questions: [] } } })
     renderWithProviders(<Calendar />, { route: '/calendar' })
-    expect(screen.getByText('Nothing scheduled yet')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing scheduled yet')).toBeInTheDocument()
     expect(screen.getByText('Today')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Next week' })).toBeInTheDocument()
   })

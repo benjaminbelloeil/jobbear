@@ -22,6 +22,9 @@ export const queryKeys = {
     events: (id: number) => [...queryKeys.applications.detail(id), 'events'] as const,
     links: (id: number) => [...queryKeys.applications.detail(id), 'links'] as const,
   },
+  calendar: {
+    all: ['calendar'] as const,
+  },
   companies: {
     all: ['companies'] as const,
   },

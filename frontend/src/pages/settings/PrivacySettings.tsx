@@ -49,8 +49,8 @@ export default function PrivacySettings() {
         </h2>
         <div className="mt-5 grid gap-6 md:grid-cols-3">
           <Fact title="JobBear stores it">
-            Sender, subject, text and links. Attachments are dropped, and job alerts and newsletters
-            aren’t kept.
+            Sender, subject, text and links, plus the event in a calendar invite. Other attachments
+            are dropped, and job alerts and newsletters aren’t kept.
           </Fact>
           <Fact
             title={LEGAL.aiReadsWholeEmail ? 'The AI reads the text' : 'The AI reads the start'}
@@ -156,7 +156,7 @@ function Stored({ stored }: { stored: EmailActivity['stored'] }) {
   const rows = [
     { label: 'Applications', detail: 'With your notes', count: stored.applications },
     { label: 'Status changes', detail: 'The history of each one', count: stored.status_changes },
-    { label: 'Emails', detail: 'Text and links, no attachments', count: stored.emails },
+    { label: 'Emails', detail: 'Text, links and invite dates', count: stored.emails },
   ]
   return (
     <dl className="divide-y divide-birch-200 text-sm">

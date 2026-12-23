@@ -7,6 +7,7 @@ import type { Metric } from '../components/MetricStrip'
 import type {
   Application,
   ApplicationStatus,
+  CalendarItem,
   Email,
   EmailLink,
   StatusEvent,
@@ -405,24 +406,38 @@ export const SAMPLE_TODAY = '2026-10-05'
 export interface SampleAgendaItem {
   id: number
   application_id: number
-  kind: 'INTERVIEW' | 'ASSESSMENT' | 'FOLLOW_UP' | 'DECISION'
+  kind: CalendarItem['kind']
   title: string
   /** Local date and time, "YYYY-MM-DDTHH:mm"; no time means it's due that day. */
   at: string
   minutes?: number
+  link?: string
 }
 
 /** Interviews, assessment deadlines, decisions and follow-ups, from emails and next steps. */
 // prettier-ignore
 export const sampleAgenda: SampleAgendaItem[] = [
   { id: 1, application_id: 6, kind: 'FOLLOW_UP', title: 'Follow up: no reply in 17 days', at: '2026-10-05' },
-  { id: 2, application_id: 1, kind: 'INTERVIEW', title: 'Technical screen', at: '2026-10-06T14:00', minutes: 45 },
-  { id: 3, application_id: 2, kind: 'ASSESSMENT', title: 'Online assessment due', at: '2026-10-07T23:59', minutes: 90 },
+  { id: 2, application_id: 1, kind: 'INTERVIEW', title: 'Technical screen', at: '2026-10-06T14:00', minutes: 45, link: 'https://cal.example/northwind/tech-screen' },
+  { id: 3, application_id: 2, kind: 'ASSESSMENT', title: 'Online assessment due', at: '2026-10-07T23:59' },
   { id: 4, application_id: 5, kind: 'DECISION', title: 'Offer expires', at: '2026-10-09' },
   { id: 5, application_id: 8, kind: 'INTERVIEW', title: 'Call with the data platform lead', at: '2026-10-12T10:00', minutes: 30 },
   { id: 6, application_id: 9, kind: 'FOLLOW_UP', title: 'Follow up: three weeks quiet', at: '2026-10-15' },
   { id: 7, application_id: 11, kind: 'FOLLOW_UP', title: 'Follow up: two weeks quiet', at: '2026-10-21' },
 ]
+
+/** One date the demo isn't sure about, to show how JobBear asks. */
+export const sampleDateQuestion = {
+  id: 8,
+  application_id: 1,
+  kind: 'INTERVIEW',
+  title: 'Meet the team',
+  day: '2026-10-08',
+  local_time: '15:30:00',
+  doubt: 'NO_TIME_ZONE',
+  sender: 'talent@northwind.example',
+  quote: 'We would love for you to meet the team on Thursday, October 8 at 3:30 PM',
+} as const
 
 /** The signed-in person and what they are looking for (Profile page). Fictional. */
 export const sampleProfile = {
