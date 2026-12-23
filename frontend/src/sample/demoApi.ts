@@ -561,6 +561,7 @@ export const demoApi = {
       pass_ends_at: db.passEndsAt,
       access_until: new Date(Math.max(passEnd, trialEnd)).toISOString(),
       can_buy: true,
+      founding_price: false,
       can_auto_renew: true,
       renewal: db.renewal ? { ...db.renewal } : null,
       purchases: [...db.purchases].reverse(),

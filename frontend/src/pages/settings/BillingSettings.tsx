@@ -9,8 +9,8 @@ import { SettingsTabSkeleton } from '../../components/states/skeletons'
 import { CHECKOUT_WAIT_MS, hasPurchaseSince, useBilling, useCheckout } from '../../hooks/useBilling'
 import { useEmailActivity } from '../../hooks/useEmailActivity'
 import { errorMessage } from '../../lib/apiErrors'
-import { money } from '../../lib/money'
-import { PASSES, accessAfter, daysLeft, lastPaid, passName } from '../../lib/passes'
+import { money, TAX_ADDED_IN } from '../../lib/money'
+import { PASSES, PASS_PRICES, accessAfter, daysLeft, lastPaid, passName } from '../../lib/passes'
 import { plural } from '../../lib/time'
 import type { Billing, PassKind, PassPurchase } from '../../types'
 
@@ -270,10 +270,17 @@ function Renew({
           {(billing.state === 'trial' || billing.state === 'pass') &&
             'New days start when your current ones end, so buying early loses nothing.'}
         </p>
+        {billing.founding_price && (
+          <p className="mt-2 max-w-[65ch] text-sm font-medium text-bark">
+            The first 50 buyers pay less for their first pass, and there’s still a spot for you.
+            Later passes and renewals are full price.
+          </p>
+        )}
       </div>
       <ul className="mt-5 grid border-t border-birch-200 max-md:divide-y max-md:divide-birch-200 md:grid-cols-2 md:divide-x md:divide-birch-200">
         {PASSES.map((pass) => {
           const last = lastPaid(billing, pass.kind)
+          const price = PASS_PRICES[pass.kind]
           return (
             <li key={pass.kind} className="flex flex-col p-5 sm:p-6">
               <div className="flex items-baseline justify-between gap-3">
@@ -314,9 +321,21 @@ function Renew({
                   )}
                 </button>
                 <span className="text-sm text-bark-500">
-                  {last
-                    ? `You paid ${money(last.amount, last.currency)} last time`
-                    : 'Price shown before you pay'}
+                  {billing.founding_price ? (
+                    <>
+                      <span className="sr-only">
+                        {`Founding price ${price.founding}, regular price ${price.listed}`}
+                      </span>
+                      <span aria-hidden="true">
+                        <strong className="text-lg text-bark">{price.founding}</strong>{' '}
+                        <s>{price.listed}</s>
+                      </span>
+                    </>
+                  ) : last ? (
+                    `You paid ${money(last.amount, last.currency)} last time`
+                  ) : (
+                    price.listed
+                  )}
                 </span>
               </div>
             </li>
@@ -329,7 +348,8 @@ function Renew({
         </p>
       )}
       <p className="border-t border-birch-200 px-5 py-4 text-sm text-bark-500 sm:px-6">
-        Polar handles the payment. JobBear never sees your card.
+        Prices are in US dollars, tax included; in {TAX_ADDED_IN}, tax is added at checkout. Polar
+        handles the payment, and JobBear never sees your card.
       </p>
     </section>
   )

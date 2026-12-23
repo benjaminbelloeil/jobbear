@@ -77,6 +77,7 @@ class PolarProvider:
         email: str,
         success_url: str,
         first_charge_in_days: int = 0,
+        discount_id: str | None = None,
     ) -> str:
         """Open a checkout and return the URL of Polar's payment page.
 
@@ -94,6 +95,10 @@ class PolarProvider:
             # Polar swaps {CHECKOUT_ID} for the real id when it sends the buyer back.
             "success_url": success_url,
         }
+        if discount_id:
+            body["discount_id"] = discount_id
+            # The buyer can't swap it for a code of their own.
+            body["allow_discount_codes"] = False
         if first_charge_in_days > 0:
             body["trial_interval"] = "day"
             body["trial_interval_count"] = min(first_charge_in_days, MAX_TRIAL_DAYS)
@@ -288,6 +293,7 @@ def order_event_from_payload(event: Any) -> OrderEvent | None:
         amount=_int(data.get("total_amount")),
         currency=str(data.get("currency") or "usd")[:3],
         automatic=data.get("subscription_id") is not None,
+        discount_id=data.get("discount_id"),
     )
 
 

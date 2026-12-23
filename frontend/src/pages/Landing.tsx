@@ -17,6 +17,7 @@ import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
 import { useWaitlist } from '../hooks/useWaitlist'
 import { TAX_ADDED_IN } from '../lib/money'
+import { PASS_PRICES } from '../lib/passes'
 import { isDemo } from '../mode'
 
 // Where the hosted demo lives (demo.jobbear.org), for a real build's "Try the demo" button.
@@ -69,22 +70,23 @@ const SELF_HOSTED = [
   'You run updates and backups',
 ]
 
-// Hosted passes: one-time payments that end on their own. Founding prices hold for the first 50
-// people; the regular price shows struck through. See "Business model" in CLAUDE.md.
+// Hosted passes: one-time payments that end on their own. The founding price is for the first 50
+// buyers' first pass (services/billing.py); the regular price shows struck through. Once all 50
+// are sold, take it off this page. See "Business model" in CLAUDE.md.
 const PASSES = [
   {
     name: 'Hunt Pass',
     days: 30,
-    price: '$12',
-    founding: '$9',
+    price: PASS_PRICES.pass_30.listed,
+    founding: PASS_PRICES.pass_30.founding,
     blurb: 'For a short, focused search. Nothing to install.',
     featured: false,
   },
   {
     name: 'Season Pass',
     days: 90,
-    price: '$29',
-    founding: '$19',
+    price: PASS_PRICES.pass_90.listed,
+    founding: PASS_PRICES.pass_90.founding,
     blurb: 'Most searches run longer than a month. Under $7 a month at the founding price.',
     featured: true,
   },
@@ -482,7 +484,7 @@ export default function Landing() {
                       href="#reserve"
                       className={`w-full btn-lift btn-lg ${dark ? 'btn-honey' : 'btn-primary'}`}
                     >
-                      Reserve the {pass.name}
+                      Tell me when it opens
                     </a>
                   </div>
                 </article>
@@ -490,7 +492,8 @@ export default function Landing() {
             })}
           </div>
           <p className="mt-5 text-sm text-bark-700">
-            Prices in US dollars, tax included. In {TAX_ADDED_IN}, tax is added at checkout.
+            The founding price is for the first 50 buyers, on their first pass. Prices in US
+            dollars, tax included. In {TAX_ADDED_IN}, tax is added at checkout.
           </p>
 
           {/* One reservation form for both passes */}
@@ -501,11 +504,12 @@ export default function Landing() {
           >
             <div>
               <h3 id="reserve-title" className="font-display text-2xl font-bold">
-                Founding prices for the first 50
+                Hear when Cloud opens
               </h3>
               <p className="mt-2 max-w-xl text-bark-700">
-                JobBear Cloud isn’t open yet. Reserve a pass now and keep the founding price, or
-                start a 7-day free trial when it opens.
+                JobBear Cloud isn’t open yet. Leave your email and we’ll write once, the day it
+                does. Everyone starts with a 7-day free trial, and the first 50 buyers pay the
+                founding price.
               </p>
             </div>
             <div>

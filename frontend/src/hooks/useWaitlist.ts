@@ -21,13 +21,13 @@ async function reserve(signup: WaitlistSignup): Promise<void> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(signup),
-    // Give up after 15 s, so a hung request shows the error instead of "Reserving…" forever.
+    // Give up after 15 s, so a hung request shows the error instead of "Saving…" forever.
     signal: AbortSignal.timeout(15_000),
   })
   if (!response.ok) throw new Error(`Waitlist answered ${response.status}`)
 }
 
-/** Submit handler and form state for the founding-price waitlist (6.10b). */
+/** Submit handler and form state for the waitlist (6.10b). */
 export function useWaitlist(): {
   status: WaitlistStatus
   onSubmit: FormEventHandler<HTMLFormElement>

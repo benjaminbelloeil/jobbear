@@ -129,3 +129,10 @@ def test_strangers_email_never_goes_through_the_free_gemini_plan() -> None:
     [problem] = production_problems(cfg(**open_on_gemini))
     assert "GEMINI_PAID_PLAN" in problem
     assert production_problems(cfg(**open_on_gemini, gemini_paid_plan=True)) == []
+
+
+def test_the_founding_price_needs_both_discounts() -> None:
+    (problem,) = production_problems(cfg(**POLAR_READY, polar_discount_founding_30="d30"))
+    assert "POLAR_DISCOUNT_FOUNDING_90" in problem
+    both = {"polar_discount_founding_30": "d30", "polar_discount_founding_90": "d90"}
+    assert production_problems(cfg(**POLAR_READY, **both)) == []

@@ -23,7 +23,7 @@ interface WaitlistFormProps {
 }
 
 /**
- * The founding-price reservation form. Presentation only: the parent passes `status` and
+ * The "tell me when it opens" form. Presentation only: the parent passes `status` and
  * `onSubmit` (Landing uses hooks/useWaitlist). Fields carry `name`s: `email`, `pass`, and the
  * `website` honeypot.
  */
@@ -37,9 +37,9 @@ export default function WaitlistForm({
   // One live region that stays mounted, so screen readers hear each change of state.
   const announcement =
     status === 'sending'
-      ? 'Reserving your pass…'
+      ? 'Saving your email…'
       : status === 'done'
-        ? 'You’re on the list. Your founding price is held.'
+        ? 'You’re on the list. We’ll email you when Cloud opens.'
         : status === 'error'
           ? 'That didn’t go through. Check your connection and try again.'
           : ''
@@ -57,8 +57,8 @@ export default function WaitlistForm({
           <div>
             <p className="font-display text-lg font-bold text-pine-700">You’re on the list</p>
             <p className="mt-1 text-sm text-bark-700">
-              Your founding price is held. We’ll email you once, when Cloud opens, and nothing is
-              charged before then.
+              We’ll email you once, the day Cloud opens. The founding price goes to the first 50
+              buyers, so it’s worth coming early.
             </p>
           </div>
         </div>
@@ -130,10 +130,10 @@ export default function WaitlistForm({
               {sending ? (
                 <>
                   <Icon name="loader" size={18} className="animate-spin" />
-                  Reserving…
+                  Saving…
                 </>
               ) : (
-                'Reserve my pass'
+                'Tell me when it opens'
               )}
             </button>
           </div>

@@ -16,7 +16,7 @@ function Waitlist() {
 
 function submit(email = 'me@example.com') {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: email } })
-  fireEvent.click(screen.getByRole('button', { name: 'Reserve my pass' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Tell me when it opens' }))
 }
 
 function sentBody(fetchMock: ReturnType<typeof vi.fn>) {
@@ -64,7 +64,7 @@ describe('useWaitlist', () => {
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
 
     answer = 200
-    fireEvent.click(screen.getByRole('button', { name: 'Reserve my pass' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tell me when it opens' }))
     expect(await screen.findByText('You’re on the list')).toBeInTheDocument()
   })
 
@@ -91,7 +91,7 @@ describe('useWaitlist', () => {
     renderWithProviders(<Waitlist />)
 
     submit()
-    const button = await screen.findByRole('button', { name: /Reserving/ })
+    const button = await screen.findByRole('button', { name: /Saving/ })
     fireEvent.click(button)
     fireEvent.submit(button.closest('form')!)
 

@@ -33,6 +33,8 @@ class PassPurchase(Base):
     days: Mapped[int] = mapped_column(Integer)
     # True when an automatic renewal (pass_renewals) charged this, False when bought by hand.
     automatic: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # True when sold at the founding price: it holds one of the 50 spots until refunded.
+    founding: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # What the buyer paid, in the smallest unit (cents), as the provider reported it.
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3))

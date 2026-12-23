@@ -50,6 +50,8 @@ class BillingRead(BaseModel):
     can_buy: bool
     # Automatic renewal can be turned on (its two recurring products are configured too).
     can_auto_renew: bool
+    # This account's next pass sells at the founding price (services.billing.founding_price_open).
+    founding_price: bool
     # None = off, which is how every account starts.
     renewal: RenewalRead | None
     purchases: list[PassPurchaseRead]

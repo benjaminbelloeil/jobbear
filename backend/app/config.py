@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     # which sends the reminder before each charge.
     polar_product_renew_30: str = ""
     polar_product_renew_90: str = ""
+    # Ids of the two founding-price discounts, one per pass (services.billing.FOUNDING_SPOTS).
+    # Both empty = no founding price: every pass sells at its listed price.
+    polar_discount_founding_30: str = ""
+    polar_discount_founding_90: str = ""
 
     # Jobs
     scheduler_enabled: bool = False
