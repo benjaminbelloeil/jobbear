@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews each pull request and leaves comments. It never approves or merges:
+# that stays with the maintainer. It also reads CLAUDE.md for the project conventions.
+language: en-US
+
+reviews:
+  profile: chill # bugs and risks, not style: ruff, mypy, eslint and prettier cover that
+  request_changes_workflow: false
+  high_level_summary: false # our PR descriptions already explain what changed and why
+  sequence_diagrams: false
+  suggested_reviewers: false
+  suggested_labels: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/package-lock.json"
+    - "!**/uv.lock"
+    - "!docs/brand/**"
+    - "!.claude/skills/**" # vendored
+  path_instructions:
+    - path: "backend/app/**/*.py"
+      instructions: >-
+        SQLAlchemy here is sync on purpose; don't suggest async. Business logic belongs in
+        services/ and routers stay thin. Check that every query on user data is limited to
+        the signed-in user, and that every status change writes a status_events row.
+    - path: "backend/app/services/billing.py"
+      instructions: >-
+        Webhooks arrive late, twice and out of order. Look for races, double-counted
+        purchases, and access granted without a paid order.
+    - path: "backend/alembic/versions/**"
+      instructions: >-
+        Production runs this on live data. Flag data loss, long table locks and a downgrade
+        that doesn't undo the upgrade.
+    - path: "frontend/src/**/*.{ts,tsx}"
+      instructions: >-
+        Check accessibility (labels, focus, keyboard), loading and error states, and that no
+        sample data reaches the signed-in app.
