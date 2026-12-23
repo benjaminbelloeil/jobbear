@@ -22,6 +22,7 @@ dependencies = [
     "python-multipart>=0.0.34",
     "httpx>=0.28",
     "sentry-sdk[fastapi]>=2",
+    "boto3>=1.45.7",
 ]
 
 [dependency-groups]
@@ -54,7 +55,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["googleapiclient.*", "google_auth_oauthlib.*", "google.oauth2.*", "apscheduler.*"]
+module = ["googleapiclient.*", "google_auth_oauthlib.*", "google.oauth2.*", "apscheduler.*", "boto3.*", "botocore.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

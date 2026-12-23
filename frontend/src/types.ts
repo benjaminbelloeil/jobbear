@@ -166,6 +166,8 @@ export interface EmailSyncResult {
   needs_review: number
   errors: number
   stopped_early: boolean
+  /** Emails left waiting because this account reached its daily AI limit. */
+  over_limit?: number
   /** Why fetching from Gmail failed (e.g. the login expired); stored emails still synced. */
   fetch_error?: string | null
 }

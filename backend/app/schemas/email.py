@@ -35,6 +35,7 @@ class EmailSyncResult(BaseModel):
     needs_review: of those, left for the review queue.
     errors: emails that failed and stay unprocessed; the next pass retries them.
     stopped_early: the pass gave up after several failures in a row (provider down?).
+    over_limit: emails left waiting because their account reached its daily AI limit.
     """
 
     fetched: int = 0
@@ -44,6 +45,7 @@ class EmailSyncResult(BaseModel):
     needs_review: int = 0
     errors: int = 0
     stopped_early: bool = False
+    over_limit: int = 0
     fetch_error: str | None = None
 
 

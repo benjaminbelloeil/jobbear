@@ -11,6 +11,7 @@ instead of running unsafe. Development and self-hosting keep `development` and n
 """
 
 from app.config import Settings
+from app.services.backup import backup_settings
 
 DEFAULT_JWT_SECRET = "change-me"  # noqa: S105 - the placeholder we refuse, not a secret
 MIN_JWT_SECRET_LENGTH = 32
@@ -59,6 +60,25 @@ def production_problems(settings: Settings) -> list[str]:
             "people's emails. Turn on billing for the key's project, then set "
             "GEMINI_PAID_PLAN=true."
         )
+    if settings.signup_open and not settings.ai_daily_limit_per_user:
+        problems.append(
+            "SIGNUP_OPEN=true needs AI_DAILY_LIMIT_PER_USER (e.g. 100), or one account's flood "
+            "of email could use up everyone's AI budget."
+        )
+    unset = [name for name, value in backup_settings(settings).items() if not value]
+    if unset and (settings.signup_open or len(unset) < len(backup_settings(settings))):
+        problems.append(
+            f"Nightly backups are off: {', '.join(unset)} is empty. Set all of them before "
+            "keeping other people's data (docs/deploying.md, Backups)."
+        )
+    if not unset and not settings.backup_age_recipient.startswith("age1"):
+        # Never print the value: the likely mistake is pasting the private key.
+        problems.append(
+            "BACKUP_AGE_RECIPIENT must be the public key, which starts with age1. The private "
+            "key (AGE-SECRET-KEY-...) must never be on the server."
+        )
+    if not unset and not settings.scheduler_enabled:
+        problems.append("Nightly backups need SCHEDULER_ENABLED=true.")
     if settings.billing_enabled:
         missing = [
             name

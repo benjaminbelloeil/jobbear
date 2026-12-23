@@ -89,6 +89,7 @@ def test_sync_now_returns_the_sync_result(
         "needs_review": 0,
         "errors": 0,
         "stopped_early": False,
+        "over_limit": 0,
     }
     assert calls == ["Interview invitation"]
     sync_db.refresh(application)

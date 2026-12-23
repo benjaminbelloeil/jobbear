@@ -8,6 +8,8 @@ Jobs:
     - ghosting: once a day. Calls services.ghosting.mark_ghosted.
     - renewal_reminders: every hour, only with BILLING_ENABLED. Emails people a week before
       automatic renewal charges them (services.renewal_reminders).
+    - backup: every hour, only with the BACKUP_* settings. Stores one encrypted copy of the
+      database per day; the other runs find it there and do nothing (services.backup).
 
 Each job opens its own session with SessionLocal() (not get_db: there is no request)
 and must close it. Enabled only when settings.scheduler_enabled is true (see main.py
@@ -29,14 +31,17 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
+from app.integrations.backup_store import S3BackupStore
 from app.integrations.classifier import Classifier, make_classifier
 from app.integrations.gmail_client import (
     GmailNotConnectedError,
     build_gmail_service,
     load_credentials,
 )
+from app.integrations.mailer import EmailNotSentError, send_backup_alert
 from app.models import SyncRun, User
 from app.schemas.email import EmailSyncResult
+from app.services.backup import backup_key, backups_enabled, take_backup
 from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
 from app.services.gmail_sync import default_gmail_query, fetch_gmail
@@ -50,6 +55,7 @@ logger = logging.getLogger(__name__)
 EMAIL_SYNC_JOB_ID = "email_sync"
 GHOSTING_JOB_ID = "ghosting"
 RENEWAL_REMINDERS_JOB_ID = "renewal_reminders"
+BACKUP_JOB_ID = "backup"
 
 # Ghosting runs once a day at this UTC hour. 06:00 UTC is early morning in Europe and the
 # middle of the night in the Americas, so the dashboard is fresh before the user opens it.
@@ -61,6 +67,10 @@ GHOSTING_HOUR_UTC = 6
 EMAIL_SYNC_MISFIRE_GRACE_SECONDS = 5 * 60
 GHOSTING_MISFIRE_GRACE_SECONDS = 6 * 60 * 60
 RENEWAL_REMINDERS_MISFIRE_GRACE_SECONDS = 30 * 60
+BACKUP_MISFIRE_GRACE_SECONDS = 30 * 60
+
+# A clock time, not "an hour after start": a server redeployed often would never get there.
+BACKUP_MINUTE = 17
 
 # How long the scheduled sync waits for a running "Sync now" before giving up its turn. A
 # click covers one account, so skipping at once would leave everyone else's email waiting
@@ -79,7 +89,7 @@ def record_sync_run(db: Session, result: EmailSyncResult, now: datetime) -> None
     """Save the pass's counts for the status page. A failure here must not fail the sync:
     the emails are already processed and committed."""
     try:
-        fields = result.model_dump()
+        fields = result.model_dump(exclude={"over_limit"})  # logged, not stored
         fields["fetch_error"] = (result.fetch_error or "")[:500] or None
         # Now, not the pass's start time: a long sync must not look older than it is.
         db.add(SyncRun(finished_at=datetime.now(UTC), **fields))
@@ -227,6 +237,24 @@ def scheduled_renewal_reminders() -> None:
         logger.info("Renewal reminders: %d sent", sent)
 
 
+def scheduled_backup() -> None:
+    """The scheduler's backup job, with every error logged and swallowed.
+
+    A backup that stops working is only noticed the day it's needed, so a failure also emails
+    the owner. The email's key is the day's backup name, and Resend sends one per key in 24
+    hours: hourly retries don't mean hourly emails.
+    """
+    now = datetime.now(UTC)
+    try:
+        take_backup(settings, S3BackupStore(settings), now)
+    except Exception:
+        logger.exception("Backup failed; the next run will retry")
+        try:
+            send_backup_alert(settings, owner_email(settings), key=backup_key(now))
+        except EmailNotSentError as e:
+            logger.error("The backup alert wasn't sent either: %s", e)
+
+
 def create_scheduler() -> BackgroundScheduler:
     """Create a BackgroundScheduler (UTC) with the jobs registered.
 
@@ -271,5 +299,16 @@ def create_scheduler() -> BackgroundScheduler:
             max_instances=1,
             coalesce=True,
             misfire_grace_time=RENEWAL_REMINDERS_MISFIRE_GRACE_SECONDS,
+        )
+    if backups_enabled(settings):
+        scheduler.add_job(
+            scheduled_backup,
+            trigger=CronTrigger(minute=BACKUP_MINUTE, timezone=UTC),
+            id=BACKUP_JOB_ID,
+            name="Backup",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=BACKUP_MISFIRE_GRACE_SECONDS,
         )
     return scheduler

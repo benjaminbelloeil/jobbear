@@ -22,14 +22,20 @@ others. After MAX_CONSECUTIVE_FAILURES failures in a row the pass stops: by then
 provider is down or the key is wrong, and calling it for every remaining email would
 only burn rate limit.
 
+Daily limit (settings.ai_daily_limit_per_user): once the AI has sorted that many of an
+account's emails in the last 24 hours, the rest are skipped, not failed. They stay
+unprocessed, so they show in the review queue (which lists emails with no confidence yet)
+where the user can decide by hand, and a later pass sorts the ones still waiting.
+
 "Needs review" mirrors the review queue (4.5): no application, or a confidence below the
 threshold, or a confident label whose transition the rules refuse.
 """
 
 import logging
-from datetime import UTC, datetime
+from collections import Counter
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -50,6 +56,7 @@ from app.services.user_settings import chosen_thresholds
 logger = logging.getLogger(__name__)
 
 MAX_CONSECUTIVE_FAILURES = 3
+AI_LIMIT_WINDOW = timedelta(hours=24)
 
 
 def pending_emails(
@@ -77,6 +84,21 @@ def pending_emails(
     if user_id is not None:
         query = query.where(Email.user_id == user_id)
     return list(db.scalars(query))
+
+
+def ai_used(db: Session, now: datetime) -> Counter[int]:
+    """How many emails the AI sorted per account (user id) in the last 24 hours.
+
+    Counted from `processed_at`, which is set exactly when a classification is stored, so
+    there is no second counter to keep in step. A rolling window rather than a calendar day:
+    nobody gets two days' worth of calls around midnight.
+    """
+    rows = db.execute(
+        select(Email.user_id, func.count())
+        .where(Email.processed_at > now - AI_LIMIT_WINDOW)
+        .group_by(Email.user_id)
+    )
+    return Counter({user_id: count for user_id, count in rows})
 
 
 def _apply_status(
@@ -170,9 +192,15 @@ def sync_emails(
     result = EmailSyncResult()
     thresholds = chosen_thresholds(db)  # one query for the whole pass, not one per email
     consecutive_failures = 0
+    limit = settings.ai_daily_limit_per_user
+    used = ai_used(db, now) if limit else Counter[int]()
 
     for email in pending_emails(db, now, user_id=user_id):
         email_id = email.id  # read now: a rollback expires the object
+        if limit and used[email.user_id] >= limit:
+            result.over_limit += 1
+            continue
+        used[email.user_id] += 1  # before the call: one that fails may still be billed
         sure = thresholds.get(email.user_id, threshold)
         try:
             matched, auto_updated = process_email(db, email, classify, threshold=sure, now=now)
@@ -198,10 +226,12 @@ def sync_emails(
         result.needs_review += needs_review(email, auto_updated=auto_updated, threshold=sure)
 
     logger.info(
-        "Email sync: %d processed, %d auto-updated, %d for review, %d errors",
+        "Email sync: %d processed, %d auto-updated, %d for review, %d errors, "
+        "%d over the daily limit",
         result.processed,
         result.auto_updated,
         result.needs_review,
         result.errors,
+        result.over_limit,
     )
     return result

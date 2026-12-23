@@ -24,7 +24,7 @@ const COMPANIES = [
   },
   {
     name: 'Cloudflare',
-    does: 'Serves the website, receives forwarded email, stores the waitlist',
+    does: 'Serves the website, receives forwarded email, stores the waitlist and encrypted backups',
     sees: 'emails as they pass through, waitlist entries, your IP address',
   },
   {
@@ -227,8 +227,8 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <strong>When you delete your account,</strong> it is removed from the live database
-            right away and can’t be brought back. Copies in backups and logs last until those are
-            replaced.
+            right away and can’t be brought back. Encrypted backups are deleted after 30 days, and
+            logs last until they are replaced.
           </li>
           <li>
             <strong>Polar keeps invoices</strong> for as long as tax law requires, even after you
