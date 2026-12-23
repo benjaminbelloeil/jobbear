@@ -55,19 +55,21 @@ export const sampleStatusCounts: StatusCount[] = [
   { status: 'GHOSTED', count: 7 },
 ]
 
+// Referrals against LinkedIn is a gap big enough for lib/evidence.ts to call (checked in
+// report.test.ts); the two small channels show the "too few" hint.
 export const sampleFunnel: SourceFunnelRow[] = [
-  { source: 'REFERRAL', applications: 6, response_rate: 0.67, interview_rate: 0.33 },
-  { source: 'COMPANY_SITE', applications: 12, response_rate: 0.33, interview_rate: 0.08 },
-  { source: 'LINKEDIN', applications: 19, response_rate: 0.21, interview_rate: 0.05 },
-  { source: 'ATS', applications: 11, response_rate: 0.18, interview_rate: 0.09 },
+  { source: 'REFERRAL', applications: 12, response_rate: 0.75, interview_rate: 0.25 },
+  { source: 'COMPANY_SITE', applications: 8, response_rate: 0.25, interview_rate: 0.13 },
+  { source: 'LINKEDIN', applications: 19, response_rate: 0.16, interview_rate: 0.05 },
+  { source: 'ATS', applications: 9, response_rate: 0.11, interview_rate: 0 },
 ]
 
 /** Plain-language findings. In the real app these would come from the stats service. */
 export const sampleInsights = [
   {
     id: 'referrals',
-    headline: 'Referrals get a reply 3× as often as LinkedIn.',
-    detail: '4 of 6 referrals heard back, against 4 of 19 LinkedIn applications.',
+    headline: 'You hear back more from referrals than from LinkedIn.',
+    detail: '9 of 12 replied through referrals, 3 of 19 through LinkedIn.',
   },
   {
     id: 'volume',
@@ -316,9 +318,6 @@ export const sampleResumes: SampleResume[] = [
   { id: 3, name: 'Full-stack', file_name: 'fullstack.pdf', updated_at: '2026-08-20', applications: 9, response_rate: 0.22, interview_rate: 0.11 },
   { id: 4, name: 'Data and ML', file_name: 'data-ml.pdf', updated_at: '2026-09-01', applications: 4, response_rate: 0.25, interview_rate: 0 },
 ]
-
-/** Fewer sends than this and a rate says more about luck than about the resume. */
-export const SAMPLE_MIN_SENDS_TO_COMPARE = 5
 
 /** Which resume went out with each sample application, by application id. */
 // prettier-ignore

@@ -8,12 +8,12 @@ import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
 import StatusBadge from '../components/StatusBadge'
 import {
-  SAMPLE_MIN_SENDS_TO_COMPARE,
   sampleApplications,
   sampleResumeByApplication,
   sampleResumes,
   type SampleResume,
 } from '../sample/data'
+import { compareRates, MIN_TO_COMPARE } from '../lib/evidence'
 import { isDemo } from '../mode'
 
 const plainDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
@@ -52,7 +52,7 @@ function VersionCard({
   selected: boolean
   onSelect: () => void
 }) {
-  const tooFew = resume.applications < SAMPLE_MIN_SENDS_TO_COMPARE
+  const tooFew = resume.applications < MIN_TO_COMPARE
   return (
     <button
       type="button"
@@ -186,7 +186,7 @@ function VersionDetail({
   sentWith: typeof sampleApplications
 }) {
   const [editing, setEditing] = useState(false)
-  const tooFew = resume.applications < SAMPLE_MIN_SENDS_TO_COMPARE
+  const tooFew = resume.applications < MIN_TO_COMPARE
 
   return (
     <section aria-labelledby="version-title" className="mt-6 min-w-0 overflow-hidden panel">
@@ -207,7 +207,7 @@ function VersionDetail({
             </p>
             {tooFew && (
               <p className="mt-2 text-sm text-bark-500">
-                Sent fewer than {SAMPLE_MIN_SENDS_TO_COMPARE} times, so these numbers are early.
+                Sent fewer than {MIN_TO_COMPARE} times, so these numbers are early.
               </p>
             )}
           </div>
@@ -395,11 +395,9 @@ function ResumesDemo() {
   //   per-version response and interview rates. "Upload a version" opens a file picker and
   //   uploads the PDF; "Download" fetches the stored file.
   const resumes = sampleResumes
-  const comparable = resumes
-    .filter((resume) => resume.applications >= SAMPLE_MIN_SENDS_TO_COMPARE)
-    .sort((a, b) => b.response_rate - a.response_rate)
-  const best = comparable[0]
-  const runnerUp = comparable[1]
+  const result = compareRates(resumes)
+  // Only a clear winner gets the "Most replies" card; a lucky lead looks like the others.
+  const best = result.verdict === 'clear' ? result.best : undefined
 
   const [selectedId, setSelectedId] = useState(best?.id ?? resumes[0]?.id)
   const selected = resumes.find((resume) => resume.id === selectedId) ?? resumes[0]
@@ -426,13 +424,15 @@ function ResumesDemo() {
         }
       />
 
-      {best && runnerUp && (
-        <p className="mb-6 max-w-3xl font-display text-2xl leading-snug font-bold tracking-tight text-balance sm:text-3xl">
-          {best.name} gets a reply{' '}
-          <span className="rounded-md bg-honey/25 px-1.5">{percent(best.response_rate)}</span> of
-          the time, against {percent(runnerUp.response_rate)} for {runnerUp.name}.
-        </p>
-      )}
+      <p className="mb-6 max-w-3xl font-display text-2xl leading-snug font-bold tracking-tight text-balance sm:text-3xl">
+        {result.verdict === 'too_early' && 'Too early to tell which version works best.'}
+        {result.verdict === 'unclear' &&
+          (result.best.response_rate === result.worst.response_rate
+            ? 'Your versions get replies equally often so far.'
+            : `${result.best.name} is ahead of ${result.worst.name}, but it’s too early to call it better.`)}
+        {result.verdict === 'clear' &&
+          `${result.best.name} gets more replies than ${result.worst.name}.`}
+      </p>
 
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resume versions">
         {resumes.map((resume) => (
@@ -454,7 +454,7 @@ function ResumesDemo() {
       <Panel
         title="Side by side"
         icon="chart"
-        description={`Versions sent fewer than ${SAMPLE_MIN_SENDS_TO_COMPARE} times are too new to judge.`}
+        description={`Versions sent fewer than ${MIN_TO_COMPARE} times are too new to judge.`}
         className="mt-6"
       >
         <RateTable
@@ -463,10 +463,7 @@ function ResumesDemo() {
           rows={resumes.map((resume) => ({
             ...resume,
             label: resume.name,
-            hint:
-              resume.applications < SAMPLE_MIN_SENDS_TO_COMPARE
-                ? 'Too few sends to compare yet'
-                : undefined,
+            hint: resume.applications < MIN_TO_COMPARE ? 'Too few sends to compare yet' : undefined,
           }))}
         />
       </Panel>

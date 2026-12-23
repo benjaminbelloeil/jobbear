@@ -145,20 +145,23 @@ it('goingQuietFrom keeps APPLIED only, longest silence first', () => {
 describe('insightsFrom', () => {
   it('compares the best and weakest channel with enough applications', () => {
     const insights = insightsFrom(makeSummary(), [
-      makeSource({ source: 'REFERRAL', applications: 6, response_rate: 4 / 6 }),
-      makeSource({ source: 'LINKEDIN', applications: 12, response_rate: 2 / 12 }),
-      makeSource({ source: 'OTHER', applications: 1, response_rate: 1 }), // too few to count
+      makeSource({ source: 'REFERRAL', applications: 12, response_rate: 9 / 12 }),
+      makeSource({ source: 'LINKEDIN', applications: 19, response_rate: 3 / 19 }),
+      makeSource({ source: 'ATS', applications: 1, response_rate: 1 }), // too few to count
     ])
     expect(insights[0]).toMatchObject({
-      headline: 'Referral gets a reply 4× as often as LinkedIn.',
-      detail: '4 of 6 Referral applications heard back, against 2 of 12 from LinkedIn.',
+      headline: 'You hear back more from referrals than from LinkedIn.',
+      detail: '9 of 12 replied through referrals, 3 of 19 through LinkedIn.',
     })
   })
 
-  it('says nothing about channels when there is not enough data', () => {
+  it('says it is too early instead of comparing a handful of applications', () => {
     const insights = insightsFrom(makeSummary({ avg_days_to_first_response: null }), [
-      makeSource({ source: 'ATS', applications: 2, response_rate: 0.5 }),
+      makeSource({ source: 'REFERRAL', applications: 6, response_rate: 4 / 6 }),
+      makeSource({ source: 'LINKEDIN', applications: 12, response_rate: 2 / 12 }),
     ])
-    expect(insights).toEqual([])
+    expect(insights.map((insight) => insight.headline)).toEqual([
+      'Too early to tell which channel works best.',
+    ])
   })
 })

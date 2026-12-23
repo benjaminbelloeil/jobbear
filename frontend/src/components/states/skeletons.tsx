@@ -412,6 +412,21 @@ export function CalendarSkeleton() {
   )
 }
 
+export function ReportSkeleton() {
+  return (
+    <>
+      <Header title="w-60" actions={['w-40']} />
+      <div className="grid items-start gap-6 xl:grid-cols-12">
+        <Skeleton className="aspect-4/3 w-full xl:col-span-7" />
+        <div className="space-y-6 xl:col-span-5">
+          <Skeleton className="h-36 w-full" />
+          <Skeleton className="h-48 w-full" />
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function ResumesSkeleton() {
   return (
     <>

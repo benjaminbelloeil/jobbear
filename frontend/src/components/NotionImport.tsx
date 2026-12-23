@@ -163,6 +163,9 @@ export default function NotionImport() {
             <Link to="/applications" className="font-semibold underline underline-offset-4">
               See your applications
             </Link>
+            <Link to="/report" className="font-semibold underline underline-offset-4">
+              See what gets you replies
+            </Link>
             <button type="button" onClick={startOver} className="underline underline-offset-4">
               Import another file
             </button>

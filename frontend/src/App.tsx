@@ -21,6 +21,7 @@ import {
   PrivacyEs,
   Profile,
   Resumes,
+  SearchReport,
   Settings,
   Terms,
   TermsEs,
@@ -80,6 +81,7 @@ function AppRoutes() {
               <Route path="/calendar" element={<Calendar />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/resumes" element={<Resumes />} />
+              <Route path="/report" element={<SearchReport />} />
               <Route path="/inbox" element={<Inbox />} />
               <Route path="/settings" element={<Settings />} />
               {Styleguide && <Route path="/styleguide" element={<Styleguide />} />}
