@@ -621,6 +621,20 @@
   }
 }
 
+/* One application in the weekly-goal picture: a honeycomb cell that pops into place. */
+.comb-cell {
+  clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%);
+}
+.comb-fill {
+  animation: demo-pop 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .comb-fill {
+    animation: none !important;
+  }
+}
+
 /* Hero headline: each line rises out of its own mask, once, on load. */
 .mask-line {
   display: block;

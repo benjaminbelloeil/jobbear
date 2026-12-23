@@ -1,14 +1,18 @@
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { useBilling } from '../../hooks/useBilling'
 import { useForwarding } from '../../hooks/useForwarding'
 import { useSyncEmails } from '../../hooks/useMutations'
 import { useOnboarding, useUpdatePreferences } from '../../hooks/usePreferences'
 import { useAiTest } from '../../hooks/useSystemStatus'
+import { emailIsOff } from '../../lib/passes'
 import type { OnboardingItem } from '../../types'
+import EmailOff from '../billing/EmailOff'
 import { AddressRow, ForwardingGuide } from '../ForwardingSetup'
 import Icon from '../Icon'
 import NotionImport from '../NotionImport'
+import GoalWeek from './GoalWeek'
 
 const GOAL_PRESETS = [10, 20, 35] as const
 const GMAIL_DOCS =
@@ -127,6 +131,7 @@ export function EmailActions({ item }: { item: OnboardingItem }) {
  */
 export function HostedEmailActions({ item }: { item: OnboardingItem }) {
   const forwarding = useForwarding()
+  const billing = useBilling().data
   const { refetch: refetchOnboarding } = useOnboarding()
   const [checked, setChecked] = useState(false)
   const arrived = forwarding.data?.last_email_at ?? null
@@ -134,6 +139,9 @@ export function HostedEmailActions({ item }: { item: OnboardingItem }) {
     if (arrived && !item.done) void refetchOnboarding()
   }, [arrived, item.done, refetchOnboarding])
 
+  // Free plan: start the free days first, then the address and the steps appear here.
+  if (billing && emailIsOff(billing) && !item.done)
+    return <EmailOff billing={billing} boxed={false} />
   if (forwarding.isPending) {
     return (
       <div className="w-full space-y-3" aria-busy="true" aria-label="Loading your address">
@@ -248,6 +256,9 @@ export function GoalForm({ current }: { current: number }) {
   const errorId = useId()
   const value = Number(goal)
   const invalid = !Number.isInteger(value) || value < 1 || value > 200
+  // While the box is empty or out of range, the picture keeps the last good number.
+  const [pictured, setPictured] = useState(current)
+  if (!invalid && value !== pictured) setPictured(value)
 
   const save = (event: FormEvent) => {
     event.preventDefault()
@@ -256,6 +267,9 @@ export function GoalForm({ current }: { current: number }) {
 
   return (
     <form onSubmit={save} className="w-full">
+      <div className="mb-6 border-b border-birch-200 pb-6">
+        <GoalWeek goal={pictured} />
+      </div>
       <label htmlFor={inputId} className="block text-sm font-semibold text-bark-700">
         Applications a week
       </label>

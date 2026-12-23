@@ -6,6 +6,8 @@ import BearCharacter, { type BearMood } from '../components/BearCharacter'
 import BearMark from '../components/BearMark'
 import Icon, { type IconName } from '../components/Icon'
 import ErrorPanel from '../components/states/ErrorPanel'
+import Clearing from '../components/welcome/Clearing'
+import HoneyJar from '../components/welcome/HoneyJar'
 import {
   AiActions,
   ApplicationActions,
@@ -13,6 +15,7 @@ import {
   GoalForm,
   HostedEmailActions,
 } from '../components/welcome/StepActions'
+import { EmailWayScene, GatherScene, OneEmailScene } from '../components/welcome/StepScenes'
 import { countWord, detailFor, type TaskId, tasksFor } from '../components/welcome/steps'
 import { useIsHosted } from '../hooks/useBilling'
 import { useOnboarding, usePreferences, useUpdatePreferences } from '../hooks/usePreferences'
@@ -218,7 +221,7 @@ function BearSays({ line }: { line: string }) {
   return (
     <div
       aria-hidden
-      className="mb-6 flex min-h-[4.5rem] items-end justify-center [@media(max-height:760px)]:hidden"
+      className="mb-6 flex min-h-[4.5rem] -translate-x-[30px] items-end justify-center [@media(max-height:760px)]:hidden"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.p
@@ -263,33 +266,21 @@ function WorkPanel({ children }: { children: ReactNode }) {
   )
 }
 
+/** The picture under a step's lead. The AI and goal steps show theirs inside the panel. */
+const SCENE: Partial<Record<TaskId, () => ReactNode>> = {
+  email: EmailWayScene,
+  applications: GatherScene,
+}
+
 function Hello({ tasks, hosted, start }: { tasks: TaskId[]; hosted: boolean; start: () => void }) {
   return (
     <>
       <p className="mt-5 max-w-[56ch] text-lg leading-relaxed text-bark-700">
         {countWord(tasks.length)} short steps, one screen each. Every step ticks itself once it’s
         really done, so you can skip any of them and come back later.
-        {hosted && ' The AI that sorts your email is already included.'}
+        {hosted && ' Reading your email is free to try for 7 days, and you choose when they start.'}
       </p>
-      <WorkPanel>
-        <ol className="divide-y divide-birch-200">
-          {tasks.map((id, index) => (
-            <li key={id} className="flex items-center gap-4 px-5 py-4 sm:px-6">
-              <span
-                aria-hidden
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-honey-50 text-honey-800"
-              >
-                <Icon name={COPY[id].icon} size={18} />
-              </span>
-              <span className="min-w-0 flex-1 font-medium text-bark">{COPY[id].title}</span>
-              <span className="font-display text-sm font-bold text-bark-500 tabular-nums">
-                <span className="sr-only">Step </span>
-                {index + 1}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </WorkPanel>
+      <OneEmailScene />
       <button type="button" className="btn-honey mt-10 btn-lg" onClick={start}>
         Let’s start
         <Icon name="arrowRight" size={18} />
@@ -429,7 +420,8 @@ export default function Welcome() {
   const items: Items = new Map((onboarding.data?.items ?? []).map((item) => [item.id, item]))
   const task = (tasks as ScreenId[]).includes(screen) ? (screen as TaskId) : null
   const taskItem = task ? items.get(task) : undefined
-  const allDone = tasks.every((id) => items.get(id)?.done)
+  const doneCount = tasks.filter((id) => items.get(id)?.done).length
+  const allDone = doneCount === tasks.length
   // Wait for both answers: drawing the steps before we know where JobBear runs would
   // flash the AI step at a customer, then pull it away.
   const loaded = onboarding.data !== undefined && !billing.isPending && !billing.error
@@ -494,12 +486,14 @@ export default function Welcome() {
     const hostedEmail = hosted && taskItem.id === 'email'
     // On the hosted app the forwarding guide shows where the setup stands itself (waiting,
     // Gmail's code, "forwarding works"), so the strip would only repeat it.
+    const Scene = SCENE[taskItem.id]
     const strip = !(hostedEmail && taskItem.action === 'forwarding')
     body = (
       <>
         <p className="mt-5 max-w-[56ch] text-lg leading-relaxed text-bark-700">
           {COPY[taskItem.id].lead}
         </p>
+        {Scene && <Scene />}
         <WorkPanel>
           {strip && <StatusStrip done={taskItem.done} detail={detailFor(taskItem, hosted)} />}
           <div className="flex flex-wrap items-center gap-2 px-5 py-5 sm:px-6">
@@ -546,12 +540,8 @@ export default function Welcome() {
 
         <div className="hidden flex-1 flex-col items-center justify-center lg:flex">
           {loaded && <BearSays line={bearLine} />}
-          <div className="relative [@media(max-height:620px)]:hidden">
-            <BearCharacter mood={MOOD[screen]} size={170} outlined />
-            <span
-              aria-hidden
-              className="absolute -bottom-2 left-1/2 h-4 w-36 -translate-x-1/2 rounded-[50%] bg-black/25 blur-[6px]"
-            />
+          <div className="w-full [@media(max-height:620px)]:hidden">
+            <Clearing mood={MOOD[screen]} done={doneCount} total={tasks.length} />
           </div>
         </div>
 
@@ -559,7 +549,10 @@ export default function Welcome() {
           <div className="min-w-0 flex-1">
             {loaded && <StepBar tasks={tasks} items={items} screen={screen} />}
           </div>
-          <BearCharacter mood={MOOD[screen]} size={56} outlined className="-mb-1 shrink-0" />
+          <div className="flex shrink-0 items-end">
+            <BearCharacter mood={MOOD[screen]} size={56} outlined className="-mb-1" />
+            {loaded && <HoneyJar done={doneCount} total={tasks.length} width={30} />}
+          </div>
         </div>
         <div className="hidden lg:block">
           {loaded && (

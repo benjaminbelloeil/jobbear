@@ -50,7 +50,12 @@ const billing = (enabled: boolean): { body: Billing } => ({
     hosted: enabled,
     operator: !enabled,
     state: 'trial',
+    trial_started_at: '2026-12-01T00:00:00Z',
     trial_ends_at: '2026-12-24T12:00:00Z',
+    can_start_trial: false,
+    paused_at: null,
+    pauses_left: 0,
+    can_pause: false,
     pass_ends_at: null,
     access_until: '2026-12-24T12:00:00Z',
     can_buy: enabled,
@@ -207,6 +212,36 @@ describe('Welcome', () => {
   })
 })
 
+describe('Welcome pictures', () => {
+  beforeEach(() => tokenStorage.set('t'))
+
+  it('fills the honey jar with the share of finished steps', async () => {
+    mockFetch({
+      ...HOSTED,
+      'GET /onboarding': onboarding({ email: true, applications: true, ai: true }),
+      'GET /preferences': prefs,
+    })
+    const { container } = renderWelcome()
+
+    expect(await screen.findByText(/Three short steps/)).toBeInTheDocument()
+    const jars = [...container.querySelectorAll('[data-fill]')]
+    expect(jars.length).toBeGreaterThan(0)
+    // The AI step isn't one of the hosted steps, so it doesn't count.
+    for (const jar of jars) expect(Number(jar.getAttribute('data-fill'))).toBeCloseTo(2 / 3)
+  })
+
+  it('redraws the week as the goal changes, and keeps it while the number is wrong', async () => {
+    mockFetch({ 'GET /onboarding': onboarding({}), 'GET /preferences': prefs })
+    renderWelcome('/welcome?step=goal')
+
+    expect(await screen.findByText('7 a day, Monday to Friday.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '10' }))
+    expect(screen.getByText('2 a day, Monday to Friday.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Applications a week'), { target: { value: '' } })
+    expect(screen.getByText('2 a day, Monday to Friday.')).toBeInTheDocument()
+  })
+})
+
 describe('Welcome on the hosted app', () => {
   beforeEach(() => tokenStorage.set('t'))
 
@@ -215,7 +250,7 @@ describe('Welcome on the hosted app', () => {
     renderWelcome()
 
     expect(await screen.findByText(/Three short steps/)).toBeInTheDocument()
-    expect(screen.getByText(/AI that sorts your email is already included/)).toBeInTheDocument()
+    expect(screen.getByText(/free to try for 7 days/)).toBeInTheDocument()
     const rail = screen.getByRole('navigation', { name: 'Setup steps' })
     expect(
       within(rail)
