@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, tokenStorage } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import { saveFile } from '../lib/saveFile'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
 import type { Account } from '../types'
@@ -41,12 +42,7 @@ export function useExportData() {
     mutationFn: async () => {
       const data = isDemo() ? demoApi.exportData() : await api.get<unknown>('/account/export')
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `jobbear-${new Date().toISOString().slice(0, 10)}.json`
-      link.click()
-      URL.revokeObjectURL(url)
+      saveFile(blob, `jobbear-${new Date().toISOString().slice(0, 10)}.json`)
     },
   })
 }

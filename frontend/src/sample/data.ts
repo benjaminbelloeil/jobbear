@@ -140,6 +140,7 @@ export const sampleApplications: Application[] = ROWS.map(
       id === 1
         ? 'Referred by Lea (met at the HackZurich booth). Team works on the payments API; ask about their on-call rotation.'
         : null,
+    resume_id: null, // demoApi adds it, from sampleResumeByApplication
     created_at: `${applied}T09:00:00Z`,
     updated_at: last ?? `${applied}T09:00:00Z`,
   }),
@@ -262,6 +263,9 @@ export const sampleEmails: Email[] = [
     received_at: '2026-10-03T10:00:00Z',
     classification: 'INTERVIEW_INVITE',
     confidence: 0.58,
+    company_guess: 'Meridian Maps',
+    position_guess: null,
+    location_guess: null,
     reviewed_at: null,
     processed_at: '2026-10-03T10:02:00Z',
   },
@@ -276,6 +280,9 @@ export const sampleEmails: Email[] = [
     received_at: '2026-10-02T08:12:00Z',
     classification: 'OA_INVITE',
     confidence: 0.64,
+    company_guess: 'Halcyon Data',
+    position_guess: 'Software Engineer',
+    location_guess: null,
     reviewed_at: null,
     processed_at: '2026-10-02T08:15:00Z',
   },
@@ -290,14 +297,15 @@ export const sampleEmails: Email[] = [
     received_at: '2026-10-01T17:40:00Z',
     classification: 'REJECTION',
     confidence: 0.72,
+    company_guess: null,
+    position_guess: null,
+    location_guess: null,
     reviewed_at: null,
     processed_at: '2026-10-01T17:45:00Z',
   },
 ]
 
-// --- Resume versions, saved postings and keyword match (v2, see CLAUDE.md "Business model"
-// and the README roadmap). These shapes are proposals for the screens only: when you build
-// the backend, design the real schemas yourself and mirror them in types.ts.
+// --- Resume versions, saved postings and keyword match (that last one has no backend yet)
 
 export interface SampleResume {
   id: number

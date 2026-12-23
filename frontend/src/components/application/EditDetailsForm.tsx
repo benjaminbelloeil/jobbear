@@ -1,7 +1,6 @@
 import { type FormEvent, useRef, useState } from 'react'
 
 import { useCompanies } from '../../hooks/useApplications'
-import { useResumeVersions } from '../../hooks/useApplicationExtras'
 import { useUpdateApplication } from '../../hooks/useMutations'
 import { errorMessage, fieldErrors } from '../../lib/apiErrors'
 import {
@@ -16,6 +15,7 @@ import DatePicker from '../form/DatePicker'
 import Select from '../form/Select'
 import Icon from '../Icon'
 import Panel from '../Panel'
+import ResumePicker from '../resume/ResumePicker'
 import { SOURCE_LABELS } from '../statusStyles'
 
 const FIELD_ORDER: (keyof ApplicationFormValues)[] = [
@@ -37,6 +37,8 @@ function valuesFrom(app: Application): ApplicationFormValues {
     source: app.source,
     applied_at: app.applied_at.slice(0, 10),
     notes: app.notes ?? '',
+    resume_id: app.resume_id === null ? '' : String(app.resume_id),
+    posting_text: app.posting_text ?? '',
   }
 }
 
@@ -47,7 +49,6 @@ function valuesFrom(app: Application): ApplicationFormValues {
 export default function EditDetailsForm({ app, onDone }: { app: Application; onDone: () => void }) {
   const update = useUpdateApplication(app.id)
   const companies = useCompanies()
-  const resumes = useResumeVersions()
   const [values, setValues] = useState(() => valuesFrom(app))
   const [errors, setErrors] = useState<ApplicationFormErrors>({})
   const formRef = useRef<HTMLFormElement>(null)
@@ -67,9 +68,10 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
     if (update.isPending) return
     const found = validateApplication(values)
     if (Object.values(found).some(Boolean)) return showErrors(found)
-    // Notes have their own panel and save button, so they aren't part of this change.
-    const { notes: _notes, ...changes } = toCreateBody(values)
+    // Notes and the posting have their own panels and save buttons: not part of this change.
+    const { notes: _notes, posting_text: _posting, ...changes } = toCreateBody(values)
     void _notes
+    void _posting
     update.mutate(changes, { onSuccess: onDone, onError: (e) => showErrors(fieldErrors(e)) })
   }
 
@@ -174,12 +176,10 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
               label: SOURCE_LABELS[source],
             }))}
           />
-          <Select
-            label="Resume sent"
-            icon="file"
-            placeholder="Not recorded"
-            emptyText="Resume versions are coming soon."
-            options={resumes.map((r) => ({ value: String(r.id), label: r.name }))}
+          <ResumePicker
+            id="edit-resume_id"
+            value={values.resume_id}
+            onChange={(value) => set('resume_id', value)}
           />
           <div className="block sm:col-span-2">
             <label htmlFor="edit-job_url" className="label">

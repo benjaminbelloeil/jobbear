@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 
 import EditDetailsForm from '../components/application/EditDetailsForm'
 import NotesPanel from '../components/application/NotesPanel'
+import PostingPanel from '../components/application/PostingPanel'
 import StatusChangePanel from '../components/application/StatusChangePanel'
 import DetailList from '../components/DetailList'
 import EmailLinks from '../components/EmailLinks'
@@ -21,6 +22,7 @@ import PageState from '../components/states/PageState'
 import { ApplicationDetailSkeleton } from '../components/states/skeletons'
 import { useApplication, useApplicationEvents } from '../hooks/useApplications'
 import { useApplicationExtras } from '../hooks/useApplicationExtras'
+import { useResumes } from '../hooks/useResumes'
 import type { Application } from '../types'
 
 const plainDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
@@ -59,7 +61,9 @@ function Detail({ app }: { app: Application }) {
   }
   // The history loads separately; the page shows as soon as the application is here.
   const events = useApplicationEvents(app.id)
-  const { posting, resume, match, links, resumes } = useApplicationExtras(app.id)
+  const { match, links } = useApplicationExtras(app.id)
+  const resumes = useResumes()
+  const resume = resumes.data?.find((row) => row.id === app.resume_id)
 
   return (
     <>
@@ -136,28 +140,7 @@ function Detail({ app }: { app: Application }) {
             </Panel>
           )}
 
-          <Panel
-            title="The posting"
-            description={
-              posting
-                ? `Saved ${plainDate.format(new Date(posting.saved_at))}, so you keep it after the listing comes down.`
-                : 'Not saved for this application.'
-            }
-          >
-            {posting ? (
-              <div
-                tabIndex={0}
-                aria-label="Saved job posting"
-                className="max-h-80 overflow-y-auto rounded-control border border-birch-200 bg-birch px-4 py-3.5 text-sm leading-relaxed whitespace-pre-line text-bark-700"
-              >
-                {posting.text}
-              </div>
-            ) : (
-              <EmptyState compact title="No posting saved">
-                Paste the job description when you log an application to keep it here.
-              </EmptyState>
-            )}
-          </Panel>
+          <PostingPanel key={`posting-${app.id}`} app={app} />
 
           <NotesPanel key={app.id} app={app} />
         </div>
@@ -187,11 +170,11 @@ function Detail({ app }: { app: Application }) {
               <KeywordMatch
                 matched={match.matched}
                 missing={match.missing}
-                resumeName={resumes.find((r) => r.id === match.resume_id)?.name ?? 'your resume'}
+                resumeName={resume?.name ?? 'your resume'}
               />
             ) : (
-              <EmptyState compact title="Nothing to compare yet">
-                Save the posting and the resume you sent to see what matches.
+              <EmptyState compact title="Coming soon">
+                JobBear will check the posting you saved against the resume you sent.
               </EmptyState>
             )}
           </Panel>

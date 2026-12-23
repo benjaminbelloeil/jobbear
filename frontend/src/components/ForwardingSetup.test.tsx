@@ -23,14 +23,14 @@ describe('ForwardingGuide', () => {
     const input = screen.getByLabelText(/Words to look for/)
     fireEvent.change(input, { target: { value: 'Nimbus Labs' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    fireEvent.click(screen.getByRole('button', { name: 'Remove assessment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove online assessment' }))
 
     openStep('Create a filter')
-    expect(setup()).toHaveTextContent('"job offer" OR "Nimbus Labs")')
-    expect(setup()).not.toHaveTextContent('"assessment"')
+    expect(setup()).toHaveTextContent('"offer letter" OR "Nimbus Labs"')
+    expect(setup()).not.toHaveTextContent('"online assessment"')
 
     fireEvent.click(screen.getByRole('button', { name: 'Use the suggested words' }))
-    expect(setup()).toHaveTextContent('"assessment"')
+    expect(setup()).toHaveTextContent('"online assessment"')
     expect(setup()).not.toHaveTextContent('Nimbus Labs')
   })
 
@@ -73,7 +73,7 @@ describe('ForwardingGuide', () => {
   })
 
   it.each([
-    [/Outlook/, 'Forward the matches', 'Turn on forwarding'],
+    [/Outlook/, 'Forward the matches', 'Forward to JobBear'],
     [/Something else/, 'Forward to JobBear', 'Forward to JobBear'],
   ])('has steps for %s in both modes, with the address', (provider, words, all) => {
     show()
@@ -83,5 +83,27 @@ describe('ForwardingGuide', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Every email/ }))
     openStep(all)
     expect(setup()).toHaveTextContent(ADDRESS)
+  })
+
+  it('gives Outlook one word at a time and remembers which were copied', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    show()
+    fireEvent.click(screen.getByRole('radio', { name: /Outlook/ }))
+    openStep('Tell it what to look for')
+    expect(setup()).toHaveTextContent('Subject or body includes')
+    fireEvent.click(screen.getByRole('button', { name: 'Copy phone screen' }))
+    expect(writeText).toHaveBeenCalledWith('phone screen')
+    expect(await screen.findByRole('button', { name: 'Copy phone screen again' })).toBeVisible()
+    expect(setup()).toHaveTextContent('1 of 17 copied')
+    vi.unstubAllGlobals()
+  })
+
+  it('sends everything from Outlook with a rule, not its Forwarding page', () => {
+    show()
+    fireEvent.click(screen.getByRole('radio', { name: /Outlook/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Every email/ }))
+    openStep('Choose every message')
+    expect(setup()).toHaveTextContent('Apply to all messages')
   })
 })

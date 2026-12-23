@@ -10,12 +10,15 @@ export interface ApplicationFormValues {
   source: ApplicationSource
   applied_at: string
   notes: string
+  /** A resume id, or '' for none. */
+  resume_id: string
+  posting_text: string
 }
 
 export type ApplicationFormErrors = Partial<Record<keyof ApplicationFormValues, string>>
 
 /** Limits copied from backend/app/schemas/application.py (ApplicationBase). */
-export const LIMITS = { position: 300, job_url: 1000, location: 200 } as const
+export const LIMITS = { position: 300, job_url: 1000, location: 200, posting_text: 30_000 } as const
 
 /** Today's local calendar day as "YYYY-MM-DD" (the default "Applied on"). */
 export function todayKey(now = new Date()): string {
@@ -33,7 +36,16 @@ export function emptyApplicationForm(): ApplicationFormValues {
     source: 'ATS',
     applied_at: todayKey(),
     notes: '',
+    resume_id: '',
+    posting_text: '',
   }
+}
+
+/** Said, not enforced with maxLength: that would cut the end off a paste without a word. */
+export function postingProblem(text: string): string | undefined {
+  return text.trim().length > LIMITS.posting_text
+    ? `Keep it under ${LIMITS.posting_text.toLocaleString()} characters. Paste only the job description.`
+    : undefined
 }
 
 /**
@@ -58,6 +70,8 @@ export function validateApplication(values: ApplicationFormValues): ApplicationF
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.applied_at))
     errors.applied_at = 'Pick the day you applied.'
+  const posting = postingProblem(values.posting_text)
+  if (posting) errors.posting_text = posting
   return errors
 }
 
@@ -73,5 +87,7 @@ export function toCreateBody(values: ApplicationFormValues): ApplicationCreate {
     remote: values.remote,
     applied_at: values.applied_at,
     notes: orNull(values.notes),
+    resume_id: values.resume_id ? Number(values.resume_id) : null,
+    posting_text: orNull(values.posting_text),
   }
 }

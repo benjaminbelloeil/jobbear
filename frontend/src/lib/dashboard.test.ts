@@ -2,6 +2,7 @@ import { makeApplication, makeSource, makeSummary } from '../test/fixtures'
 import {
   daysSince,
   goingQuietFrom,
+  nearlyGhosted,
   insightsFrom,
   needsYouFrom,
   toMetrics,
@@ -140,6 +141,19 @@ it('goingQuietFrom keeps APPLIED only, longest silence first', () => {
     [2, 20],
     [1, 5],
   ])
+})
+
+it('nearlyGhosted leaves out what was only just sent', () => {
+  const row = (daysQuiet: number) => ({
+    applicationId: daysQuiet,
+    company: '',
+    position: '',
+    daysQuiet,
+  })
+  const shown = (after: number) =>
+    nearlyGhosted([20, 11, 10, 0].map(row), after).map((r) => r.daysQuiet)
+  expect(shown(21)).toEqual([20, 11])
+  expect(shown(40)).toEqual([20])
 })
 
 describe('insightsFrom', () => {

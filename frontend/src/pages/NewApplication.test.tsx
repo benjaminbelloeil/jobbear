@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
-import { makeApplication } from '../test/fixtures'
+import { makeApplication, makeResume } from '../test/fixtures'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
 import NewApplication from './NewApplication'
 
@@ -167,5 +167,37 @@ describe('New application', () => {
     fireEvent.change(screen.getByLabelText('New company'), { target: { value: 'Globex' } })
     fireEvent.keyDown(screen.getByLabelText('New company'), { key: 'Enter' })
     await waitFor(() => expect(screen.queryByLabelText('New company')).not.toBeInTheDocument())
+  })
+
+  it('saves the job description and a resume uploaded from the form', async () => {
+    let body: unknown
+    let uploaded = false
+    mockFetch({
+      'GET /companies': companies,
+      'GET /resumes': () => ({ body: uploaded ? [makeResume({ id: 9 })] : [] }),
+      'POST /resumes': () => {
+        uploaded = true
+        return { status: 201, body: makeResume({ id: 9 }) }
+      },
+      'POST /applications': (sent) => {
+        body = sent
+        return { status: 201, body: makeApplication({ id: 42 }) }
+      },
+    })
+    renderForm()
+    await chooseCompany()
+    fireEvent.change(screen.getByLabelText('Position'), { target: { value: 'Dev' } })
+    fireEvent.change(screen.getByLabelText(/Job description/), {
+      target: { value: ' Build APIs ' },
+    })
+    fireEvent.change(screen.getByLabelText(/Upload a PDF/), {
+      target: { files: [new File(['%PDF-'], 'backend.pdf', { type: 'application/pdf' })] },
+    })
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: /Resume sent/ })).toHaveTextContent('Backend'),
+    )
+    save()
+    await screen.findByRole('heading', { name: 'Detail page' })
+    expect(body).toMatchObject({ posting_text: 'Build APIs', resume_id: 9 })
   })
 })

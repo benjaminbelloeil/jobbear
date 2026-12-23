@@ -10,7 +10,7 @@ import PageState from '../components/states/PageState'
 import { InboxSkeleton } from '../components/states/skeletons'
 import { useApplications } from '../hooks/useApplications'
 import { useSyncEmails } from '../hooks/useMutations'
-import { useReviewQueue } from '../hooks/useReviewQueue'
+import { useRefreshWhenSorted, useReviewQueue } from '../hooks/useReviewQueue'
 import { errorMessage, hasStatus } from '../lib/apiErrors'
 import type { EmailSyncResult } from '../types'
 
@@ -26,6 +26,9 @@ function describeSync(result: EmailSyncResult): string {
   const parts = [
     `${result.processed} new ${result.processed === 1 ? 'email' : 'emails'}`,
     `${result.matched} matched`,
+    ...(result.created
+      ? [`${result.created} ${result.created === 1 ? 'application' : 'applications'} added`]
+      : []),
     `${result.auto_updated} updated on their own`,
     `${result.needs_review} for you to check`,
   ]
@@ -39,6 +42,7 @@ function describeSync(result: EmailSyncResult): string {
 export default function Inbox() {
   const queue = useReviewQueue()
   const emails = queue.data ?? []
+  useRefreshWhenSorted(queue.data)
   const sync = useSyncEmails()
   // For the "which application" picker on each card.
   const applications = useApplications({ sort: '-last_activity_at', page_size: 100 })
@@ -85,7 +89,7 @@ export default function Inbox() {
         <>
           <PageHeader
             title="Inbox"
-            description="Recruiter emails JobBear couldn't match, or wasn't sure about. Nothing changes until you decide."
+            description="JobBear adds and updates applications from your email by itself. The ones it isn’t sure about wait here for you."
             actions={syncButton}
           />
           {/* The sync's outcome, announced politely; a real failure is an alert. */}

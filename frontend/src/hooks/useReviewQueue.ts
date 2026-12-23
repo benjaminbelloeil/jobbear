@@ -1,10 +1,21 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { demoApi } from '../sample/demoApi'
 import type { Email } from '../types'
 import { fromApiOrDemo } from './demoQuery'
+
+/** While an email that just arrived is being sorted, look again this often. */
+const SORTING_POLL_MS = 5_000
+/** Past this it isn't "just arrived" (the daily AI limit, or the AI is down): stop asking. */
+const SORTING_WINDOW_MS = 10 * 60_000
+
+export const isUnsorted = (email: Email) => email.processed_at === null
+
+const beingSorted = (email: Email) =>
+  isUnsorted(email) && Date.now() - Date.parse(email.received_at) < SORTING_WINDOW_MS
 
 /**
  * GET /emails/review: emails waiting for a decision, newest first.
@@ -18,5 +29,24 @@ export function useReviewQueue() {
       (signal) => api.get<Email[]>('/emails/review', { signal }),
       () => demoApi.reviewQueue(),
     ),
+    refetchInterval: (query) => (query.state.data?.some(beingSorted) ? SORTING_POLL_MS : false),
   })
+}
+
+/**
+ * When an email gets sorted, it may have added or moved an application: read those again, so
+ * they show up without a reload.
+ */
+export function useRefreshWhenSorted(emails: Email[] | undefined) {
+  const queryClient = useQueryClient()
+  const unsorted = emails?.filter(isUnsorted).length ?? 0
+  const before = useRef(unsorted)
+  useEffect(() => {
+    if (unsorted < before.current) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
+    }
+    before.current = unsorted
+  }, [unsorted, queryClient])
 }

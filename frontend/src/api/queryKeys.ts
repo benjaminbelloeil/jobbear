@@ -24,6 +24,9 @@ export const queryKeys = {
   companies: {
     all: ['companies'] as const,
   },
+  resumes: {
+    all: ['resumes'] as const,
+  },
   stats: {
     all: ['stats'] as const,
     summary: () => [...queryKeys.stats.all, 'summary'] as const,
@@ -65,6 +68,7 @@ export function normalizeFilters(filters: ApplicationFilters): ApplicationFilter
   const out: ApplicationFilters = {}
   if (filters.status?.length) out.status = [...filters.status].sort()
   if (filters.company_id !== undefined) out.company_id = filters.company_id
+  if (filters.resume_id !== undefined) out.resume_id = filters.resume_id
   if (filters.applied_from) out.applied_from = filters.applied_from
   if (filters.applied_to) out.applied_to = filters.applied_to
   if (filters.sort) out.sort = filters.sort

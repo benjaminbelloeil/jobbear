@@ -47,8 +47,30 @@ export interface Application {
   applied_at: string
   last_activity_at: string | null
   notes: string | null
+  /** The resume version that was sent, if recorded. */
+  resume_id: number | null
+  /** The job description. Only on one application (GET /applications/{id}), not in lists. */
+  posting_text?: string | null
+  posting_saved_at?: string | null
   created_at: string
   updated_at: string
+}
+
+/** GET /resumes: one version, and how the applications sent with it did. */
+export interface Resume {
+  id: number
+  name: string
+  file_name: string
+  size_bytes: number
+  created_at: string
+  updated_at: string
+  applications: number
+  replies: number
+  interviews: number
+  /** 0–1 */
+  response_rate: number
+  /** 0–1 */
+  interview_rate: number
 }
 
 export interface ApplicationPage {
@@ -123,6 +145,10 @@ export interface Email {
   received_at: string
   classification: EmailClassification | null
   confidence: number | null
+  /** What the AI read in the email, to fill in a new application. */
+  company_guess: string | null
+  position_guess: string | null
+  location_guess: string | null
   reviewed_at: string | null
   processed_at: string | null
 }
@@ -162,6 +188,8 @@ export interface EmailSyncResult {
   fetched?: number
   processed: number
   matched: number
+  /** Applications added from a confirmation email. */
+  created?: number
   auto_updated: number
   needs_review: number
   errors: number
@@ -212,6 +240,7 @@ export type ApplicationSort = '-applied_at' | 'applied_at' | '-last_activity_at'
 export interface ApplicationFilters {
   status?: ApplicationStatus[]
   company_id?: number
+  resume_id?: number
   /** Inclusive, "YYYY-MM-DD". */
   applied_from?: string
   applied_to?: string
@@ -234,6 +263,9 @@ export interface ApplicationCreate {
   remote?: boolean
   applied_at: string
   notes?: string | null
+  resume_id?: number | null
+  /** Up to 30,000 characters. */
+  posting_text?: string | null
 }
 
 /** Body of POST /applications/{id}/status. */
@@ -246,6 +278,14 @@ export interface StatusChangeRequest {
 export interface ReviewApplyRequest {
   application_id?: number | null
   to_status?: ApplicationStatus | null
+}
+
+/** Body of POST /emails/{id}/application. */
+export interface ReviewAddRequest {
+  company: string
+  position: string
+  location?: string | null
+  applied_at?: string | null
 }
 
 /** GET/PATCH /preferences: the user's in-app choices. */

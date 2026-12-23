@@ -4,7 +4,8 @@
  * know which one they are talking to. Nothing here is ever sent anywhere.
  */
 import { ApiError } from '../api/client'
-import { defaultNextAction, isTransitionAllowed } from '../lib/statusRules'
+import { countOf } from '../lib/evidence'
+import { defaultNextAction, isTransitionAllowed, statusForClassification } from '../lib/statusRules'
 import type {
   Application,
   ApplicationCreate,
@@ -22,6 +23,8 @@ import type {
   PassPurchase,
   Preferences,
   PreferencesUpdate,
+  Resume,
+  ReviewAddRequest,
   ReviewApplyRequest,
   SourceStat,
   StatsSummary,
@@ -43,7 +46,10 @@ import {
   sampleEmails,
   sampleEvents,
   sampleFunnel,
+  samplePostings,
   sampleProfile,
+  sampleResumeByApplication,
+  sampleResumes,
   sampleStatusCounts,
   sampleWeekly,
 } from './data'
@@ -116,7 +122,22 @@ const db = {
     name: sampleProfile.name as string | null,
     created_at: `${sampleProfile.searching_since}T09:00:00Z`,
   },
-  applications: [...sampleApplications],
+  applications: sampleApplications.map((app): Application => {
+    const posting = samplePostings[app.id]
+    return {
+      ...app,
+      resume_id: sampleResumeByApplication[app.id] ?? null,
+      posting_text: posting?.text ?? null,
+      posting_saved_at: posting?.saved_at ?? null,
+    }
+  }),
+  resumes: sampleResumes.map((row): Resume => ({
+    ...row,
+    size_bytes: 120_000,
+    created_at: row.updated_at,
+    replies: countOf(row.response_rate, row.applications),
+    interviews: countOf(row.interview_rate, row.applications),
+  })),
   events: [...sampleEvents],
   emails: [...sampleEmails],
   companies: uniqueCompanies(sampleApplications),
@@ -133,6 +154,15 @@ function uniqueCompanies(apps: Application[]): Company[] {
   const byId = new Map<number, Company>()
   for (const app of apps) if (app.company) byId.set(app.company.id, app.company)
   return [...byId.values()]
+}
+
+/** PDFs picked in the demo, by resume id. */
+const demoFiles = new Map<number, File>()
+
+function freeResumeName(wanted: string): string {
+  let name = wanted
+  for (let n = 2; db.resumes.some((row) => row.name === name); n++) name = `${wanted} ${n}`
+  return name
 }
 
 const nextId = (rows: { id: number }[]) => Math.max(0, ...rows.map((row) => row.id)) + 1
@@ -182,6 +212,9 @@ export const demoApi = {
     if (filters.status?.length) rows = rows.filter((app) => filters.status!.includes(app.status))
     if (filters.company_id !== undefined) {
       rows = rows.filter((app) => app.company_id === filters.company_id)
+    }
+    if (filters.resume_id !== undefined) {
+      rows = rows.filter((app) => app.resume_id === filters.resume_id)
     }
     if (filters.applied_from) rows = rows.filter((app) => app.applied_at >= filters.applied_from!)
     if (filters.applied_to) rows = rows.filter((app) => app.applied_at <= filters.applied_to!)
@@ -286,6 +319,60 @@ export const demoApi = {
 
   // --- Writes (6.8). Each mirrors its endpoint's rules and errors. ---
 
+  resumes(): Resume[] {
+    return db.resumes
+  },
+
+  /** The file stays in this tab: the demo has nowhere to send it. */
+  addResume(file: File): Resume {
+    const resume: Resume = {
+      id: nextId(db.resumes),
+      name: freeResumeName(file.name.replace(/\.pdf$/i, '') || 'resume'),
+      file_name: file.name,
+      size_bytes: file.size,
+      created_at: nowIso(),
+      updated_at: nowIso(),
+      applications: 0,
+      replies: 0,
+      interviews: 0,
+      response_rate: 0,
+      interview_rate: 0,
+    }
+    db.resumes = [resume, ...db.resumes]
+    demoFiles.set(resume.id, file)
+    return resume
+  },
+
+  updateResume(id: number, changes: { name?: string; file?: File }): Resume {
+    const resume = db.resumes.find((row) => row.id === id)
+    if (!resume) throw demoNotFound(`Resume with id '${id}' not found.`)
+    const name = changes.name?.trim() ?? resume.name
+    if (db.resumes.some((row) => row.id !== id && row.name === name)) {
+      throw new ApiError(409, `You already have a version called '${name}'.`)
+    }
+    const updated: Resume = { ...resume, name, updated_at: nowIso() }
+    if (changes.file) {
+      updated.file_name = changes.file.name
+      updated.size_bytes = changes.file.size
+      demoFiles.set(id, changes.file)
+    }
+    db.resumes = db.resumes.map((row) => (row.id === id ? updated : row))
+    return updated
+  },
+
+  deleteResume(id: number): void {
+    db.resumes = db.resumes.filter((row) => row.id !== id)
+    db.applications = db.applications.map((app) =>
+      app.resume_id === id ? { ...app, resume_id: null } : app,
+    )
+  },
+
+  resumeFile(id: number): Blob {
+    const file = demoFiles.get(id)
+    if (!file) throw new ApiError(404, 'This is a sample version, so there is no PDF behind it.')
+    return file
+  },
+
   createCompany(body: { name: string }): Company {
     const name = body.name.trim()
     if (db.companies.some((company) => company.name.toLowerCase() === name.toLowerCase())) {
@@ -320,6 +407,9 @@ export const demoApi = {
       applied_at: body.applied_at,
       last_activity_at: nowIso(),
       notes: body.notes ?? null,
+      resume_id: body.resume_id ?? null,
+      posting_text: body.posting_text ?? null,
+      posting_saved_at: body.posting_text ? nowIso() : null,
       created_at: nowIso(),
       updated_at: nowIso(),
     }
@@ -350,6 +440,9 @@ export const demoApi = {
       Object.entries(changes).filter(([, value]) => value !== undefined),
     ) as Partial<ApplicationCreate>
     const updated: Application = { ...app, ...sent, company, updated_at: nowIso() }
+    if ('posting_text' in sent && sent.posting_text !== app.posting_text) {
+      updated.posting_saved_at = sent.posting_text ? nowIso() : null
+    }
     db.applications = db.applications.map((row) => (row.id === id ? updated : row))
     return updated
   },
@@ -366,6 +459,23 @@ export const demoApi = {
     }
     const app = demoApi.application(targetId)
     if (body.to_status) moveStatus(app, body.to_status, 'EMAIL')
+    return closeEmail({ ...email, application_id: app.id })
+  },
+
+  addFromEmail(id: number, body: ReviewAddRequest): Email {
+    const email = openEmail(id)
+    const name = body.company.trim()
+    const company =
+      db.companies.find((row) => row.name.toLowerCase() === name.toLowerCase()) ??
+      demoApi.createCompany({ name })
+    const app = demoApi.createApplication({
+      company_id: company.id,
+      position: body.position.trim(),
+      location: body.location ?? null,
+      applied_at: body.applied_at ?? email.received_at.slice(0, 10),
+    })
+    const implied = statusForClassification(email.classification)
+    if (implied) moveStatus(app, implied, 'EMAIL')
     return closeEmail({ ...email, application_id: app.id })
   },
 
@@ -489,6 +599,7 @@ export const demoApi = {
       preferences: demoApi.preferences(),
       companies: db.companies,
       applications: db.applications,
+      resumes: db.resumes,
       status_events: db.events,
       emails: db.emails,
     }

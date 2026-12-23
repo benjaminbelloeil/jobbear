@@ -1,4 +1,4 @@
-import type { Application, Email, SourceStat, StatsSummary } from '../types'
+import type { Application, Email, Resume, SourceStat, StatsSummary } from '../types'
 
 /** A realistic application, overridable field by field. */
 export function makeApplication(overrides: Partial<Application> = {}): Application {
@@ -23,6 +23,7 @@ export function makeApplication(overrides: Partial<Application> = {}): Applicati
     applied_at: '2026-12-01',
     last_activity_at: '2026-12-01T09:00:00Z',
     notes: null,
+    resume_id: null,
     created_at: '2026-12-01T09:00:00Z',
     updated_at: '2026-12-01T09:00:00Z',
     ...overrides,
@@ -65,8 +66,28 @@ export function makeEmail(overrides: Partial<Email> = {}): Email {
     received_at: '2026-12-10T10:00:00Z',
     classification: 'OA_INVITE',
     confidence: 0.6,
+    company_guess: null,
+    position_guess: null,
+    location_guess: null,
     reviewed_at: null,
     processed_at: '2026-12-10T10:01:00Z',
+    ...overrides,
+  }
+}
+
+export function makeResume(overrides: Partial<Resume> = {}): Resume {
+  return {
+    id: 1,
+    name: 'Backend',
+    file_name: 'backend.pdf',
+    size_bytes: 1000,
+    created_at: '2026-12-01T09:00:00Z',
+    updated_at: '2026-12-01T09:00:00Z',
+    applications: 0,
+    replies: 0,
+    interviews: 0,
+    response_rate: 0,
+    interview_rate: 0,
     ...overrides,
   }
 }

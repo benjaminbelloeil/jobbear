@@ -90,7 +90,9 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <strong>Tu búsqueda de empleo:</strong> las empresas, postulaciones, notas e historial
-            de estados que escribes, importas o llegan por correo.
+            de estados que escribes, importas o llegan por correo, y las descripciones de puesto y
+            los currículums (PDF) que guardas. Los currículums y las descripciones nunca se envían a
+            la IA.
           </li>
           <li>
             <strong>Los correos que reenvías:</strong> remitente, dirección de respuesta, asunto,
@@ -137,13 +139,15 @@ const SECTIONS: LegalSection[] = [
         <p>
           De cada correo guardado, la IA recibe el{' '}
           <strong>asunto y los primeros 500 caracteres</strong>, sin enlaces. Responde con una
-          etiqueta, como “rechazo” o “entrevista”, qué tan segura está y qué empresa cree que
-          escribió. No recibe el resto del correo, ni tus notas, ni tus otras postulaciones.
+          etiqueta, como “rechazo” o “entrevista”, qué tan segura está y la empresa, el puesto y la
+          ubicación que leyó ahí. No recibe el resto del correo, ni tus notas, ni tus otras
+          postulaciones.
         </p>
         <p>
-          Si la IA está lo bastante segura, JobBear cambia por sí solo el estado de esa postulación.
-          Si no, el correo espera en tu bandeja a que decidas. En Settings eliges qué tan segura
-          debe estar, y puedes cambiar cualquier estado a mano.
+          Si la IA está lo bastante segura, JobBear cambia por sí solo el estado de esa postulación,
+          o la agrega cuando el correo confirma que te postulaste. Si no, el correo espera en tu
+          bandeja a que decidas. En Settings eliges qué tan segura debe estar, y puedes cambiar
+          cualquier estado a mano.
         </p>
         <p>
           Usamos la API Gemini de Google o la API Claude de Anthropic. Los correos de los clientes

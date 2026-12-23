@@ -8,9 +8,9 @@ import Select from '../components/form/Select'
 import Icon, { type IconName } from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
+import ResumePicker from '../components/resume/ResumePicker'
 import { SOURCE_LABELS } from '../components/statusStyles'
 import { useCompanies } from '../hooks/useApplications'
-import { useResumeVersions } from '../hooks/useApplicationExtras'
 import { useCreateApplication, useCreateCompany } from '../hooks/useMutations'
 import {
   type ApplicationFormErrors,
@@ -21,7 +21,6 @@ import {
   validateApplication,
 } from '../lib/applicationForm'
 import { errorMessage, fieldErrors, hasStatus } from '../lib/apiErrors'
-import { isDemo } from '../mode'
 import { APPLICATION_SOURCES, type ApplicationSource } from '../types'
 
 // What happens to an application after it's saved, in order. Shown beside the form so the
@@ -52,6 +51,7 @@ const FIELD_ORDER: (keyof ApplicationFormValues)[] = [
   'company_id',
   'position',
   'location',
+  'posting_text',
   'source',
   'applied_at',
   'notes',
@@ -72,8 +72,6 @@ export default function NewApplication() {
   const companies = useCompanies()
   const createApplication = useCreateApplication()
   const createCompany = useCreateCompany()
-  // Resume versions are v2: the demo lists the sample ones, a real build has none yet.
-  const resumes = useResumeVersions()
 
   const [values, setValues] = useState<ApplicationFormValues>(emptyApplicationForm)
   const [errors, setErrors] = useState<ApplicationFormErrors>({})
@@ -327,25 +325,23 @@ export default function NewApplication() {
             icon="file"
             description="Postings often come down before they reply. Keep a copy here."
           >
-            <label className="block">
-              <span className="label">Job description {optional}</span>
-              {/* TODO(me): once job_url points at Greenhouse, Lever or Ashby, offer to fill this
-                in from their public job APIs; other sites keep the paste. */}
-              {/* Saving the posting is v1.5: the backend has no field for it yet, so a real
-                  build shows the box disabled instead of taking text it would throw away. */}
-              <AutoTextarea
-                name="job_description"
-                minRows={6}
-                disabled={!isDemo()}
-                placeholder="Paste the full posting: what you'd do and what they're looking for."
-                className="mt-1.5 field leading-relaxed disabled:cursor-not-allowed disabled:opacity-60"
-              />
-              <span className="hint mt-1.5 block">
-                {isDemo()
-                  ? 'JobBear checks it against the resume you sent and shows what matches.'
-                  : 'Coming soon: JobBear will keep the posting and check it against your resume.'}
-              </span>
+            <label htmlFor="posting_text" className="label">
+              Job description {optional}
             </label>
+            {/* TODO: when job_url points at Greenhouse, Lever or Ashby, offer to fill this in
+                from their public job APIs; other sites keep the paste. */}
+            <AutoTextarea
+              id="posting_text"
+              name="posting_text"
+              minRows={6}
+              value={values.posting_text}
+              onChange={(event) => set('posting_text', event.target.value)}
+              aria-invalid={errors.posting_text ? true : undefined}
+              aria-describedby={describe('posting_text')}
+              placeholder="Paste the full posting: what you'd do and what they're looking for."
+              className="mt-1.5 field max-h-128 overflow-y-auto leading-relaxed"
+            />
+            <FieldError id="posting_text-error" message={errors.posting_text} />
           </Panel>
 
           <Panel title="Notes" icon="note" description="Only you see these.">
@@ -389,17 +385,10 @@ export default function NewApplication() {
                 onChange={(value) => set('applied_at', value)}
                 error={errors.applied_at}
               />
-              {/* Resume versions are v2; until then a real build has none to pick. */}
-              <Select
-                name="resume_id"
-                label="Resume sent"
-                icon="file"
-                placeholder="Choose a version"
-                emptyText="Resume versions are coming soon."
-                options={resumes.map((resume) => ({
-                  value: String(resume.id),
-                  label: resume.name,
-                }))}
+              <ResumePicker
+                id="resume_id"
+                value={values.resume_id}
+                onChange={(value) => set('resume_id', value)}
               />
             </div>
           </Panel>

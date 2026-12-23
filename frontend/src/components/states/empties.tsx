@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 
 import EmptyState from '../EmptyState'
+import ResumeUploadButton from '../resume/ResumeUploadButton'
 import Icon from '../Icon'
 
 /**
@@ -128,12 +129,7 @@ export function ResumesEmpty() {
   return (
     <EmptyState
       title="No resume versions yet"
-      action={
-        <button type="button" className="btn-honey">
-          <Icon name="upload" size={16} />
-          Upload a resume
-        </button>
-      }
+      action={<ResumeUploadButton label="Upload a resume" className="btn-honey" />}
     >
       Upload each version you send, and JobBear compares which one gets more replies.
     </EmptyState>

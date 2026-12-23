@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { useApplyEmail, useDismissEmail } from '../../hooks/useMutations'
+import { isUnsorted } from '../../hooks/useReviewQueue'
 import { errorMessage, hasStatus } from '../../lib/apiErrors'
 import { isTransitionAllowed, statusForClassification } from '../../lib/statusRules'
 import {
@@ -12,21 +13,12 @@ import {
 import Select from '../form/Select'
 import Icon from '../Icon'
 import { STATUS_META } from '../statusStyles'
+import AddFromEmail from './AddFromEmail'
 
 /** "Only link it": apply without changing the status. */
 const LINK_ONLY = ''
 
-/**
- * The decision for one email in the review queue: which application it belongs to, whether
- * it changes the status, then Apply or Dismiss. Both remove the card at once; the queue,
- * the applications and the stats refetch behind it.
- */
-export default function ReviewActions({
-  email,
-  applications,
-  applicationsFailed = false,
-  onDone,
-}: {
+interface ReviewProps {
   email: Email
   /** Applications to pick from (most recently active first). */
   applications: Application[]
@@ -34,7 +26,83 @@ export default function ReviewActions({
   applicationsFailed?: boolean
   /** Called after the email leaves the queue, so the page can move focus somewhere useful. */
   onDone?: () => void
-}) {
+}
+
+/**
+ * The decision for one email in the review queue. An email nothing matched is most likely
+ * about an application JobBear doesn't know yet, so it offers to add it, filled in; linking it
+ * to an existing one is the other choice. Every way out removes the card at once; the queue,
+ * the applications and the stats refetch behind it.
+ */
+export default function ReviewActions(props: ReviewProps) {
+  const { email, applications, applicationsFailed, onDone } = props
+  const [choice, setChoice] = useState<'add' | 'link' | null>(null)
+  const dismiss = useDismissEmail()
+
+  // The AI reads new email within seconds: asking the user first would be asking too early.
+  const waiting = isUnsorted(email) && choice === null
+  const mode = choice ?? (email.application_id === null ? 'add' : 'link')
+  const canLink = applications.length > 0 || applicationsFailed
+
+  if (mode === 'link' && !waiting)
+    return (
+      <LinkToApplication {...props}>
+        <button type="button" className="btn-ghost" onClick={() => setChoice('add')}>
+          Add a new application instead
+        </button>
+      </LinkToApplication>
+    )
+
+  return (
+    // Laid out by the card's width (a container), not the window's: the card shares its row
+    // with the classifier box, so it is narrower than the screen suggests.
+    <div className="@container w-full space-y-3">
+      {waiting ? (
+        <p className="text-sm text-bark-700">
+          JobBear hasn’t read this one yet. It usually takes a few seconds, and then the application
+          is added or updated for you.
+        </p>
+      ) : (
+        <AddFromEmail email={email} onDone={onDone} />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {waiting && (
+          <button type="button" className="btn-soft" onClick={() => setChoice('add')}>
+            Do it myself
+          </button>
+        )}
+        {!waiting && canLink && (
+          <button type="button" className="btn-ghost" onClick={() => setChoice('link')}>
+            It’s about one I already have
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (!dismiss.isPending) dismiss.mutate(email.id, { onSuccess: onDone })
+          }}
+          aria-disabled={dismiss.isPending || undefined}
+          aria-busy={dismiss.isPending || undefined}
+          className="btn-ghost aria-disabled:cursor-wait aria-disabled:opacity-70"
+        >
+          {dismiss.isPending ? 'Dismissing…' : 'Dismiss'}
+        </button>
+      </div>
+      <p role="alert" className="text-sm font-medium text-berry empty:hidden">
+        {dismiss.error ? errorMessage(dismiss.error, 'That didn’t work. Try again.') : ''}
+      </p>
+    </div>
+  )
+}
+
+/** Which application the email belongs to and whether it changes the status. */
+function LinkToApplication({
+  email,
+  applications,
+  applicationsFailed = false,
+  onDone,
+  children,
+}: ReviewProps & { children: ReactNode }) {
   const apply = useApplyEmail()
   const dismiss = useDismissEmail()
   const busy = apply.isPending || dismiss.isPending
@@ -97,8 +165,6 @@ export default function ReviewActions({
   ]
 
   return (
-    // Laid out by the card's width (a container), not the window's: the card shares its row
-    // with the classifier box, so it is narrower than the screen suggests.
     <div className="@container w-full space-y-3">
       <div className="grid gap-3 @lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Select
@@ -165,6 +231,7 @@ export default function ReviewActions({
         >
           {dismiss.isPending ? 'Dismissing…' : 'Dismiss'}
         </button>
+        {children}
       </div>
       <p role="alert" className="text-sm font-medium text-berry empty:hidden">
         {message}

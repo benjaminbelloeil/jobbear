@@ -104,7 +104,7 @@ function WaitingNow({ followUp, ghostAfter }: { followUp: number; ghostAfter: nu
         />
       ) : quiet.isPending ? (
         <div className="h-48" aria-busy="true" aria-label="Loading your applications" />
-      ) : quiet.items.length === 0 ? (
+      ) : quiet.quietest.length === 0 ? (
         <p className="text-sm text-bark-500">Nothing is waiting on a reply right now.</p>
       ) : (
         <>
@@ -114,7 +114,7 @@ function WaitingNow({ followUp, ghostAfter }: { followUp: number; ghostAfter: nu
             follow-up and <span className="font-semibold text-bark">{ghosted}</span> would be marked
             ghosted.
           </p>
-          <GoingQuietList items={quiet.items.slice(0, 4)} ghostAfterDays={ghostAfter} />
+          <GoingQuietList items={quiet.quietest.slice(0, 4)} ghostAfterDays={ghostAfter} />
         </>
       )}
     </Panel>
