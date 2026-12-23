@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import Icon, { type IconName } from '../components/Icon'
-import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
+import { CalendarEmpty } from '../components/states/empties'
 import { isDemo } from '../mode'
 import {
   SAMPLE_TODAY,
@@ -79,36 +79,26 @@ function EventChip({ item }: { item: SampleAgendaItem }) {
 }
 
 /**
- * JobBear doesn't read dates out of emails yet, so there is nothing real to put here. The
- * demo shows the finished idea; a real build must not, because a sample interview on your
- * own calendar reads as a real one.
+ * JobBear doesn't read dates out of emails yet, so a real account gets the week with nothing
+ * in it. Only the demo shows sample events: on your own calendar they would read as real.
  */
 export default function Calendar() {
-  return isDemo() ? <CalendarDemo /> : <CalendarComingSoon />
-}
-
-function CalendarComingSoon() {
-  return (
-    <>
-      <PageHeader title="Calendar" description="Interviews and deadlines, found in your email." />
-      <EmptyState title="Your calendar is on the way">
-        Interviews and assessment deadlines will land here from your emails. Until then, keep the
-        dates in an application’s notes, and “Needs you” on the dashboard shows what’s next.
-      </EmptyState>
-    </>
+  return isDemo() ? (
+    <WeekCalendar today={parse(SAMPLE_TODAY)} agenda={sampleAgenda} />
+  ) : (
+    <WeekCalendar today={addDays(new Date(), 0)} agenda={[]} />
   )
 }
 
-function CalendarDemo() {
-  // TODO(me): replace the sample agenda with interviews and deadlines found in emails, plus
-  //   each application's next step. "Add to my calendar" can serve an .ics feed later (v2).
-  const today = parse(SAMPLE_TODAY)
+function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem[] }) {
+  // TODO(me): fill the agenda with interviews and deadlines found in emails, plus each
+  //   application's next step. "Add to my calendar" can serve an .ics feed later (v2).
   const [weekOffset, setWeekOffset] = useState(0)
   const weekStart = addDays(mondayOf(today), weekOffset * 7)
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
   const weekEnd = addDays(weekStart, 7)
 
-  const sorted = [...sampleAgenda].sort((a, b) => parse(a.at).getTime() - parse(b.at).getTime())
+  const sorted = [...agenda].sort((a, b) => parse(a.at).getTime() - parse(b.at).getTime())
   const later = sorted.filter((item) => parse(item.at) >= weekEnd)
   // Group what's coming by the week it falls in, so "later" reads like the week view does.
   const laterWeeks: { start: Date; items: SampleAgendaItem[] }[] = []
@@ -133,7 +123,7 @@ function CalendarDemo() {
     <>
       <PageHeader
         title="Calendar"
-        description="Interviews, assessment deadlines and follow-ups, found in your email."
+        description="Your interviews, assessment deadlines and follow-ups, week by week."
       />
 
       <section
@@ -183,6 +173,8 @@ function CalendarDemo() {
             </li>
           ))}
         </ul>
+
+        {agenda.length === 0 && <CalendarEmpty />}
 
         {/* The week: seven equal columns on wide screens, one day per row on phones. */}
         <ol className="mt-5 grid gap-2 md:grid-cols-7">

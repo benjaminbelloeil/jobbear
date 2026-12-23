@@ -15,7 +15,7 @@ import NeedsYouList from '../components/NeedsYouList'
 import Panel from '../components/Panel'
 import Tabs, { TabPanel } from '../components/Tabs'
 import Skeleton from '../components/Skeleton'
-import { DashboardEmpty } from '../components/states/empties'
+import { DashboardStart } from '../components/states/empties'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { DashboardSkeleton } from '../components/states/skeletons'
@@ -102,15 +102,14 @@ export default function Dashboard() {
 
   const waiting = reviewQueue.data?.length ?? 0
   const total = summary.data?.total ?? 0
+  const isNew = summary.isSuccess && total === 0
 
   return (
     <PageState
       isLoading={summary.isPending}
       error={summary.error}
       onRetry={() => void summary.refetch()}
-      isEmpty={summary.isSuccess && total === 0}
       skeleton={<DashboardSkeleton />}
-      empty={<DashboardEmpty />}
       what="your dashboard"
     >
       <header className="dash-in mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:mb-8">
@@ -132,7 +131,7 @@ export default function Dashboard() {
                 <Icon name="calendar" size={15} />
                 <time dateTime={localDay(now)}>{today.format(now)}</time>
               </span>
-              {needsYou.isSuccess && (
+              {needsYou.isSuccess && needsYou.count > 0 && (
                 <a
                   href="#needs-you"
                   onClick={() => setTab('today')}
@@ -175,8 +174,21 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {isNew && (
+        <div className="dash-in mb-6" style={order(1)}>
+          <DashboardStart />
+        </div>
+      )}
+
       <div className="dash-in" style={order(1)}>
-        {summary.data && <MetricStrip metrics={toMetrics(summary.data, weekly.data)} />}
+        {summary.data && (
+          <MetricStrip
+            metrics={toMetrics(summary.data, weekly.data).map((metric) =>
+              // Before the first application a 0% would read as a bad result.
+              isNew ? { label: metric.label } : metric,
+            )}
+          />
+        )}
       </div>
 
       <Tabs
@@ -217,7 +229,9 @@ export default function Dashboard() {
                   <NeedsYouList items={needsYou.items} />
                 ) : (
                   <p className="py-6 text-sm text-bark-500">
-                    Nothing waiting on you. Every open application is with the company.
+                    {isNew
+                      ? 'Interviews to prepare, assessments and follow-ups show up here, most urgent first.'
+                      : 'Nothing waiting on you. Every open application is with the company.'}
                   </p>
                 )}
               </PanelData>
@@ -238,9 +252,11 @@ export default function Dashboard() {
                   />
                 ) : (
                   <p className="py-6 text-sm text-bark-500">
-                    {goingQuiet.daysQuiet.length === 0
-                      ? 'Nothing is waiting on a first reply.'
-                      : `Nothing has been quiet for long. An application shows up here after ${quietFromDay(goingQuiet.ghostAfterDays)} days without a reply.`}
+                    {isNew
+                      ? 'Applications without a reply show up here before they go cold.'
+                      : goingQuiet.daysQuiet.length === 0
+                        ? 'Nothing is waiting on a first reply.'
+                        : `Nothing has been quiet for long. An application shows up here after ${quietFromDay(goingQuiet.ghostAfterDays)} days without a reply.`}
                   </p>
                 )}
               </PanelData>
@@ -278,7 +294,13 @@ export default function Dashboard() {
               className="dash-in panel-hover xl:col-span-4"
               style={order(7)}
             >
-              {summary.data && <StatusBreakdown items={toStatusCounts(summary.data)} />}
+              {isNew ? (
+                <p className="py-6 text-sm text-bark-500">
+                  Applied, interview, offer: each status gets its own bar here.
+                </p>
+              ) : (
+                summary.data && <StatusBreakdown items={toStatusCounts(summary.data)} />
+              )}
             </Panel>
           </>
         )}
@@ -297,7 +319,9 @@ export default function Dashboard() {
               <div className="relative">
                 <h2 className="pr-16 text-lg font-bold tracking-tight">What’s working</h2>
                 <p className="mt-0.5 mb-6 pr-16 text-sm text-birch-300">
-                  From your {total} {total === 1 ? 'application' : 'applications'}.
+                  {isNew
+                    ? 'Patterns from your own search.'
+                    : `From your ${total} ${total === 1 ? 'application' : 'applications'}.`}
                 </p>
                 {sources.error ? (
                   <p role="alert" className="text-sm text-birch-300">
@@ -310,13 +334,15 @@ export default function Dashboard() {
                       Try again
                     </button>
                   </p>
-                ) : insights.length > 0 ? (
+                ) : insights.length > 0 && !isNew ? (
                   <InsightList insights={insights} />
                 ) : (
                   <p className="text-sm text-birch-300">
                     {sources.isPending
                       ? 'Reading your numbers…'
-                      : 'A few more applications and patterns start to show here.'}
+                      : isNew
+                        ? 'Once you have sent a few applications, JobBear tells you which channel gets replies.'
+                        : 'A few more applications and patterns start to show here.'}
                   </p>
                 )}
               </div>
@@ -330,7 +356,13 @@ export default function Dashboard() {
               style={order(5)}
             >
               <PanelData query={sources} what="your channels" height="h-56">
-                {sources.data && <SourceFunnel rows={sources.data} />}
+                {isNew ? (
+                  <p className="py-6 text-sm text-bark-500">
+                    Referrals, job boards, company sites: see here which one gets you replies.
+                  </p>
+                ) : (
+                  sources.data && <SourceFunnel rows={sources.data} />
+                )}
               </PanelData>
             </Panel>
           </>
