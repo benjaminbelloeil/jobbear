@@ -43,7 +43,7 @@ it('says how much is charged and where to cancel', async () => {
   serve({})
   show()
   expect(await screen.findByText(/Your pass renews on/)).toBeInTheDocument()
-  expect(screen.getByText(/\$12\.00 plus any tax/)).toBeInTheDocument()
+  expect(screen.getByText(/\$12\.00 \(plus tax in the US, Canada and India\)/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Manage or cancel' })).toHaveAttribute(
     'href',
     '/settings?tab=billing',

@@ -34,7 +34,8 @@ class PassRenewal(Base):
     provider_subscription_id: Mapped[str] = mapped_column(String(100))
     # "pass_30" or "pass_90": what each charge buys.
     kind: Mapped[str] = mapped_column(String(20))
-    # Price per charge before tax, in the smallest unit (cents).
+    # Listed price per charge, in the smallest unit (cents). Polar adds tax on top only in
+    # the US, Canada and India; elsewhere the price already includes it.
     amount: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3))
     # When the current period ends: the next charge, or the end if it was turned off.
