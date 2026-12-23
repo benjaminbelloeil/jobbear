@@ -17,7 +17,9 @@ its text and its hrefs, not a faithful rendering.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from email.errors import HeaderParseError
 from email.header import decode_header, make_header
 from email.utils import parseaddr
@@ -87,7 +89,10 @@ def html_to_text(html: str) -> str:
 def _clean_link(url: str) -> str | None:
     """The link if it is worth keeping, trimmed; None for mailto, noise and images."""
     url = url.strip().rstrip(_TRAILING)
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:  # an unfilled template: "https://[unsubscribe_url]"
+        return None
     if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
         return None
     lowered = url.lower()
@@ -114,6 +119,15 @@ def extract_links(text: str, html: str = "") -> list[str]:
             if len(links) == MAX_LINKS:
                 break
     return links
+
+
+# Control characters except tab and line breaks, and halves of a cut emoji (surrogates).
+_UNSTORABLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]")
+
+
+def storable(text: str) -> str:
+    """The text without characters Postgres refuses (NUL, broken Unicode) or nobody can see."""
+    return _UNSTORABLE.sub("", text)
 
 
 def body_text(text: str, html: str = "") -> str:
@@ -176,16 +190,39 @@ _FORWARD_MARKER = re.compile(
     r"-{5,}\s*Mensaje reenviado\s*-{5,}|-{5,}\s*Original Message\s*-{5,})\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
-# Header names inside the block, English and Spanish (Outlook localizes them).
+# Header names inside the block. Mail programs write them in the user's language: English,
+# Spanish, French, German, Portuguese.
 _HEADER_NAMES = {
     "from": "from",
     "de": "from",
+    "von": "from",
     "subject": "subject",
     "asunto": "subject",
+    "objet": "subject",
+    "betreff": "subject",
+    "assunto": "subject",
     "reply-to": "reply_to",
     "responder a": "reply_to",
+    "répondre à": "reply_to",
+    "antwort an": "reply_to",
+    "date": "date",
+    "sent": "date",
+    "fecha": "date",
+    "enviado": "date",
+    "enviado el": "date",
+    "envoyé": "date",
+    "gesendet": "date",
+    "datum": "date",
+    "data": "date",
 }
-_HEADER_LINE = re.compile(r"^\s*\**([A-Za-z][A-Za-z -]{0,15}):\**\s*(.*)$")
+# French puts a space before the colon ("De : ..."), and *bold* names arrive with asterisks.
+_HEADER_LINE = re.compile(r"^\s*\**([^\W\d_][\w -]{0,15}?)\s*:\**\s*(.*)$")
+# The desktop Outlook puts nothing above the block, and other programs write their marker in
+# the user's language. Then a From line with an address, followed by another header, starts it.
+_FROM_LINE = re.compile(
+    r"^[ \t]*\**(?:From|De|Von)[ \t]*:\**[^\n]*@[^\n]*\n(?=[ \t]*\**[^\W\d_][\w -]{0,15}?\s*:)",
+    re.IGNORECASE | re.MULTILINE,
+)
 # The marker must come early: a forward is the whole email, maybe with a short note above.
 # Further down it is more likely a quoted thread in a reply.
 _MAX_MARKER_OFFSET = 1500
@@ -197,6 +234,61 @@ class Forwarded:
     subject: str
     reply_to: str | None
     body: str
+    # When the original was sent, if the block says it in words we can read.
+    sent_at: datetime | None = None
+
+
+# Month names in the same languages, without accents. "mar" is also Tuesday in Spanish and
+# French, which is why parse_forwarded_date takes the last month it finds.
+_MONTHS = {
+    name: number
+    for number, names in enumerate(
+        (
+            "january jan enero ene janvier janv januar janeiro",
+            "february feb febrero fevrier fevr februar fevereiro fev",
+            "march mar marzo mars marz marco",
+            "april apr abril abr avril avr",
+            "may mayo mai maio",
+            "june jun junio juin juni junho",
+            "july jul julio juillet juil juli julho",
+            "august aug agosto ago aout",
+            "september sep sept septiembre septembre setembro set",
+            "october oct octubre octobre oktober okt outubro out",
+            "november nov noviembre novembre novembro",
+            "december dec diciembre dic decembre dezember dez dezembro",
+        ),
+        start=1,
+    )
+    for name in names.split()
+}
+_CLOCK = re.compile(r"\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?\.?\s?m?\b")
+
+
+def parse_forwarded_date(text: str) -> datetime | None:
+    """ "Mon, Nov 9, 2026 at 9:12 AM" as a UTC time, or None if it can't be read for sure.
+
+    The block rarely names a time zone, so the hour can be off by the sender's offset. The day
+    is what counts: it becomes "applied on". Numbers only (09/11/2026) are not read, because
+    the day and the month can't be told apart.
+    """
+    plain = unicodedata.normalize("NFKD", text.lower())
+    plain = "".join(ch for ch in plain if not unicodedata.combining(ch))
+    clock = _CLOCK.search(plain)
+    hour, minute = 12, 0
+    if clock:
+        hour, minute = int(clock.group(1)), int(clock.group(2))
+        if clock.group(3):
+            hour = hour % 12 + (12 if clock.group(3) == "p" else 0)
+        plain = plain[: clock.start()] + " " + plain[clock.end() :]
+    months = [_MONTHS[word] for word in re.findall(r"[a-z]+", plain) if word in _MONTHS]
+    year = re.search(r"\b20\d{2}\b", plain)
+    day = re.search(r"\b\d{1,2}\b", plain)
+    if not (months and year and day):
+        return None
+    try:
+        return datetime(int(year[0]), months[-1], int(day[0]), hour, minute, tzinfo=UTC)
+    except ValueError:  # "31 February", "25:00"
+        return None
 
 
 # Subject prefixes mail clients put on a forward (English, Spanish, French, German).
@@ -214,12 +306,18 @@ def unwrap_forward(body: str, subject: str = "") -> Forwarded | None:
     Reads the header lines right after the marker until the first blank line. Needs a From
     with a real address; without one this is not a forward we can trust.
     """
+    says_forward = _FORWARD_SUBJECT.match(subject) is not None
     marker = _FORWARD_MARKER.search(body)
-    if marker is None or marker.start() > _MAX_MARKER_OFFSET:
-        return None
-    if not _FORWARD_SUBJECT.match(subject) and body[: marker.start()].strip():
-        return None
-    lines = body[marker.end() :].lstrip("\n").split("\n")
+    if marker is not None and marker.start() <= _MAX_MARKER_OFFSET:
+        if not says_forward and body[: marker.start()].strip():
+            return None
+        start = marker.end()
+    else:
+        from_line = _FROM_LINE.search(body) if says_forward else None
+        if from_line is None or from_line.start() > _MAX_MARKER_OFFSET:
+            return None
+        start = from_line.start()
+    lines = body[start:].lstrip("\n").split("\n")
     headers: dict[str, str] = {}
     index = 0  # first line of the original body once the loop ends
     while index < len(lines):
@@ -246,4 +344,5 @@ def unwrap_forward(body: str, subject: str = "") -> Forwarded | None:
         subject=headers.get("subject", ""),
         reply_to=headers.get("reply_to") or None,
         body="\n".join(lines[index:]).strip(),
+        sent_at=parse_forwarded_date(headers.get("date", "")),
     )

@@ -1,14 +1,15 @@
 import { Link } from 'react-router-dom'
 
 import { REPO_URL } from '../../components/landing/siteLinks'
+import AiReads from '../../components/legal/AiReads'
 import Fact from '../../components/legal/Fact'
 import LegalPage, { type LegalSection } from '../../components/legal/LegalPage'
-import { LEGAL } from './legal'
+import { aiReads, LEGAL } from './legal'
 
 /**
  * Keep every sentence true to the code. Where each claim comes from:
  * - what is stored: backend/app/models, services/email_intake.py
- * - what the AI gets: integrations/classifier.py (subject + 500-character snippet)
+ * - what the AI gets: integrations/classifier.py and services/email_intake.py ai_text (see AiReads)
  * - export and delete: services/account.py
  * - crash reports: integrations/error_tracking.py, src/errorTracking.ts
  * - waitlist: worker/waitlist.ts
@@ -30,12 +31,12 @@ const COMPANIES = [
   {
     name: 'Google (Gemini API)',
     does: 'AI that sorts your emails',
-    sees: 'the subject and first 500 characters of each email',
+    sees: aiReads().en,
   },
   {
     name: 'Anthropic (Claude API)',
     does: 'AI that sorts your emails when we use it instead of Gemini',
-    sees: 'the subject and first 500 characters of each email',
+    sees: aiReads().en,
   },
   {
     name: 'Resend',
@@ -143,13 +144,7 @@ const SECTIONS: LegalSection[] = [
     title: 'What the AI reads',
     body: (
       <>
-        <p>
-          For each saved email, the AI gets the{' '}
-          <strong>subject and the first 500 characters</strong>, with links removed. It answers with
-          a label such as “rejection” or “interview”, how sure it is, and the company, job title and
-          location it read there. It doesn’t get the rest of the email, your notes, or your other
-          applications.
-        </p>
+        <AiReads lang="en" />
         <p>
           If the AI is sure enough, JobBear changes that application’s status by itself, or adds the
           application when the email confirms you applied. Otherwise the email waits in your inbox
@@ -322,7 +317,8 @@ export default function Privacy() {
         <>
           <p>
             JobBear keeps your applications and the job emails you forward, so it can track your
-            search. An AI reads the start of each email to sort it.
+            search. An AI reads {LEGAL.aiReadsWholeEmail ? '' : 'the start of '}each email to sort
+            it.
           </p>
           <p>
             Your data isn’t sold or used for ads. You can download it or delete it all, whenever you

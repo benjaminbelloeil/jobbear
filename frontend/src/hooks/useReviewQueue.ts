@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { demoApi } from '../sample/demoApi'
-import type { Email } from '../types'
+import type { Email, EmailBody } from '../types'
 import { fromApiOrDemo } from './demoQuery'
 
 /** While an email that just arrived is being sorted, look again this often. */
@@ -30,6 +30,19 @@ export function useReviewQueue() {
       () => demoApi.reviewQueue(),
     ),
     refetchInterval: (query) => (query.state.data?.some(beingSorted) ? SORTING_POLL_MS : false),
+  })
+}
+
+/** GET /emails/{id}/body: the whole email, read only once it's opened. It never changes. */
+export function useEmailBody(id: number, open: boolean) {
+  return useQuery({
+    queryKey: queryKeys.emails.body(id),
+    ...fromApiOrDemo(
+      (signal) => api.get<EmailBody>(`/emails/${id}/body`, { signal }),
+      () => demoApi.emailBody(id),
+    ),
+    enabled: open,
+    staleTime: Infinity,
   })
 }
 

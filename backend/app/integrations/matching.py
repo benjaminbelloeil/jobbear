@@ -76,6 +76,40 @@ ATS_DOMAINS: frozenset[str] = frozenset(
     }
 )
 
+# Sites that run tests for companies, and write to the candidate themselves.
+ASSESSMENT_SITES = frozenset(
+    {
+        "hackerrank.com",
+        "hackerrankforwork.com",
+        "codesignal.com",
+        "codility.com",
+        "coderbyte.com",
+        "coderpad.io",
+        "testgorilla.com",
+        "hirevue.com",
+        "qualified.io",
+        "karat.com",
+    }
+)
+
+# Anyone can have an address here, so the domain says nothing about who wrote.
+FREE_MAIL: frozenset[str] = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "yahoo.com",
+        "icloud.com",
+        "proton.me",
+        "protonmail.com",
+        "gmx.com",
+        "gmx.de",
+        "aol.com",
+    }
+)
+
 # Senders whose emails are never about an application you sent: job recommendations,
 # newsletters, connection requests. They are dropped at intake (not stored, never sent to
 # the AI, never in the review queue). Exact addresses, lowercase. LinkedIn's

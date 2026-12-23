@@ -84,6 +84,7 @@ To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
    | `AI_PROVIDER` + key | `gemini` with `GEMINI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`. Hosted users' emails must not go through a free tier that trains on prompts |
    | `GEMINI_PAID_PLAN` | `true` once billing is on for the key's Google project (AI Studio → **Projects** → **Billing Tier**). Do it before anyone else's email goes through it: the API refuses `SIGNUP_OPEN=true` on Gemini without this |
    | `AI_DAILY_LIMIT_PER_USER` | `100`: most emails the AI sorts per account in 24 hours (section 8). Required before `SIGNUP_OPEN=true` |
+   | `AI_READS_FULL_EMAIL` | `true` lets the AI read the whole email instead of the first 500 characters. With users on board, email them 14 days before and update the privacy pages first (`frontend/src/pages/legal/legal.ts`) |
    | `BACKUP_*` | the nightly backup, see section 9. Required before `SIGNUP_OPEN=true` |
    | `SCHEDULER_ENABLED` | `false` until Gmail sync works, then `true`. Automatic renewal needs `true` (section 10) |
 

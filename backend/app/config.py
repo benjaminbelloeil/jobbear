@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     # Most emails the AI sorts for one account in 24 hours, so one flooded inbox can't spend
     # everyone's budget. The rest wait in the review queue and are sorted later. 0 = no limit.
     ai_daily_limit_per_user: int = Field(default=0, ge=0)
+    # Give the AI the whole email instead of the first 500 characters. The privacy pages must
+    # say so first (frontend/src/pages/legal/legal.ts), after notice to everyone with an account.
+    ai_reads_full_email: bool = False
     classifier_confidence_threshold: float = Field(default=0.8, ge=0, le=1)
     google_client_secrets_path: Path = Path("./secrets/client_secret.json")
     google_token_path: Path = Path("./secrets/gmail_token.json")

@@ -7,7 +7,8 @@ Intake is forwarding (4.3), so nothing is fetched here: the emails are already i
     1. Match it to an application (4.4). An email that is already linked keeps its link.
     2. Classify it (4.2) and store `classification`, `confidence` and the guesses. A sure
        confirmation of an application nobody typed in adds it (services.email_applications).
-    3. If it matched, `should_auto_update` is true, and the transition is allowed, apply
+    3. If it matched, `should_auto_update` is true, the sender is a known one
+       (email_applications.known_sender) and the transition is allowed, apply
        the status with `change_status(..., EventSource.EMAIL)` and link the event to the
        email (`event.email_id`). An invalid transition is not an error: the email is left
        for the review queue, where a human decides.
@@ -29,7 +30,7 @@ unprocessed, so they show in the review queue (which lists emails with no confid
 where the user can decide by hand, and a later pass sorts the ones still waiting.
 
 "Needs review" mirrors the review queue (4.5): no application, or a confidence below the
-threshold, or a confident label whose transition the rules refuse.
+threshold, or a confident label that changed nothing (the rules refuse it, or an unknown sender).
 """
 
 import logging
@@ -47,10 +48,11 @@ from app.integrations.classifier import (
     status_for_classification,
 )
 from app.integrations.matching import match_email
-from app.models import Application, Email, EventSource, User
+from app.models import Application, Email, EmailClassification, EventSource, User
 from app.schemas.email import EmailSyncResult
 from app.services.billing import access_clause
-from app.services.email_applications import find_or_add
+from app.services.email_applications import find_or_add, known_sender, news_not_read
+from app.services.email_intake import ai_text
 from app.services.postings import save_posting_from_link
 from app.services.review_queue import is_history, is_settled
 from app.services.status_rules import InvalidTransitionError, change_status
@@ -59,6 +61,9 @@ from app.services.user_settings import chosen_thresholds
 logger = logging.getLogger(__name__)
 
 MAX_CONSECUTIVE_FAILURES = 3
+# The prompt's own number for "guessing between labels".
+GUESSING = 0.5
+NOTHING_TO_CHANGE = (EmailClassification.CONFIRMATION, EmailClassification.OTHER)
 AI_LIMIT_WINDOW = timedelta(hours=24)
 
 
@@ -137,7 +142,11 @@ def process_email(
     untouched and the rollback has nothing of ours to undo.
     """
     matched = email.application or match_email(db, email)
-    result = classify(email.subject, email.snippet or "")
+    text = ai_text(email, full=settings.ai_reads_full_email)
+    result = classify(email.subject, text)
+    if result.classification in NOTHING_TO_CHANGE and news_not_read(email, text):
+        # Always below the threshold, whatever the user chose: this one must be asked about.
+        result = result.model_copy(update={"confidence": min(GUESSING, threshold / 2)})
     application, created = find_or_add(db, email, matched, result, threshold)
 
     if created and application is not None:
@@ -155,6 +164,7 @@ def process_email(
         application is not None
         and should_auto_update(result, threshold)
         and not is_history(email, application)
+        and known_sender(email, application)
     ):
         auto_updated = _apply_status(db, email, application, result)
 

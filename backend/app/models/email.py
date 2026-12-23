@@ -32,7 +32,7 @@ class Email(Base):
     # Where replies go. ATS emails often send from no-reply@greenhouse.io but reply to the
     # recruiter's own address, whose domain is the company's: a better match than the sender.
     reply_to: Mapped[str | None] = mapped_column(String(500))
-    # First SNIPPET_LENGTH characters of the body: what the classifier reads.
+    # First SNIPPET_LENGTH characters of the body: what the inbox previews.
     snippet: Mapped[str | None] = mapped_column(Text)
     # The whole body as plain text (HTML-only emails are converted), for extracting details
     # (company, role, interview time) beyond what the snippet holds. Personal data: never log.

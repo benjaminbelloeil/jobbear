@@ -24,6 +24,7 @@ def test_every_status_next_action() -> None:
     [
         (ApplicationStatus.APPLIED, ApplicationStatus.OA, True),
         (ApplicationStatus.OA, ApplicationStatus.INTERVIEWING, True),
+        (ApplicationStatus.OA, ApplicationStatus.OFFER, True),
         (ApplicationStatus.OFFER, ApplicationStatus.ACCEPTED, True),
         (ApplicationStatus.APPLIED, ApplicationStatus.ACCEPTED, False),
         (ApplicationStatus.OFFER, ApplicationStatus.APPLIED, False),

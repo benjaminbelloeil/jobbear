@@ -8,7 +8,7 @@ import type { ApplicationStatus, EmailClassification, NextAction } from '../type
  */
 export const ALLOWED_TRANSITIONS: Record<ApplicationStatus, readonly ApplicationStatus[]> = {
   APPLIED: ['OA', 'INTERVIEWING', 'REJECTED', 'GHOSTED', 'WITHDRAWN', 'OFFER'],
-  OA: ['INTERVIEWING', 'REJECTED', 'GHOSTED', 'WITHDRAWN', 'OA'],
+  OA: ['INTERVIEWING', 'REJECTED', 'GHOSTED', 'WITHDRAWN', 'OA', 'OFFER'],
   INTERVIEWING: ['OFFER', 'REJECTED', 'GHOSTED', 'WITHDRAWN', 'INTERVIEWING'],
   OFFER: ['ACCEPTED', 'REJECTED', 'GHOSTED', 'WITHDRAWN'],
   REJECTED: ['GHOSTED', 'WITHDRAWN', 'OFFER', 'INTERVIEWING', 'OA'],

@@ -8,6 +8,7 @@ import type {
   ApplicationFilters,
   ApplicationPage,
   Company,
+  EmailLink,
   StatusEvent,
 } from '../types'
 import { fromApiOrDemo } from './demoQuery'
@@ -46,6 +47,18 @@ export function useApplicationEvents(id: number) {
     ...fromApiOrDemo(
       (signal) => api.get<StatusEvent[]>(`/applications/${id}/events`, { signal }),
       () => demoApi.events(id),
+    ),
+    enabled: Number.isInteger(id) && id > 0,
+  })
+}
+
+/** GET /applications/{id}/links: useful links from its emails, newest first. */
+export function useApplicationLinks(id: number) {
+  return useQuery({
+    queryKey: queryKeys.applications.links(id),
+    ...fromApiOrDemo(
+      (signal) => api.get<EmailLink[]>(`/applications/${id}/links`, { signal }),
+      () => demoApi.links(id),
     ),
     enabled: Number.isInteger(id) && id > 0,
   })

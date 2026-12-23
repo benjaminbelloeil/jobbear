@@ -20,6 +20,7 @@ export const queryKeys = {
       [...queryKeys.applications.lists(), normalizeFilters(filters)] as const,
     detail: (id: number) => [...queryKeys.applications.all, 'detail', id] as const,
     events: (id: number) => [...queryKeys.applications.detail(id), 'events'] as const,
+    links: (id: number) => [...queryKeys.applications.detail(id), 'links'] as const,
   },
   companies: {
     all: ['companies'] as const,
@@ -40,6 +41,7 @@ export const queryKeys = {
   emails: {
     all: ['emails'] as const,
     review: () => [...queryKeys.emails.all, 'review'] as const,
+    body: (id: number) => [...queryKeys.emails.all, 'body', id] as const,
     activity: () => [...queryKeys.emails.all, 'activity'] as const,
   },
   forwarding: {

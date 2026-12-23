@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 
 import { renderWithProviders } from '../../test/utils'
+import AiReads from '../../components/legal/AiReads'
 import { LEGAL } from './legal'
 import Privacy from './Privacy'
 import PrivacyEs from './PrivacyEs'
@@ -75,4 +76,27 @@ it('links each page to its other language', () => {
 it('is only published once every blank is filled in', () => {
   const complete = LEGAL.operator && LEGAL.address && LEGAL.country && LEGAL.phone
   expect(LEGAL.draft || Boolean(complete)).toBe(true)
+})
+
+describe('what the AI reads', () => {
+  const before = { ...LEGAL }
+  afterEach(() => Object.assign(LEGAL, before))
+
+  it('announces the change while still describing today', () => {
+    LEGAL.aiReadsWholeEmailFrom = { en: 'January 10, 2027', es: '10 de enero de 2027' }
+    renderWithProviders(<AiReads lang="en" />)
+    renderWithProviders(<AiReads lang="es" />)
+    expect(screen.getByText('subject and the first 500 characters')).toBeInTheDocument()
+    expect(screen.getByText('From January 10, 2027')).toBeInTheDocument()
+    expect(screen.getByText('A partir del 10 de enero de 2027')).toBeInTheDocument()
+  })
+
+  it('describes the whole email once it is on', () => {
+    LEGAL.aiReadsWholeEmail = true
+    renderWithProviders(<AiReads lang="en" />)
+    renderWithProviders(<AiReads lang="es" />)
+    expect(screen.getByText('subject and the whole text')).toBeInTheDocument()
+    expect(screen.getByText('asunto y el texto completo')).toBeInTheDocument()
+    expect(screen.queryByText(/500/)).not.toBeInTheDocument()
+  })
 })

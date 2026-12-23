@@ -12,7 +12,7 @@ from pydantic import (
     field_validator,
 )
 
-from app.integrations.email_parsing import decode_header_text
+from app.integrations.email_parsing import decode_header_text, storable
 from app.models.enums import ApplicationStatus, EmailClassification
 
 
@@ -35,6 +35,29 @@ class EmailRead(BaseModel):
     location_guess: str | None
     reviewed_at: datetime | None
     processed_at: datetime | None
+
+
+class EmailBodyRead(BaseModel):
+    """GET /emails/{id}/body: the whole text of one email, to read before deciding.
+
+    Plain text, HTML already converted. Null for old emails stored without it.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    body_text: str | None
+
+
+EmailLinkKind = Literal["ASSESSMENT", "SCHEDULING", "POSTING", "OTHER"]
+
+
+class EmailLinkRead(BaseModel):
+    """A link found in one of an application's emails."""
+
+    kind: EmailLinkKind
+    url: str
+    sender: str
+    found_at: datetime
 
 
 class EmailSyncResult(BaseModel):
@@ -136,6 +159,12 @@ class InboundEmail(BaseModel):
     # The address it was delivered to (the envelope recipient), e.g. u-abc123@in.jobbear.org.
     # Picks the account when per-user addresses are on (services/forwarding.py).
     recipient: str | None = Field(default=None, max_length=320)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _storable(cls, value: Any) -> Any:
+        """One hidden character must not lose an email: the receiver bounces what we refuse."""
+        return storable(value) if isinstance(value, str) else value
 
     @field_validator("message_id", mode="before")
     @classmethod

@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
 
 import { REPO_URL } from '../../components/landing/siteLinks'
+import AiReads from '../../components/legal/AiReads'
 import Fact from '../../components/legal/Fact'
 import LegalPage, { type LegalSection } from '../../components/legal/LegalPage'
-import { LEGAL } from './legal'
+import { aiReads, LEGAL } from './legal'
 
 /** Spanish version of Privacy.tsx. Change both together: same sections, same promises. */
 
@@ -21,12 +22,12 @@ const COMPANIES = [
   {
     name: 'Google (Gemini API)',
     does: 'IA que clasifica tus correos',
-    sees: 'el asunto y los primeros 500 caracteres de cada correo',
+    sees: aiReads().es,
   },
   {
     name: 'Anthropic (Claude API)',
     does: 'IA que clasifica tus correos cuando la usamos en lugar de Gemini',
-    sees: 'el asunto y los primeros 500 caracteres de cada correo',
+    sees: aiReads().es,
   },
   {
     name: 'Resend',
@@ -141,13 +142,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Qué lee la IA',
     body: (
       <>
-        <p>
-          De cada correo guardado, la IA recibe el{' '}
-          <strong>asunto y los primeros 500 caracteres</strong>, sin enlaces. Responde con una
-          etiqueta, como “rechazo” o “entrevista”, qué tan segura está y la empresa, el puesto y la
-          ubicación que leyó ahí. No recibe el resto del correo, ni tus notas, ni tus otras
-          postulaciones.
-        </p>
+        <AiReads lang="es" />
         <p>
           Si la IA está lo bastante segura, JobBear cambia por sí solo el estado de esa postulación,
           o la agrega cuando el correo confirma que te postulaste. Si no, el correo espera en tu
@@ -322,7 +317,8 @@ export default function PrivacyEs() {
         <>
           <p>
             JobBear guarda tus postulaciones y los correos de empleo que reenvías para dar
-            seguimiento a tu búsqueda. Una IA lee el inicio de cada correo para clasificarlo.
+            seguimiento a tu búsqueda. Una IA lee {LEGAL.aiReadsWholeEmail ? '' : 'el inicio de '}
+            cada correo para clasificarlo.
           </p>
           <p>
             Tus datos no se venden ni se usan para anuncios. Puedes descargarlos o borrarlos todos

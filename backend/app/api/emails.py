@@ -10,6 +10,7 @@ from app.integrations.classifier import ClassifierConfigError
 from app.jobs.scheduler import SyncAlreadyRunningError, run_email_sync, sort_soon
 from app.schemas.email import (
     EmailActivity,
+    EmailBodyRead,
     EmailRead,
     EmailSyncResult,
     InboundEmail,
@@ -34,6 +35,7 @@ from app.services.review_queue import (
     add_from_review,
     apply_review,
     dismiss_review,
+    get_email,
     list_review_queue,
 )
 from app.services.status_rules import InvalidTransitionError
@@ -155,6 +157,20 @@ def review_queue(db: DbSession, user: CurrentUser) -> list[EmailRead]:
     threshold, newest first. Replaces the old `/emails/unmatched`, which missed matched
     emails the classifier was unsure about."""
     return [EmailRead.model_validate(email) for email in list_review_queue(db, user.id)]
+
+
+@router.get(
+    "/{email_id}/body",
+    response_model=EmailBodyRead,
+    responses={404: {"description": "Email not found."}},
+)
+def email_body(email_id: int, db: DbSession, user: CurrentUser) -> EmailBodyRead:
+    """The whole email, for the Inbox's "Read the whole email". Apart from the queue, which
+    is polled and would carry every body each time."""
+    try:
+        return EmailBodyRead.model_validate(get_email(db, user.id, email_id))
+    except EmailNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
 
 
 @router.post(

@@ -345,7 +345,8 @@ def test_an_email_already_linked_keeps_its_application(
     db_session.commit()
     classify, _ = fake_classifier(INTERVIEW)
 
-    assert run(db_session, classify).auto_updated == 1
+    # It keeps its link, but a stranger's email changes no status by itself (known_sender).
+    assert run(db_session, classify).auto_updated == 0
     assert email.application_id == application.id
 
 

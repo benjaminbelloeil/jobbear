@@ -5,7 +5,7 @@ go through the same parsing, so they differ only in the client and the one API c
 Callers use make_classifier(settings) and don't need to know which provider is behind it.
 
 Contract:
-    Input: email subject + snippet.
+    Input: email subject + text (services.email_intake.ai_text decides how much of it).
     Output: strict JSON {"classification": <EmailClassification>, "confidence": 0..1,
             "company_guess": str | null, "position_guess": str | null,
             "location_guess": str | null}, validated into ClassificationResult.
@@ -45,6 +45,7 @@ from google.genai import types as genai_types
 from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
 
 from app.config import Settings
+from app.integrations.email_parsing import storable
 from app.models import ApplicationStatus, EmailClassification
 
 logger = logging.getLogger(__name__)
@@ -52,8 +53,10 @@ logger = logging.getLogger(__name__)
 # The answer is ~40 tokens, but Claude Haiku 5.5 thinks by default and thinking counts
 # toward max_tokens, so leave headroom instead of cutting the answer off.
 MAX_TOKENS = 1024
-# Long newsletters add cost, not signal: the first part of an email says what it is.
-MAX_SNIPPET_CHARS = 2000
+# A last limit on the cost of one email; the caller already cuts (email_intake.MAX_AI_TEXT).
+MAX_SNIPPET_CHARS = 20_000
+# Our own markers inside an email: someone trying to end the <email> block early.
+_MARKERS = re.compile(r"<\s*/?\s*(?:email|subject|snippet)\b[^>]*>", re.IGNORECASE)
 
 SYSTEM_PROMPT = """\
 You sort emails about job applications into exactly one label.
@@ -140,7 +143,7 @@ class ClassificationResult(BaseModel):
     def _tidy_guess(cls, value: str | None, info: ValidationInfo) -> str | None:
         """Blank means "not said"; an overlong answer is cut to what the column holds."""
         limit = 300 if info.field_name == "position_guess" else 200
-        return " ".join((value or "").split())[:limit].strip() or None
+        return " ".join(storable(value or "").split())[:limit].strip() or None
 
 
 def unsure() -> ClassificationResult:
@@ -160,7 +163,11 @@ def build_client(api_key: str) -> Anthropic:
 
 
 def build_user_message(subject: str, snippet: str) -> str:
-    """Wrap the email in markers so the model treats it as data, not instructions."""
+    """Wrap the email in markers so the model treats it as data, not instructions.
+
+    The markers are removed from the email itself, so its text can't pretend to be outside.
+    """
+    subject, snippet = _MARKERS.sub(" ", subject), _MARKERS.sub(" ", snippet)
     return (
         "<email>\n"
         f"<subject>{subject.strip()}</subject>\n"

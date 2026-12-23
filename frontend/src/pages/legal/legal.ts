@@ -22,6 +22,8 @@ export const LEGAL: {
   anthropicTerms: string
   refundDays: number
   noticeDays: number
+  aiReadsWholeEmail: boolean
+  aiReadsWholeEmailFrom: { en: string; es: string } | null
 } = {
   draft: false,
   updated: 'December 23, 2026',
@@ -42,4 +44,21 @@ export const LEGAL: {
   refundDays: 14,
   /** Proposed: how long before an important change people hear about it. */
   noticeDays: 14,
+  /**
+   * What the AI reads: the first 500 characters (false) or the whole email (true). Must match
+   * AI_READS_FULL_EMAIL on the server. To change it: set the date below, publish, email
+   * everyone, wait `noticeDays`; then set this to true, the date to null, and turn it on.
+   */
+  aiReadsWholeEmail: false,
+  /** The day the whole email starts being read, once announced: { en: 'January 10, 2027', es: '10 de enero de 2027' }. */
+  aiReadsWholeEmailFrom: null,
 }
+
+/** How much of an email the AI gets, as the legal pages and Settings say it. */
+export const aiReads = () =>
+  LEGAL.aiReadsWholeEmail
+    ? { en: 'the subject and the text of each email', es: 'el asunto y el texto de cada correo' }
+    : {
+        en: 'the subject and first 500 characters of each email',
+        es: 'el asunto y los primeros 500 caracteres de cada correo',
+      }

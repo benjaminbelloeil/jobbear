@@ -10,6 +10,7 @@ import { useIsHosted } from '../../hooks/useBilling'
 import { useEmailActivity } from '../../hooks/useEmailActivity'
 import { plural } from '../../lib/time'
 import type { EmailActivity, EmailRecord } from '../../types'
+import { LEGAL } from '../legal/legal'
 
 const REPO_URL = 'https://github.com/benjaminbelloeil/jobbear'
 
@@ -51,9 +52,12 @@ export default function PrivacySettings() {
             Sender, subject, text and links. Attachments are dropped, and job alerts and newsletters
             aren’t kept.
           </Fact>
-          <Fact title="The AI reads the start">
-            The subject and first 500 characters, to tell a rejection from an interview. Never the
-            rest, your notes or your other applications.
+          <Fact
+            title={LEGAL.aiReadsWholeEmail ? 'The AI reads the text' : 'The AI reads the start'}
+          >
+            {LEGAL.aiReadsWholeEmail
+              ? 'The subject and text, to tell a rejection from an interview. Never attachments, your notes or your other applications.'
+              : 'The subject and first 500 characters, to tell a rejection from an interview. Never the rest, your notes or your other applications.'}
           </Fact>
           <Fact title="Only you can open it">
             {hosted
