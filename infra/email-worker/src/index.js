@@ -3,6 +3,8 @@
 // with the shared secret. Template only: see README.md for what to set up.
 import PostalMime from "postal-mime";
 
+import { calendarInvites } from "./invites.js";
+
 const MAX_TEXT = 20_000; // more than any job email says; don't ship huge bodies
 const MAX_HTML = 200_000; // for its links, and for the text of an HTML-only email
 
@@ -27,6 +29,7 @@ export default {
       // tags here left the <style> rules in, and the AI read CSS instead of the email.
       text: (parsed.text || "").slice(0, MAX_TEXT),
       html: (parsed.html || "").slice(0, MAX_HTML),
+      invites: calendarInvites(parsed.attachments),
       // The address Cloudflare delivered it to (the envelope recipient, not the To header,
       // which still says the user's own Gmail after forwarding). The API uses it to pick
       // the account: u-<token>@in.jobbear.org belongs to exactly one user.

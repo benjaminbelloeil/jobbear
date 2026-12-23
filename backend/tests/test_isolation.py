@@ -10,7 +10,17 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Application, ApplicationStatus, Company, Email, Resume, User
+from app.models import (
+    Application,
+    ApplicationStatus,
+    CalendarEvent,
+    CalendarEventKind,
+    CalendarEventState,
+    Company,
+    Email,
+    Resume,
+    User,
+)
 from app.services.auth import create_access_token
 
 NOW = datetime(2026, 12, 16, tzinfo=UTC)
@@ -59,13 +69,21 @@ def alices(db_session: Session, alice: User) -> dict[str, int]:
     resume = Resume(
         user_id=alice.id, name="Backend", file_name="cv.pdf", size_bytes=5, data=b"%PDF-"
     )
-    db_session.add_all([company, application, email, resume])
+    event = CalendarEvent(
+        user_id=alice.id,
+        email=email,
+        kind=CalendarEventKind.INTERVIEW,
+        state=CalendarEventState.ON_CALENDAR,
+        day=date(2026, 12, 20),
+    )
+    db_session.add_all([company, application, email, resume, event])
     db_session.commit()
     return {
         "company": company.id,
         "application": application.id,
         "email": email.id,
         "resume": resume.id,
+        "event": event.id,
     }
 
 
@@ -83,6 +101,8 @@ def alices(db_session: Session, alice: User) -> dict[str, int]:
         ("POST", "/emails/{email}/apply", {"application_id": None}),
         ("POST", "/emails/{email}/dismiss", None),
         ("POST", "/emails/{email}/application", {"company": "X", "position": "Y"}),
+        ("POST", "/calendar/{event}/confirm", {"day": "2026-12-21"}),
+        ("POST", "/calendar/{event}/dismiss", None),
         ("PATCH", "/resumes/{resume}", None),
         ("GET", "/resumes/{resume}/file", None),
         ("DELETE", "/resumes/{resume}", None),

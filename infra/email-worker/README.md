@@ -20,7 +20,8 @@ The JSON shape is the contract in
 [`backend/tests/fixtures/inbound_email.json`](../../backend/tests/fixtures/inbound_email.json):
 `message_id` (the email's own `Message-ID` header), `sender` and `subject` (as they arrive: the
 API decodes accents), `received_at` (ISO 8601 with a time zone), `text` (plain-text body),
-`html` (optional, read for its links) and `recipient` (the envelope recipient, `message.to`).
+`html` (optional, read for its links), `invites` (optional: the text of attached calendar
+invites, `.ics`, at most 5 of 100 KB; no other attachment is sent) and `recipient` (the envelope recipient, `message.to`).
 
 The API answers 201 for a new email and 200 `{stored: false}` for one it already has, so
 retries are safe. A 404 (nobody has that address) bounces the email and never goes to the
@@ -39,7 +40,8 @@ bounces it, so nothing disappears silently.
       `npx wrangler secret put INBOUND_EMAIL_SECRET` (same value).
 - [ ] Set `API_URL` in `wrangler.toml` to the public API URL. Optionally set
       `FALLBACK_ADDRESS` to a verified destination address.
-- [ ] `npx wrangler deploy`.
+- [ ] `npx wrangler deploy`. If `wrangler.toml` still has the placeholder `API_URL`, pass the
+      real one, or the deploy overwrites it: `npx wrangler deploy --var API_URL:https://…`.
 - [ ] **Routing rule:** Email Routing → Routing rules → custom address (e.g. `jobs@…`)
       → action "Send to a Worker" → `jobbear-email-intake`.
 - [ ] **Gmail:** add `jobs@…` as a forwarding address. Gmail mails a confirmation code to
@@ -48,7 +50,12 @@ bounces it, so nothing disappears silently.
 - [ ] **Check it:** send yourself a test email to `jobs@…` and look for a new row in
       `emails`. `npx wrangler tail` shows the worker's logs (never the body).
 
+The worker and the API can be deployed in any order: an older API ignores `invites`, and a
+newer one works without it.
+
 ## Testing without Cloudflare
+
+`npm test` runs the invite reader on a real multipart email.
 
 You don't need any of the above to work on the API. Send the fixture by hand:
 

@@ -1,20 +1,34 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import DateQuestions from '../components/calendar/DateQuestions'
+import EventActions from '../components/calendar/EventActions'
 import Icon, { type IconName } from '../components/Icon'
 import PageHeader from '../components/PageHeader'
 import { CalendarEmpty } from '../components/states/empties'
-import { isDemo } from '../mode'
+import PageState from '../components/states/PageState'
+import { CalendarSkeleton } from '../components/states/skeletons'
+import { useCalendar } from '../hooks/useCalendar'
+import { useAnswerCalendar } from '../hooks/useMutations'
+import { errorMessage } from '../lib/apiErrors'
 import {
-  SAMPLE_TODAY,
-  sampleAgenda,
-  sampleApplications,
-  type SampleAgendaItem,
-} from '../sample/data'
+  addDays,
+  asLocal,
+  dateLabel,
+  mondayOf,
+  momentOf,
+  parseDay,
+  sameDay,
+  timeLabel,
+  titleOf,
+} from '../lib/calendar'
+import { isDemo } from '../mode'
+import { SAMPLE_TODAY } from '../sample/data'
+import type { CalendarAnswer, CalendarData, CalendarItem, CalendarQuestion } from '../types'
 
 // Each kind of event has its own look, so a week reads at a glance: interviews in honey,
 // deadlines in bark, decisions as a honey outline, follow-ups dashed (they're optional).
-const KIND: Record<SampleAgendaItem['kind'], { icon: IconName; label: string; chip: string }> = {
+const KIND: Record<CalendarItem['kind'], { icon: IconName; label: string; chip: string }> = {
   INTERVIEW: { icon: 'interview', label: 'Interview', chip: 'bg-honey text-bark' },
   ASSESSMENT: { icon: 'code', label: 'Assessment', chip: 'bg-bark text-birch-50' },
   DECISION: {
@@ -29,21 +43,7 @@ const KIND: Record<SampleAgendaItem['kind'], { icon: IconName; label: string; ch
   },
 }
 
-/** "2026-10-06T14:00" or "2026-10-06" as a local date, without time zone surprises. */
-function parse(at: string) {
-  const [date = '', time = '00:00'] = at.split('T')
-  const [y = 1970, m = 1, d = 1] = date.split('-').map(Number)
-  const [hh = 0, mm = 0] = time.split(':').map(Number)
-  return new Date(y, m - 1, d, hh, mm)
-}
-
-const addDays = (date: Date, days: number) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
-const mondayOf = (date: Date) => addDays(date, -((date.getDay() + 6) % 7))
-
 const weekdayShort = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
-const timeOfDay = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const monthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const fullDay = new Intl.DateTimeFormat(undefined, {
   weekday: 'long',
@@ -51,59 +51,122 @@ const fullDay = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
 })
 
-/** "14:00", "By midnight" (deadlines) or "Any time" (no time given). */
-function whenLabel(item: SampleAgendaItem) {
-  if (!item.at.includes('T')) return 'Any time'
-  if (item.at.endsWith('23:59')) return 'By midnight'
-  return timeOfDay.format(parse(item.at))
+/** Follow-ups have no id of their own; an application has one at most. */
+const keyOf = (item: CalendarItem) => item.id ?? `follow-up-${item.application_id}`
+
+interface EventProps {
+  item: CalendarItem
+  onRemove: (item: CalendarItem) => void
+  busy: boolean
+  error: string
 }
 
-const company = (item: SampleAgendaItem) =>
-  sampleApplications.find((app) => app.id === item.application_id)?.company?.name ?? ''
-
-function EventChip({ item }: { item: SampleAgendaItem }) {
+function EventChip({ item, onRemove, busy, error }: EventProps) {
   const kind = KIND[item.kind]
   return (
-    <Link
-      to={`/applications/${item.application_id}`}
-      className={`block rounded-control px-2.5 py-2 text-left transition duration-200 ease-arrive hover:-translate-y-0.5 motion-reduce:transform-none ${kind.chip}`}
-    >
-      <span className="flex items-center gap-1.5 text-xs font-semibold tabular-nums opacity-80">
-        <Icon name={kind.icon} size={12} />
-        {whenLabel(item)}
-      </span>
-      <span className="mt-0.5 block text-sm leading-snug font-semibold">{item.title}</span>
-      <span className="block truncate text-xs opacity-80">{company(item)}</span>
-    </Link>
+    <div className={`rounded-control px-2.5 py-2 text-left ${kind.chip}`}>
+      <Link to={`/applications/${item.application_id}`} className="group block rounded-md">
+        <span className="flex items-start gap-1.5 text-xs font-semibold tabular-nums opacity-80">
+          <Icon name={kind.icon} size={12} className="mt-0.5 shrink-0" />
+          {timeLabel(item)}
+        </span>
+        <span className="mt-0.5 line-clamp-3 text-sm leading-snug font-semibold break-words underline-offset-2 group-hover:underline">
+          {titleOf(item)}
+        </span>
+        <span className="block truncate text-xs opacity-80">{item.company}</span>
+      </Link>
+      <EventActions item={item} onRemove={onRemove} busy={busy} error={error} />
+    </div>
   )
 }
 
-/**
- * JobBear doesn't read dates out of emails yet, so a real account gets the week with nothing
- * in it. Only the demo shows sample events: on your own calendar they would read as real.
- */
 export default function Calendar() {
-  return isDemo() ? (
-    <WeekCalendar today={parse(SAMPLE_TODAY)} agenda={sampleAgenda} />
-  ) : (
-    <WeekCalendar today={addDays(new Date(), 0)} agenda={[]} />
+  const calendar = useCalendar()
+  // The demo's calendar stands still on the week its samples were written for.
+  const today = isDemo() ? parseDay(SAMPLE_TODAY) : addDays(new Date(), 0)
+  return (
+    <PageState
+      isLoading={calendar.isPending}
+      error={calendar.data ? null : calendar.error}
+      onRetry={() => void calendar.refetch()}
+      skeleton={<CalendarSkeleton />}
+      what="your calendar"
+    >
+      {calendar.data && <WeekCalendar today={today} {...calendar.data} />}
+    </PageState>
   )
 }
 
-function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem[] }) {
-  // TODO(me): fill the agenda with interviews and deadlines found in emails, plus each
-  //   application's next step. "Add to my calendar" can serve an .ics feed later (v2).
+function WeekCalendar({ today, events, questions }: { today: Date } & CalendarData) {
   const [weekOffset, setWeekOffset] = useState(0)
   const weekStart = addDays(mondayOf(today), weekOffset * 7)
+  const [said, setSaid] = useState('')
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const answering = useAnswerCalendar()
+  // `isPending` only changes on the next render, too late for a quick second click.
+  const sending = useRef(false)
+  const failure = answering.isError
+    ? errorMessage(answering.error, 'That didn’t save. Try again.')
+    : ''
+
+  /** Send an answer; when it worked, say so and move focus off the card that's now gone. */
+  const send = async (answer: CalendarAnswer, done: string, show?: Date) => {
+    if (sending.current) return
+    sending.current = true
+    setSaid('')
+    try {
+      await answering.mutateAsync(answer)
+    } catch {
+      return // shown from answering.error
+    } finally {
+      sending.current = false
+    }
+    setSaid(done)
+    if (show) setWeekOffset(weeksFromNow(mondayOf(show)))
+    titleRef.current?.focus()
+  }
+
+  const answerQuestion = (answer: CalendarAnswer, question: CalendarQuestion) => {
+    const name = `${titleOf(question)}, ${question.company}`
+    if (answer.action === 'dismiss')
+      return void send(
+        answer,
+        question.current ? `${name}: nothing changed.` : `${name}: not added.`,
+      )
+    if (question.cancels) return void send(answer, `${name}: removed from your calendar.`)
+    const { day = question.day, starts_at } = answer.body
+    // A day without a time replaces the time too; an empty answer keeps what the card showed.
+    const when = answer.body.day
+      ? { day, starts_at: starts_at ?? null }
+      : { day, starts_at: asLocal(question).starts_at }
+    void send(answer, `${name}: on your calendar for ${dateLabel(when)}.`, momentOf(when))
+  }
+
+  const remove = (item: CalendarItem) => {
+    if (item.id !== null)
+      void send(
+        { id: item.id, action: 'dismiss' },
+        `${titleOf(item)}, ${item.company}: removed from your calendar.`,
+      )
+  }
+  /** What an event's own "Remove" needs to know: is it going, and did it fail? */
+  const removal = (item: CalendarItem) => {
+    const mine = item.id !== null && item.id === answering.variables?.id
+    return { busy: mine && answering.isPending, error: mine ? failure : '' }
+  }
+
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
   const weekEnd = addDays(weekStart, 7)
 
-  const sorted = [...agenda].sort((a, b) => parse(a.at).getTime() - parse(b.at).getTime())
-  const later = sorted.filter((item) => parse(item.at) >= weekEnd)
+  const sorted = [...events].sort((a, b) => momentOf(a).getTime() - momentOf(b).getTime())
+  // Never this week or an earlier one, also when the week above is in the past.
+  const nextMonday = addDays(mondayOf(today), 7)
+  const laterFrom = weekEnd > nextMonday ? weekEnd : nextMonday
+  const later = sorted.filter((item) => momentOf(item) >= laterFrom)
   // Group what's coming by the week it falls in, so "later" reads like the week view does.
-  const laterWeeks: { start: Date; items: SampleAgendaItem[] }[] = []
+  const laterWeeks: { start: Date; items: CalendarItem[] }[] = []
   for (const item of later) {
-    const start = mondayOf(parse(item.at))
+    const start = mondayOf(momentOf(item))
     const group = laterWeeks.find((week) => sameDay(week.start, start))
     if (group) group.items.push(item)
     else laterWeeks.push({ start, items: [item] })
@@ -126,20 +189,35 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
         description="Your interviews, assessment deadlines and follow-ups, week by week."
       />
 
+      <DateQuestions
+        questions={questions}
+        onAnswer={answerQuestion}
+        busy={answering.isPending}
+        failedId={answering.isError ? answering.variables.id : undefined}
+        error={failure}
+      />
+      <p role="status" className={`text-sm font-medium text-bark-700 ${said ? 'mb-4' : ''}`}>
+        {said}
+      </p>
       <section
         aria-labelledby="week-title"
         className="rounded-panel border border-birch-200 bg-birch-50 p-4 sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h2 id="week-title" className="font-display text-2xl font-bold tracking-tight">
+          <h2
+            ref={titleRef}
+            id="week-title"
+            tabIndex={-1}
+            className="scroll-mt-24 font-display text-2xl font-bold tracking-tight outline-none"
+          >
             {range}
           </h2>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setWeekOffset(0)}
-              disabled={weekOffset === 0}
-              className="btn-soft"
+              aria-disabled={weekOffset === 0 || undefined}
+              className="btn-soft aria-disabled:cursor-default aria-disabled:opacity-50"
             >
               This week
             </button>
@@ -174,21 +252,21 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
           ))}
         </ul>
 
-        {agenda.length === 0 && <CalendarEmpty />}
+        {events.length === 0 && questions.length === 0 && <CalendarEmpty />}
 
         {/* The week: seven equal columns on wide screens, one day per row on phones. */}
         <ol className="mt-5 grid gap-2 md:grid-cols-7">
           {days.map((day) => {
             const isToday = sameDay(day, today)
             const past = day < today && !isToday
-            const items = sorted.filter((item) => sameDay(parse(item.at), day))
+            const items = sorted.filter((item) => sameDay(momentOf(item), day))
             return (
               <li
                 key={day.toISOString()}
                 aria-label={fullDay.format(day)}
                 className={`flex flex-col rounded-control p-2.5 md:min-h-64 ${
-                  isToday ? 'bg-white ring-2 ring-honey' : 'bg-birch'
-                } ${past ? 'opacity-60' : ''}`}
+                  isToday ? 'bg-white ring-2 ring-honey' : past ? 'bg-birch/50' : 'bg-birch'
+                }`}
               >
                 <p className="flex items-baseline gap-2 md:flex-col md:gap-0">
                   <span
@@ -196,13 +274,15 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
                   >
                     {isToday ? 'Today' : weekdayShort.format(day)}
                   </span>
-                  <span className="font-display text-2xl font-bold tabular-nums">
+                  <span
+                    className={`font-display text-2xl font-bold tabular-nums ${past ? 'text-bark-500' : ''}`}
+                  >
                     {day.getDate()}
                   </span>
                 </p>
                 <div className="mt-2 space-y-1.5">
                   {items.map((item) => (
-                    <EventChip key={item.id} item={item} />
+                    <EventChip key={keyOf(item)} item={item} onRemove={remove} {...removal(item)} />
                   ))}
                 </div>
               </li>
@@ -237,9 +317,8 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
                       type="button"
                       onClick={() => {
                         setWeekOffset(weeksFromNow(week.start))
-                        document
-                          .getElementById('week-title')
-                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        titleRef.current?.focus({ preventScroll: true })
+                        titleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                       }}
                       className="group inline-flex items-center gap-1 rounded-control text-sm font-medium text-bark-500 transition-colors hover:text-bark"
                     >
@@ -253,13 +332,13 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
                   </header>
                   <ul className="divide-y divide-birch-200">
                     {week.items.map((item) => {
-                      const date = parse(item.at)
+                      const date = momentOf(item)
                       const kind = KIND[item.kind]
                       return (
-                        <li key={item.id}>
+                        <li key={keyOf(item)} className="lg:flex lg:items-center">
                           <Link
                             to={`/applications/${item.application_id}`}
-                            className="group grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors duration-150 hover:bg-white sm:grid-cols-[3rem_minmax(0,1fr)_8.5rem_6rem_1rem] sm:px-5"
+                            className="group grid min-w-0 flex-1 grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors duration-150 hover:bg-white sm:grid-cols-[3rem_minmax(0,1fr)_8.5rem_9rem_1rem] sm:px-5"
                           >
                             <span className="row-span-2 text-center sm:row-span-1">
                               <span className="block text-xs font-semibold text-bark-500">
@@ -271,10 +350,10 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
                             </span>
                             <span className="min-w-0">
                               <span className="block leading-snug font-semibold sm:truncate">
-                                {item.title}
+                                {titleOf(item)}
                               </span>
                               <span className="block truncate text-sm text-bark-500">
-                                {company(item)}
+                                {item.company}
                               </span>
                             </span>
                             {/* Phones: kind and time share a line under the title. Wider
@@ -287,7 +366,7 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
                                 {kind.label}
                               </span>
                               <span className="text-sm text-bark-500 tabular-nums sm:text-right">
-                                {whenLabel(item)}
+                                {timeLabel(item)}
                               </span>
                             </span>
                             <Icon
@@ -296,6 +375,12 @@ function WeekCalendar({ today, agenda }: { today: Date; agenda: SampleAgendaItem
                               className="hidden text-bark-400 transition-transform duration-200 ease-arrive group-hover:translate-x-0.5 sm:block"
                             />
                           </Link>
+                          <EventActions
+                            item={item}
+                            onRemove={remove}
+                            {...removal(item)}
+                            className="pb-2 pl-20 text-bark-700 sm:pl-21 lg:w-40 lg:pr-5 lg:pb-0 lg:pl-0"
+                          />
                         </li>
                       )
                     })}

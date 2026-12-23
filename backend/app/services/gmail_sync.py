@@ -119,6 +119,7 @@ def _to_inbound(message: GmailMessage) -> InboundEmail:
         received_at=message.received_at,
         text=message.text,
         html=message.html,
+        invites=list(message.invites),
         reply_to=message.reply_to[:500] if message.reply_to else None,
     )
 

@@ -23,6 +23,7 @@ dependencies = [
     "httpx>=0.28",
     "sentry-sdk[fastapi]>=2",
     "boto3>=1.45.7",
+    "icalendar>=6",
 ]
 
 [dependency-groups]

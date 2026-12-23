@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.integrations.matching import ASSESSMENT_SITES, candidate_domains
-from app.models import Email, EmailClassification
+from app.models import CalendarEventKind, Email, EmailClassification
 from app.schemas.email import EmailLinkKind, EmailLinkRead
 from app.services.email_applications import POSTING_HOSTS
 
@@ -26,10 +26,11 @@ SCHEDULING_SITES = frozenset(
         "goodtime.io",
         "modernloop.io",
         "savvycal.com",
-        "meet.google.com",
-        "teams.microsoft.com",
-        "zoom.us",
     }
+)
+# The call itself, as opposed to a page to book one.
+MEETING_SITES = frozenset(
+    {"meet.google.com", "teams.microsoft.com", "teams.live.com", "zoom.us", "webex.com"}
 )
 SOCIAL_SITES = frozenset(
     {
@@ -61,7 +62,7 @@ def _kind(url: str) -> EmailLinkKind | None:
         return None
     if sites & ASSESSMENT_SITES:
         return "ASSESSMENT"
-    if sites & SCHEDULING_SITES:
+    if sites & (SCHEDULING_SITES | MEETING_SITES):
         return "SCHEDULING"
     if host in POSTING_HOSTS and len(parts.path.strip("/").split("/")) >= 2:
         return "POSTING"
@@ -90,3 +91,16 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
                 kind=kind, url=url, sender=email.sender, found_at=email.received_at
             )
     return list(found.values())[:MAX_LINKS_SHOWN]
+
+
+def event_link(email: Email, kind: CalendarEventKind) -> str | None:
+    """The page an event happens on: the test, or the call (else the page to book it).
+
+    None when no site says so. A link we can't name is not offered as the way in.
+    """
+    wanted = "ASSESSMENT" if kind == CalendarEventKind.ASSESSMENT else "SCHEDULING"
+    links = [url for url in email.links if _kind(url) == wanted]
+    meetings = [
+        url for url in links if set(candidate_domains(urlsplit(url).hostname or "")) & MEETING_SITES
+    ]
+    return next(iter(meetings or links), None)

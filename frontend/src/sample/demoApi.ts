@@ -12,6 +12,10 @@ import type {
   Billing,
   ApplicationFilters,
   ApplicationPage,
+  CalendarAnswer,
+  CalendarData,
+  CalendarItem,
+  CalendarQuestion,
   Company,
   Email,
   EmailActivity,
@@ -45,7 +49,9 @@ import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
 import {
   SAMPLE_GHOST_AFTER_DAYS,
   SAMPLE_TOTAL,
+  sampleAgenda,
   sampleApplications,
+  sampleDateQuestion,
   sampleEmailLinks,
   sampleEmails,
   sampleEvents,
@@ -111,7 +117,38 @@ function samplePurchase(id: number, bought: number, starts: number, ends: number
   }
 }
 
+const whose = (applicationId: number) => {
+  const app = sampleApplications.find((row) => row.id === applicationId)
+  return { company: app?.company?.name ?? '', position: app?.position ?? '' }
+}
+
 const db = {
+  calendar: {
+    events: sampleAgenda.map(({ at, minutes, ...item }): CalendarItem => {
+      // The samples are written in the visitor's own time, whatever their time zone.
+      const starts = at.includes('T') ? new Date(at) : null
+      return {
+        ...item,
+        ...whose(item.application_id),
+        id: item.kind === 'FOLLOW_UP' ? null : item.id,
+        day: at.slice(0, 10),
+        starts_at: starts?.toISOString() ?? null,
+        ends_at:
+          starts && minutes ? new Date(starts.getTime() + minutes * 60_000).toISOString() : null,
+        link: item.link ?? null,
+      }
+    }),
+    questions: [
+      {
+        ...sampleDateQuestion,
+        ...whose(sampleDateQuestion.application_id),
+        starts_at: null,
+        ends_at: null,
+        current: null,
+        cancels: false,
+      },
+    ] as CalendarQuestion[],
+  },
   // The demo starts set up, so it opens on the dashboard; /welcome still works.
   preferences: {
     weekly_goal: sampleWeekly.goal,
@@ -289,6 +326,33 @@ export const demoApi = {
           interview_rate: 0,
         },
     )
+  },
+
+  calendar(): CalendarData {
+    return { ...db.calendar }
+  },
+
+  answerCalendar(answer: CalendarAnswer): void {
+    const { events, questions } = db.calendar
+    const question = questions.find((row) => row.id === answer.id)
+    if (question && answer.action === 'confirm') {
+      events.push({
+        id: question.id,
+        kind: question.kind,
+        title: question.title,
+        application_id: question.application_id,
+        company: question.company,
+        position: question.position,
+        day: answer.body.day ?? question.day,
+        starts_at: answer.body.starts_at ?? null,
+        ends_at: null,
+        link: null,
+      })
+    }
+    db.calendar = {
+      events: events.filter((row) => answer.action === 'confirm' || row.id !== answer.id),
+      questions: questions.filter((row) => row.id !== answer.id),
+    }
   },
 
   reviewQueue(): Email[] {

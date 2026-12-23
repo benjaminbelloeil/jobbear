@@ -1,4 +1,5 @@
 import Icon, { type IconName } from './Icon'
+import { isWebLink } from '../lib/webLink'
 import type { EmailLink } from '../types'
 
 const KIND: Record<EmailLink['kind'], { icon: IconName; label: string }> = {
@@ -9,15 +10,6 @@ const KIND: Record<EmailLink['kind'], { icon: IconName; label: string }> = {
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-
-/** Links come from email bodies, so only plain web links are ever made clickable. */
-const isWebLink = (url: string) => {
-  try {
-    return ['http:', 'https:'].includes(new URL(url).protocol)
-  } catch {
-    return false
-  }
-}
 
 const host = (url: string) => {
   try {

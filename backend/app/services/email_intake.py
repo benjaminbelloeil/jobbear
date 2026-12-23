@@ -6,7 +6,8 @@ matching to an application happen later (4.2 and 4.4); this step only saves the 
 The Gmail sync (services/gmail_sync.py) stores through the same function, so an email that
 arrives both ways (forwarded and fetched) is still stored once.
 
-What is kept: the full plain-text body, the links in it (email_parsing), Reply-To, and a
+What is kept: the full plain-text body, the links in it (email_parsing), what its calendar
+invites say (invites; the files themselves are dropped), Reply-To, and a
 SNIPPET_LENGTH snippet (what the inbox previews).
 
 Forwards are unwrapped first (email_parsing.unwrap_forward): the stored sender, subject,
@@ -23,7 +24,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.integrations.email_parsing import body_text, extract_links, unwrap_forward
+from app.integrations.email_parsing import MAX_LINKS, body_text, extract_links, unwrap_forward
+from app.integrations.invites import MAX_EVENTS_PER_FILE, Invite, read_invite_file
 from app.integrations.matching import is_ignored_sender
 from app.models.email import Email
 from app.schemas.email import InboundEmail
@@ -65,6 +67,15 @@ def ai_text(email: Email, *, full: bool) -> str:
     return whole or email.snippet or ""
 
 
+def read_invites(files: list[str]) -> list[Invite]:
+    """The events in an email's invite files. Google sends the same one twice: kept once."""
+    invites: list[Invite] = []
+    for invite in (invite for file in files for invite in read_invite_file(file)):
+        if invite not in invites:
+            invites.append(invite)
+    return invites[:MAX_EVENTS_PER_FILE]
+
+
 def _exists(db: Session, user_id: int, message_id: str) -> bool:
     stmt = select(Email.id).where(Email.user_id == user_id, Email.message_id == message_id)
     return db.scalar(stmt) is not None
@@ -101,6 +112,10 @@ def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Ema
         logger.info("Inbound email %s skipped: sender blocked by the user", payload.message_id)
         return None
 
+    invites = read_invites(payload.invites)
+    # The invite's first: a newsletter-style email must not push the call past MAX_LINKS.
+    links = [link for invite in invites for link in invite.links]
+    links += extract_links(payload.text, payload.html)
     email = Email(
         user_id=user_id,
         message_id=payload.message_id,
@@ -110,7 +125,8 @@ def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Ema
         received_at=received_at,
         snippet=make_snippet(body),
         body_text=body or None,
-        links=extract_links(payload.text, payload.html),
+        links=list(dict.fromkeys(links))[:MAX_LINKS],
+        invites=[invite.model_dump(mode="json") for invite in invites],
     )
     db.add(email)
     try:
