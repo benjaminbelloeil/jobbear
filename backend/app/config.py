@@ -98,9 +98,9 @@ class Settings(BaseSettings):
     # forwarded email goes to the owner, which is all a single-user self-host needs.
     inbound_email_domain: str = ""
 
-    # Hosted passes (6.8f, services/billing.py). Off: every account has full access forever,
-    # which is what a self-hosted copy wants. On: a new account gets a 7-day trial, then
-    # needs a pass to add or sync (reading and deleting always work).
+    # Hosted passes (6.8f, services/billing.py). Off: every account has everything forever,
+    # which is what a self-hosted copy wants. On: tracking by hand is free, and reading email
+    # needs a pass, or the 7 free days each account can start once.
     billing_enabled: bool = False
     # Polar (polar.sh) sells the passes as merchant of record (integrations/polar.py).
     # "sandbox" talks to sandbox-api.polar.sh with test cards; its tokens, products and

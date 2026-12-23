@@ -133,9 +133,10 @@ Node 24 is pinned by `frontend/.nvmrc`, and CI reads the same file. `not_found_h
 Router handles `/dashboard` and so on. `frontend/public/_headers` adds security headers and
 long caching for `/assets/*`.
 
-**Waitlist.** The landing page's "Reserve my pass" form posts to `/api/waitlist`, the one route
-the Worker runs code for (`frontend/worker/`). Signups go to the D1 database `jobbear-waitlist`,
-one row per email. Count them in **Storage & databases → D1 → jobbear-waitlist → Console**:
+**Waitlist.** Sign-up is open, so the landing page no longer shows the waitlist form. Its route
+`/api/waitlist`, the only one the Worker runs code for (`frontend/worker/`), still works. Signups
+are in the D1 database `jobbear-waitlist`, one row per email. Count them in **Storage & databases
+→ D1 → jobbear-waitlist → Console**:
 
 ```sql
 SELECT pass, COUNT(*) FROM waitlist GROUP BY pass;
@@ -355,15 +356,15 @@ The Gmail OAuth client needs the deployed redirect URI added in Google Cloud Con
 
 ## 10. Passes and payments (Polar)
 
-Hosted accounts get a 7-day free trial, tracked by JobBear (no card). After that they need a
-pass: a one-time payment for 30 or 90 days. It ends on its own, unless the user turns on automatic
+Tracking by hand is free for hosted accounts. Reading email needs a pass, or the 7 free days each
+account can start once (tracked by JobBear, no card). A pass is a one-time payment for 30 or 90 days. It ends on its own, unless the user turns on automatic
 renewal in **Settings → Billing**, which they can cancel there at any time. [Polar](https://polar.sh) sells
 the passes as merchant of record, so it handles the card, the receipt and sales tax. Only
 `backend/app/integrations/polar.py` talks to it.
 
-When access ends, the account is read-only: signing in, reading and deleting still work;
-adding, editing and syncing answer `402`. Forwarded email is still stored and gets sorted once
-a pass is bought. The owner (`ADMIN_EMAIL`) never needs a pass, and with `BILLING_ENABLED=false`
+Without a pass, `POST /emails/sync` answers `402` and the scheduled sync skips the account; everything
+else works. Forwarded email is still stored and gets sorted once a pass is bought. A Season Pass can be
+paused twice: the days wait until the user resumes it or buys more. The owner (`ADMIN_EMAIL`) never needs a pass, and with `BILLING_ENABLED=false`
 (the default, and what self-hosting uses) nobody does.
 
 Do everything in the **sandbox** first: it is a separate Polar with test cards, its own

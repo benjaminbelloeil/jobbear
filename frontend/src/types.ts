@@ -374,8 +374,11 @@ export interface ImportResult {
   warnings: { row: number; message: string }[]
 }
 
-/** Hosted passes (6.8f). `unlimited`: billing is off (self-hosted) or this is the owner. */
-export type AccessState = 'unlimited' | 'trial' | 'pass' | 'expired'
+/**
+ * What the account may use. Tracking by hand is always free; JobBear reads email only on
+ * `trial`, `pass` and `unlimited` (billing is off, or this is the owner).
+ */
+export type AccessState = 'unlimited' | 'trial' | 'pass' | 'paused' | 'free'
 export type PassKind = 'pass_30' | 'pass_90'
 
 export interface PassPurchase {
@@ -470,10 +473,18 @@ export interface Billing {
   /** This account runs the server: anyone when self-hosting, else only the owner. */
   operator: boolean
   state: AccessState
+  /** null = the 7 free days of email were never started. */
+  trial_started_at: string | null
   trial_ends_at: string
+  can_start_trial: boolean
   pass_ends_at: string | null
-  /** The later of the trial and pass ends: adding and syncing stop after this. */
+  /** The later of the trial and pass ends: email reading stops after this. */
   access_until: string
+  /** While paused, the days kept are access_until - paused_at. */
+  paused_at: string | null
+  /** Pauses left on the Season Pass; 0 without one. */
+  pauses_left: number
+  can_pause: boolean
   /** Passes are on sale on this server. */
   can_buy: boolean
   /** This account's next pass sells at the founding price (first 50 buyers, first pass). */

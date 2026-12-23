@@ -187,7 +187,10 @@ const db = {
   forwardingAddress: 'u-k7m2xq9prt4h@in.jobbear.org',
   // A hosted account on its second pass, 6 days from the end: close enough that turning
   // automatic renewal on shows its notice. "Renew" adds a pass on the spot.
+  trialStartedAt: daysFromNow(-91) as string | null,
   trialEndsAt: daysFromNow(-84),
+  pausedAt: null as string | null,
+  pausesUsed: 0,
   passEndsAt: daysFromNow(6) as string | null,
   purchases: [samplePurchase(1, -86, -84, -54), samplePurchase(2, -24, -24, 6)] as PassPurchase[],
   renewal: null as Renewal | null, // off, as for every new account
@@ -769,14 +772,31 @@ export const demoApi = {
     const passEnd = db.passEndsAt ? new Date(db.passEndsAt).getTime() : 0
     const trialEnd = new Date(db.trialEndsAt).getTime()
     const now = Date.now()
+    const clock = db.pausedAt ? new Date(db.pausedAt).getTime() : now
+    const hasSeason = db.purchases.some(
+      (p) => p.kind === 'pass_90' && new Date(p.ends_at).getTime() > clock,
+    )
+    const pausesLeft = hasSeason ? 2 - db.pausesUsed : 0
+    const state = db.pausedAt
+      ? 'paused'
+      : passEnd > now
+        ? 'pass'
+        : trialEnd > now
+          ? 'trial'
+          : 'free'
     return {
       enabled: true,
       hosted: true,
       operator: false,
-      state: passEnd > now ? 'pass' : trialEnd > now ? 'trial' : 'expired',
+      state,
+      trial_started_at: db.trialStartedAt,
       trial_ends_at: db.trialEndsAt,
+      can_start_trial: state === 'free' && db.trialStartedAt === null,
       pass_ends_at: db.passEndsAt,
       access_until: new Date(Math.max(passEnd, trialEnd)).toISOString(),
+      paused_at: db.pausedAt,
+      pauses_left: pausesLeft,
+      can_pause: state === 'pass' && pausesLeft > 0 && db.renewal?.state !== 'on',
       can_buy: true,
       founding_price: false,
       can_auto_renew: true,
@@ -802,6 +822,32 @@ export const demoApi = {
       refunded_at: null,
     })
     db.passEndsAt = end
+    return demoApi.billing()
+  },
+
+  startTrial(): Billing {
+    db.trialStartedAt = nowIso()
+    db.trialEndsAt = daysFromNow(7)
+    return demoApi.billing()
+  },
+
+  /** Resuming moves every date after the pause later by the time spent paused. */
+  setPause(paused: boolean): Billing {
+    if (paused) {
+      db.pausedAt = nowIso()
+      db.pausesUsed += 1
+    } else if (db.pausedAt && db.passEndsAt) {
+      const since = db.pausedAt
+      const away = Date.now() - new Date(since).getTime()
+      const later = (iso: string) => new Date(new Date(iso).getTime() + away).toISOString()
+      for (const purchase of db.purchases) {
+        if (purchase.ends_at <= since) continue
+        if (purchase.starts_at > since) purchase.starts_at = later(purchase.starts_at)
+        purchase.ends_at = later(purchase.ends_at)
+      }
+      db.passEndsAt = later(db.passEndsAt)
+      db.pausedAt = null
+    }
     return demoApi.billing()
   },
 

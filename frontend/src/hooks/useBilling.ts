@@ -1,7 +1,10 @@
+import { useState } from 'react'
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, ApiError } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import { errorMessage } from '../lib/apiErrors'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
 import type { Billing, PassKind } from '../types'
@@ -69,6 +72,29 @@ export function useCheckout() {
   })
 }
 
+/** The buy buttons' state: which pass is opening its payment page, and what went wrong. */
+export function useBuyPass() {
+  const checkout = useCheckout()
+  const [buying, setBuying] = useState<PassKind | null>(null)
+  const buy = (kind: PassKind) => {
+    if (buying) return
+    setBuying(kind)
+    // On success the browser is leaving for the payment page: stay "Opening checkout…"
+    // until it does, rather than flicking back to "Buy".
+    checkout.mutate(kind, {
+      onError: () => setBuying(null),
+      // The demo has no payment page to leave for: the pass is added on the spot.
+      onSuccess: (url) => {
+        if (!url) setBuying(null)
+      },
+    })
+  }
+  const error = checkout.isError
+    ? `${errorMessage(checkout.error, 'Couldn’t open the checkout.')} Nothing was charged; try again in a moment.`
+    : null
+  return { buy, buying, error }
+}
+
 /**
  * POST /billing/auto-renew, then leave for Polar, where the card is saved. It stays off
  * until that page is finished. The demo turns it on at once.
@@ -99,6 +125,25 @@ export function useSetAutoRenew() {
       isDemo()
         ? demoApi.setAutoRenew(enabled)
         : api.patch<Billing>('/billing/auto-renew', { enabled }),
+    onSuccess: (billing) => queryClient.setQueryData(queryKeys.billing.all, billing),
+  })
+}
+
+/** POST /billing/trial: start the 7 free days of email, once per account. */
+export function useStartTrial() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async () => (isDemo() ? demoApi.startTrial() : api.post<Billing>('/billing/trial')),
+    onSuccess: (billing) => queryClient.setQueryData(queryKeys.billing.all, billing),
+  })
+}
+
+/** PATCH /billing/pause: pause a Season Pass and keep its days (true), or resume (false). */
+export function useSetPause() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (paused: boolean) =>
+      isDemo() ? demoApi.setPause(paused) : api.patch<Billing>('/billing/pause', { paused }),
     onSuccess: (billing) => queryClient.setQueryData(queryKeys.billing.all, billing),
   })
 }

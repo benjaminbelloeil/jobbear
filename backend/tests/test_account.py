@@ -168,7 +168,7 @@ def test_a_deleted_accounts_token_stops_working(
     assert anon_client.get("/account", headers=auth_headers).status_code == 401
 
 
-def test_an_expired_account_can_still_export_and_delete(
+def test_a_free_account_can_export_and_delete(
     client: TestClient, db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Nobody's data is held hostage by an unpaid pass."""
@@ -176,7 +176,7 @@ def test_an_expired_account_can_still_export_and_delete(
     monkeypatch.setattr(settings, "admin_email", "owner@example.org")
     user.trial_ends_at = datetime(2020, 1, 1, tzinfo=UTC)
     db_session.commit()
-    assert client.post("/companies", json={"name": "Blocked"}).status_code == 402  # really expired
+    assert client.post("/emails/sync").status_code == 402  # really has no pass
 
     assert client.get("/account/export").status_code == 200
     body = {"confirm_email": user.email}

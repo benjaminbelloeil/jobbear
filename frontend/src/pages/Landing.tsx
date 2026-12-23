@@ -8,16 +8,11 @@ import HowItWorks from '../components/landing/HowItWorks'
 import SiteFooter from '../components/landing/SiteFooter'
 import SiteHeader from '../components/landing/SiteHeader'
 import { NAV_LINKS, REPO_URL } from '../components/landing/siteLinks'
-import WaitlistForm, {
-  type WaitlistPass,
-  type WaitlistStatus,
-} from '../components/landing/WaitlistForm'
 import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
-import { useWaitlist } from '../hooks/useWaitlist'
 import { TAX_ADDED_IN } from '../lib/money'
-import { PASS_PRICES } from '../lib/passes'
+import { PASS_PRICES, TRIAL_DAYS } from '../lib/passes'
 import { isDemo } from '../mode'
 
 // Where the hosted demo lives (demo.jobbear.org), for a real build's "Try the demo" button.
@@ -70,6 +65,15 @@ const SELF_HOSTED = [
   'You run updates and backups',
 ]
 
+const PASS_FEATURES = [
+  'JobBear reads replies and updates your applications',
+  'AI included, no key needed',
+  'Your own address to forward job emails to',
+  'Updates and backups handled for you',
+  `Try it free for ${TRIAL_DAYS} days, no card`,
+  'When it ends, keep tracking by hand for free',
+]
+
 // Hosted passes: one-time payments that end on their own. The founding price is for the first 50
 // buyers' first pass (services/billing.py); the regular price shows struck through. Once all 50
 // are sold, take it off this page. See "Business model" in CLAUDE.md.
@@ -80,6 +84,7 @@ const PASSES = [
     price: PASS_PRICES.pass_30.listed,
     founding: PASS_PRICES.pass_30.founding,
     blurb: 'For a short, focused search. Nothing to install.',
+    features: PASS_FEATURES,
     featured: false,
   },
   {
@@ -88,31 +93,9 @@ const PASSES = [
     price: PASS_PRICES.pass_90.listed,
     founding: PASS_PRICES.pass_90.founding,
     blurb: 'Most searches run longer than a month. Under $7 a month at the founding price.',
+    features: ['Pause it twice and keep your days', ...PASS_FEATURES],
     featured: true,
   },
-]
-
-const WAITLIST_PASSES: WaitlistPass[] = PASSES.map((pass) => ({
-  value: pass.featured ? 'season' : 'hunt',
-  name: pass.name,
-  founding: pass.founding,
-  days: pass.days,
-}))
-
-/** Development only: `/?waitlist=sending|done|error#reserve` previews each form state. */
-function previewWaitlistStatus(): WaitlistStatus | null {
-  if (!import.meta.env.DEV) return null
-  const value = new URLSearchParams(window.location.search).get('waitlist')
-  return value === 'sending' || value === 'done' || value === 'error' ? value : null
-}
-
-const PASS_FEATURES = [
-  'Everything in self-hosted',
-  'AI included, no key needed',
-  'One-click email connection',
-  'Updates and backups handled for you',
-  '7-day free trial',
-  'Your data stays readable after it ends',
 ]
 
 const HEADLINE = ['Find out what’s', 'actually getting', 'you replies.']
@@ -124,7 +107,7 @@ const H2 =
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
 
 export default function Landing() {
-  // Arriving from another page with a #section (the login's "Sign up" goes to #reserve):
+  // Arriving from another page with a #section (a "no account" email links to #pricing):
   // a single-page app doesn't scroll there by itself, so do it once the page has drawn.
   const { hash } = useLocation()
   useEffect(() => {
@@ -139,7 +122,6 @@ export default function Landing() {
   }, [hash])
 
   const [copied, setCopied] = useState(false)
-  const waitlist = useWaitlist()
   const [answersRef, answersInView] = useInView<HTMLOListElement>({ threshold: 0.15, once: true })
   const [plansRef, plansInView] = useInView<HTMLDivElement>({ threshold: 0.15, once: true })
 
@@ -360,11 +342,11 @@ export default function Landing() {
         >
           <div className="flex flex-wrap items-end justify-between gap-8">
             <div className="max-w-3xl">
-              <h2 className={H2}>Free to run yourself. A pass if you’d rather not.</h2>
+              <h2 className={H2}>Track by hand for free. A pass reads your email.</h2>
               <p className="mt-5 max-w-2xl text-lg leading-relaxed text-bark-700">
-                Self-host it for free, or let us host it for the 30 or 90 days you’re searching.
-                Hosting starts with a 7-day free trial, and a pass ends on its own unless you choose
-                to renew it.
+                A free account has the whole tracker, with no time limit. Add a pass for the 30 or
+                90 days you’re searching and JobBear updates it from your email. It ends on its own
+                unless you choose to renew it. Or run everything yourself, for free.
               </p>
             </div>
             {/* The demo build opens its own dashboard. A real build sends visitors to the
@@ -467,7 +449,7 @@ export default function Landing() {
                   <ul
                     className={`mt-8 space-y-3.5 border-t pt-8 ${dark ? 'border-birch/15' : 'border-birch-300'}`}
                   >
-                    {PASS_FEATURES.map((item) => (
+                    {pass.features.map((item) => (
                       <li key={item} className="flex items-start gap-3">
                         <Icon
                           name="check"
@@ -479,12 +461,13 @@ export default function Landing() {
                     ))}
                   </ul>
                   <div className="mt-auto pt-10">
-                    <a
-                      href="#reserve"
+                    {/* Both start with a free account; the pass is picked later, in Settings. */}
+                    <Link
+                      to="/login?new"
                       className={`w-full btn-lift btn-lg ${dark ? 'btn-honey' : 'btn-primary'}`}
                     >
-                      Tell me when it opens
-                    </a>
+                      Start free
+                    </Link>
                   </div>
                 </article>
               )
@@ -494,34 +477,6 @@ export default function Landing() {
             The founding price is for the first 50 buyers, on their first pass. Prices in US
             dollars, tax included. In {TAX_ADDED_IN}, tax is added at checkout.
           </p>
-
-          {/* One reservation form for both passes */}
-          <div
-            id="reserve"
-            tabIndex={-1}
-            className="mt-6 grid scroll-mt-24 items-center gap-6 rounded-[1.75rem] border border-birch-300 bg-birch-50 p-7 sm:p-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] lg:gap-12"
-          >
-            <div>
-              <h3 id="reserve-title" className="font-display text-2xl font-bold">
-                Hear when Cloud opens
-              </h3>
-              <p className="mt-2 max-w-xl text-bark-700">
-                JobBear Cloud isn’t open yet. Leave your email and we’ll write once, the day it
-                does. Everyone starts with a 7-day free trial, and the first 50 buyers pay the
-                founding price.
-              </p>
-            </div>
-            <div>
-              {/* Saved by the Worker into D1 (hooks/useWaitlist.ts, worker/waitlist.ts): the
-                count of signups is the willingness-to-pay test. */}
-              <WaitlistForm
-                labelledBy="reserve-title"
-                passes={WAITLIST_PASSES}
-                status={previewWaitlistStatus() ?? waitlist.status}
-                onSubmit={waitlist.onSubmit}
-              />
-            </div>
-          </div>
         </section>
 
         {/* Final call to action: a honey band, and the bear wakes up when you get here */}

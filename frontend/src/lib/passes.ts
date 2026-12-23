@@ -9,12 +9,20 @@ export const PASS_PRICES: Record<PassKind, { listed: string; founding: string }>
   pass_90: { listed: '$29', founding: '$19' },
 }
 
+/** What the Season Pass has over the Hunt Pass. The rules are in services/billing.py. */
+export const SEASON_PERKS: readonly string[] = [
+  'Everything in the Hunt Pass',
+  'Pause it twice and keep your days',
+  'Costs less than three Hunt Passes',
+]
+
 /** The two hosted passes, named as on the landing page. */
 export const PASSES: readonly {
   kind: PassKind
   name: string
   days: number
   blurb: string
+  perks: readonly string[]
   featured: boolean
 }[] = [
   {
@@ -22,6 +30,7 @@ export const PASSES: readonly {
     name: 'Hunt Pass',
     days: 30,
     blurb: 'For a short, focused search.',
+    perks: ['JobBear reads your job email', 'Updates and adds applications for you'],
     featured: false,
   },
   {
@@ -29,6 +38,7 @@ export const PASSES: readonly {
     name: 'Season Pass',
     days: 90,
     blurb: 'Most searches run longer than a month.',
+    perks: SEASON_PERKS,
     featured: true,
   },
 ]
@@ -37,16 +47,33 @@ export const passName = (kind: PassKind) => PASSES.find((p) => p.kind === kind)?
 
 export const passDays = (kind: PassKind) => PASSES.find((p) => p.kind === kind)?.days ?? 0
 
-/** The newest payment for this pass that wasn't refunded: what this user paid, tax included. */
-export const lastPaid = (billing: Billing, kind: PassKind): PassPurchase | undefined =>
-  billing.purchases.find((p) => p.kind === kind && p.refunded_at === null)
-
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Whole days left until `iso`, rounded up: "ends in 1 day" until the very end. */
 export function daysLeft(iso: string, now = Date.now()): number {
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / DAY_MS))
 }
+
+/** The clock access is measured against: it stands still while a pass is paused. */
+const accessClock = (billing: Billing, now: number) =>
+  billing.paused_at ? new Date(billing.paused_at).getTime() : now
+
+/** Whole days of access left, or kept while paused. */
+export const accessDaysLeft = (billing: Billing, now = Date.now()) =>
+  daysLeft(billing.access_until, accessClock(billing, now))
+
+/** Paid passes with days left, the one in use (or next in line) first. */
+export function livePasses(billing: Billing, now = Date.now()): PassPurchase[] {
+  if (billing.state !== 'pass' && billing.state !== 'paused') return []
+  const clock = accessClock(billing, now)
+  return billing.purchases
+    .filter((p) => p.refunded_at === null && new Date(p.ends_at).getTime() > clock)
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+}
+
+/** Is JobBear not reading this account's email? Unknown (still loading) counts as no. */
+export const emailIsOff = (billing: Billing | undefined) =>
+  billing?.state === 'free' || billing?.state === 'paused'
 
 /** When access would end after buying `days` more: they go on top of what's left. */
 export function accessAfter(billing: Billing, days: number, now = Date.now()): Date {
@@ -62,7 +89,7 @@ export function firstChargeDate(billing: Billing, now = Date.now()): Date | null
   return days > 0 ? new Date(now + days * DAY_MS) : null
 }
 
-/** The free trial every account starts with (services/billing.py TRIAL_DAYS). */
+/** The free days of email each account can start once (services/billing.py TRIAL_DAYS). */
 export const TRIAL_DAYS = 7
 
 export interface AccessSpan {
@@ -80,15 +107,18 @@ export interface AccessSpan {
  */
 export function accessSpans(billing: Billing): AccessSpan[] {
   const limit = new Date(billing.access_until).getTime()
-  const trialEnd = new Date(billing.trial_ends_at).getTime()
   const spans: AccessSpan[] = [
-    {
-      id: 'trial',
-      label: 'Free trial',
-      kind: 'trial',
-      start: trialEnd - TRIAL_DAYS * DAY_MS,
-      end: trialEnd,
-    },
+    ...(billing.trial_started_at
+      ? [
+          {
+            id: 'trial',
+            label: 'Free trial',
+            kind: 'trial' as const,
+            start: new Date(billing.trial_started_at).getTime(),
+            end: new Date(billing.trial_ends_at).getTime(),
+          },
+        ]
+      : []),
     ...billing.purchases
       .filter((purchase) => !purchase.refunded_at)
       .map((purchase) => ({
@@ -118,10 +148,17 @@ export function upcomingCharge(billing: Billing | undefined, now = Date.now()) {
 /** The banner shows from this many days before access ends. */
 export const ENDING_SOON_DAYS = 3
 
+/** After access ends, the banner says so for this long. Then the free plan is just normal. */
+export const ENDED_NOTICE_DAYS = 7
+
 /** What the access banner should say, if anything. */
 export function accessNotice(billing: Billing | undefined, now = Date.now()) {
-  if (!billing || billing.state === 'unlimited') return null
-  if (billing.state === 'expired') return { tone: 'ended' as const }
+  if (!billing || billing.state === 'unlimited' || billing.state === 'paused') return null
+  if (billing.state === 'free') {
+    const hadAccess = billing.trial_started_at !== null || billing.pass_ends_at !== null
+    const since = now - new Date(billing.access_until).getTime()
+    return hadAccess && since < ENDED_NOTICE_DAYS * DAY_MS ? { tone: 'ended' as const } : null
+  }
   // Automatic renewal is on: nothing is ending, so there is nothing to warn about.
   if (billing.renewal?.state === 'on') return null
   const left = daysLeft(billing.access_until, now)

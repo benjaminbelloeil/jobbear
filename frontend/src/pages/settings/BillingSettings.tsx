@@ -4,14 +4,17 @@ import { useSearchParams } from 'react-router-dom'
 import Icon from '../../components/Icon'
 import AccessTimeline from '../../components/billing/AccessTimeline'
 import AutoRenew from '../../components/billing/AutoRenew'
+import MoreDays from '../../components/billing/MoreDays'
 import PassOptions from '../../components/billing/PassOptions'
+import PauseControl from '../../components/billing/PauseControl'
+import StartTrial from '../../components/billing/StartTrial'
 import Panel from '../../components/Panel'
 import { SettingsTabSkeleton } from '../../components/states/skeletons'
 import { CHECKOUT_WAIT_MS, hasPurchaseSince, useBilling } from '../../hooks/useBilling'
 import { useEmailActivity } from '../../hooks/useEmailActivity'
 import { errorMessage } from '../../lib/apiErrors'
 import { money } from '../../lib/money'
-import { daysLeft, passName } from '../../lib/passes'
+import { accessDaysLeft, livePasses, passName } from '../../lib/passes'
 import { plural } from '../../lib/time'
 import type { Billing, PassPurchase } from '../../types'
 
@@ -39,13 +42,20 @@ function totalPaid(paid: PassPurchase[]): string {
   )
 }
 
-/** The dark band: where access stands, in words and on a timeline. */
+/** The dark band: your plan, in words and on a timeline, and what you can do with it. */
 function Access({ billing }: { billing: Billing }) {
   const activity = useEmailActivity().data
   const renewing = billing.renewal?.state === 'on'
-  const left = daysLeft(billing.access_until)
+  const left = accessDaysLeft(billing)
   const until = formatDate(billing.access_until)
   const paid = billing.purchases.filter((purchase) => purchase.refunded_at === null)
+  const live = livePasses(billing)
+  // A Season Pass anywhere in line is the plan you're on: it's the one with more in it.
+  const name = passName(
+    live.find((pass) => pass.kind === 'pass_90')?.kind ?? live[0]?.kind ?? 'pass_30',
+  )
+  const [now] = useState(() => Date.now())
+  const onTrialDays = new Date(billing.trial_ends_at).getTime() > now
   const lines = {
     unlimited: billing.enabled
       ? {
@@ -56,21 +66,32 @@ function Access({ billing }: { billing: Billing }) {
           title: 'No pass needed',
           body: 'Billing is off on this server, so every feature stays on. Nothing to buy.',
         },
+    free: billing.can_start_trial
+      ? {
+          title: 'Free plan',
+          body: 'Track applications by hand for as long as you like. To have JobBear read your job email and update them for you, try it free for 7 days. No card, and the days start when you press the button.',
+        }
+      : {
+          title: 'Free plan',
+          body: 'Track applications by hand for as long as you like. JobBear reads your job email again as soon as you have a pass.',
+        },
     trial: {
       title: `Free trial: ${plural(left, 'day')} left`,
       body: renewing
         ? `Your first pass starts ${until}.`
-        : `Ends ${until}. No card needed until then.`,
+        : `JobBear reads your email until ${until}. After that you’re on the free plan and track by hand.`,
     },
     pass: {
-      title: `Pass active: ${plural(left, 'day')} left`,
-      body: renewing
-        ? `Runs until ${until}, then renews automatically.`
-        : `Runs until ${until}, then stops on its own. Buy more any time; the days add up.`,
+      title: `${name}: ${plural(left, 'day')} left`,
+      body: `${onTrialDays ? `Your free days come first, then your pass starts ${formatDate(billing.trial_ends_at)}. ` : ''}${
+        renewing
+          ? `Runs until ${until}, then renews automatically.`
+          : `Runs until ${until}, then ends on its own.`
+      }`,
     },
-    expired: {
-      title: 'Read-only for now',
-      body: `Access ended ${until}. Everything you tracked is still here to read; renew to add and sync again.`,
+    paused: {
+      title: `${name} paused: ${plural(left, 'day')} kept`,
+      body: `Paused ${formatDate(billing.paused_at ?? billing.access_until)}. Your days don’t run and JobBear isn’t reading your email. You can still track by hand.`,
     },
   }[billing.state]
 
@@ -81,21 +102,34 @@ function Access({ billing }: { billing: Billing }) {
           {lines.title}
         </h2>
         <p className="mt-2 max-w-[65ch] text-sm leading-relaxed text-birch-300">{lines.body}</p>
-        {billing.state !== 'unlimited' && <AccessTimeline billing={billing} />}
-      </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-birch/15 px-6 py-5 sm:grid-cols-4 sm:px-7">
-        {[
-          { label: 'Emails sorted, 30 days', value: activity?.received ?? '–' },
-          { label: 'Statuses updated for you', value: activity?.updated ?? '–' },
-          { label: 'Passes bought', value: paid.length },
-          { label: 'Paid in total', value: totalPaid(paid) },
-        ].map((stat) => (
-          <div key={stat.label}>
-            <dt className="text-xs text-birch-300">{stat.label}</dt>
-            <dd className="mt-1 font-semibold tabular-nums">{stat.value}</dd>
+        {billing.can_start_trial && (
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <StartTrial onDark />
           </div>
-        ))}
-      </dl>
+        )}
+        {(billing.state === 'pass' || billing.state === 'paused') && (
+          <PauseControl billing={billing} />
+        )}
+        {(billing.state === 'trial' || billing.state === 'pass') && (
+          <AccessTimeline billing={billing} />
+        )}
+      </div>
+      {/* All zeros until email was on at least once. */}
+      {(billing.state !== 'free' || !billing.can_start_trial) && (
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-birch/15 px-6 py-5 sm:grid-cols-4 sm:px-7">
+          {[
+            { label: 'Emails sorted, 30 days', value: activity?.received ?? '–' },
+            { label: 'Statuses updated for you', value: activity?.updated ?? '–' },
+            { label: 'Passes bought', value: paid.length },
+            { label: 'Paid in total', value: totalPaid(paid) },
+          ].map((stat) => (
+            <div key={stat.label}>
+              <dt className="text-xs text-birch-300">{stat.label}</dt>
+              <dd className="mt-1 font-semibold tabular-nums">{stat.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   )
 }
@@ -205,11 +239,14 @@ export default function BillingSettings() {
     <div className="space-y-6">
       {returned && <CheckoutReturn billing={data} since={since} forRenewal={forRenewal} />}
       <Access billing={data} />
-      {(data.renewal || (data.can_auto_renew && data.state !== 'unlimited')) && (
-        <AutoRenew billing={data} />
-      )}
+      {/* With a pass: the way up or more days, then renewal. Without one: the passes. */}
       {data.can_buy ? (
-        <PassOptions billing={data} />
+        data.state === 'pass' ? (
+          <MoreDays billing={data} />
+        ) : (
+          // Paused: the next step is to resume, not to buy.
+          data.state !== 'paused' && <PassOptions billing={data} />
+        )
       ) : (
         data.enabled &&
         data.state !== 'unlimited' && (
@@ -220,6 +257,9 @@ export default function BillingSettings() {
             </p>
           </Panel>
         )
+      )}
+      {(data.renewal || (data.can_auto_renew && data.state === 'pass')) && (
+        <AutoRenew billing={data} />
       )}
       <Payments purchases={data.purchases} enabled={data.enabled} />
     </div>

@@ -6,7 +6,7 @@ import { announceSignIn } from '../auth/signInHandoff'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
 import Login, { REMEMBER_KEY } from './Login'
 
-function renderLogin(state?: unknown) {
+function renderLogin(state?: unknown, route = '/login') {
   return renderWithProviders(
     <>
       <Routes>
@@ -16,7 +16,7 @@ function renderLogin(state?: unknown) {
       </Routes>
       <LocationProbe />
     </>,
-    { route: '/login', state },
+    { route, state },
   )
 }
 
@@ -40,6 +40,30 @@ describe('Login', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ email: 'me@example.com' })
     // No token yet: you only get one by opening the link.
     expect(tokenStorage.get()).toBeNull()
+  })
+
+  it('greets someone starting a trial, with the same request behind it', async () => {
+    const fetchMock = mockFetch({ 'POST /auth/magic-link': SENT })
+    renderLogin(undefined, '/login?new')
+
+    expect(screen.getByRole('heading', { name: 'Start free' })).toBeInTheDocument()
+    expect(screen.getByText('Free to track by hand. No card needed.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a link to start' }))
+
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      email: 'new@example.com',
+    })
+  })
+
+  it('switches between signing in and signing up', () => {
+    mockFetch({})
+    renderLogin()
+    fireEvent.click(screen.getByRole('link', { name: 'Sign up' }))
+    expect(screen.getByRole('heading', { name: 'Start free' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Sign in' }))
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('remembers "Keep me signed in" for the verify page', async () => {

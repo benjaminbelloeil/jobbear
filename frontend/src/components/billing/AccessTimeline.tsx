@@ -63,10 +63,12 @@ export default function AccessTimeline({ billing }: { billing: Billing }) {
         </div>
       </div>
       <div aria-hidden className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-birch-300">
-        <span className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-[3px] bg-birch-300" />
-          Free trial
-        </span>
+        {spans.some((span) => span.kind === 'trial') && (
+          <span className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-[3px] bg-birch-300" />
+            Free trial
+          </span>
+        )}
         {spans.some((span) => span.kind === 'pass') && (
           <span className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-[3px] bg-honey" />

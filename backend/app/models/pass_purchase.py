@@ -44,3 +44,5 @@ class PassPurchase(Base):
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How many times this pass was paused. Only a Season Pass allows it (services.billing).
+    pauses_used: Mapped[int] = mapped_column(Integer, server_default=text("0"))

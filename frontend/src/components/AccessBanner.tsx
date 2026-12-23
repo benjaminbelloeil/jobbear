@@ -7,8 +7,8 @@ import Icon from './Icon'
 /**
  * A line above every page when hosted access is ending or has ended (6.8f).
  *
- * Ended: the account is read-only (adding and syncing answer 402), so say so plainly and
- * say the data is safe. Ending soon: a quiet reminder from three days out. Nothing on a
+ * Ended: email reading stopped, so say so plainly for a week, and say that tracking by hand
+ * goes on. Ending soon: a quiet reminder from three days out. Nothing on a
  * self-hosted server (state "unlimited"), and nothing on the Billing tab, which already
  * says all of this.
  */
@@ -24,7 +24,7 @@ export default function AccessBanner() {
   const wasTrial = data.pass_ends_at === null
   const ended = notice.tone === 'ended'
   const message = ended
-    ? `Your ${wasTrial ? 'free trial' : 'pass'} has ended. Everything you tracked is still here to read; buy a pass to add applications and sync email again.`
+    ? `Your ${wasTrial ? 'free trial' : 'pass'} has ended, so JobBear stopped reading your email. You can keep tracking by hand for free.`
     : `Your ${wasTrial ? 'free trial' : 'pass'} ends ${
         notice.days === 0 ? 'today' : `in ${notice.days} day${notice.days === 1 ? '' : 's'}`
       }. It stops on its own unless you renew.`

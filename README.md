@@ -85,7 +85,7 @@ what actually happened and when.
 |---|---|---|
 | **[Demo](https://demo.jobbear.org)** | The full interface on sample data, no sign-up | Free |
 | **[Self-hosted](docs/self-hosting.md)** | Everything, on your own machine, with your own AI key | Free, forever |
-| **[JobBear Cloud](https://jobbear.org)** *(opening soon)* | Hosted for you, AI included. 30- or 90-day passes that only renew if you turn it on | Per pass |
+| **[JobBear Cloud](https://jobbear.org)** *(opening soon)* | Hosted for you. Track by hand for free; a 30- or 90-day pass has JobBear read your email, AI included | Free, or per pass |
 
 Every feature is in the open-source version. Cloud passes pay for convenience, not features.
 

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useBillingPortal, useSetAutoRenew, useStartAutoRenew } from '../../hooks/useBilling'
 import { errorMessage } from '../../lib/apiErrors'
 import { money, TAX_ADDED_IN } from '../../lib/money'
-import { PASSES, firstChargeDate, lastPaid, passDays } from '../../lib/passes'
+import { PASSES, PASS_PRICES, firstChargeDate, passDays } from '../../lib/passes'
 import { isDemo } from '../../mode'
 import type { Billing, PassKind, Renewal } from '../../types'
 import Icon, { type IconName } from '../Icon'
@@ -63,41 +63,32 @@ function TurnOn({ billing }: { billing: Billing }) {
     <div className="mt-2 grid items-end gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_auto]">
       <div>
         <p className="max-w-[65ch] text-sm leading-relaxed text-pretty text-bark-700">
-          Your access ends on its own unless you turn this on.{' '}
+          Your pass ends on its own unless you turn this on.{' '}
           {first
             ? `Turn it on and nothing is charged until ${date.format(first)}, when your current days run out.`
             : 'Your days have run out, so turning it on charges the first pass today.'}{' '}
           We email you a week before each charge, and you can cancel any time.
         </p>
-        {billing.founding_price && (
-          <p className="mt-2 max-w-[65ch] text-sm font-medium text-bark">
-            Renewals are full price. To get the founding price, buy your first pass below before
-            turning this on.
-          </p>
-        )}
         <fieldset className="mt-4">
           <legend className="sr-only">Renew every</legend>
           <div className="flex flex-wrap gap-3">
-            {PASSES.map((pass) => {
-              const last = lastPaid(billing, pass.kind)
-              return (
-                <label key={pass.kind} className="choice min-w-52 max-sm:w-full">
-                  <input
-                    type="radio"
-                    name="renew-every"
-                    className="radio"
-                    checked={kind === pass.kind}
-                    onChange={() => setKind(pass.kind)}
-                  />
-                  <span className="text-sm">
-                    <span className="block font-semibold">Every {pass.days} days</span>
-                    <span className="block text-bark-500">
-                      {last ? `${money(last.amount, last.currency)} last time` : pass.name}
-                    </span>
+            {PASSES.map((pass) => (
+              <label key={pass.kind} className="choice min-w-52 max-sm:w-full">
+                <input
+                  type="radio"
+                  name="renew-every"
+                  className="radio"
+                  checked={kind === pass.kind}
+                  onChange={() => setKind(pass.kind)}
+                />
+                <span className="text-sm">
+                  <span className="block font-semibold">Every {pass.days} days</span>
+                  <span className="block text-bark-500">
+                    {PASS_PRICES[pass.kind].listed} each time
                   </span>
-                </label>
-              )
-            })}
+                </span>
+              </label>
+            ))}
           </div>
         </fieldset>
       </div>

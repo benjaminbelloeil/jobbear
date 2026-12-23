@@ -310,4 +310,4 @@ def test_signed_webhooks_turn_it_on_then_add_a_pass(
     purchase = db_session.scalars(select(PassPurchase)).one()
     assert (purchase.kind, purchase.automatic) == ("pass_30", True)
     db_session.refresh(user)
-    assert user.pass_ends_at == user.trial_ends_at + timedelta(days=30)
+    assert user.pass_ends_at == purchase.starts_at + timedelta(days=30)

@@ -3,9 +3,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-# unlimited: billing is off, or this is the owner. trial / pass: may write until
-# access_until. expired: read-only until a pass is bought.
-AccessState = Literal["unlimited", "trial", "pass", "expired"]
+# What the account may use. Everyone can track by hand; email (forwarding, AI sorting) needs
+# more. unlimited: billing is off, or this is the owner. trial / pass: email works until
+# access_until. paused: a pass with its days kept for later. free: by hand only.
+AccessState = Literal["unlimited", "trial", "pass", "paused", "free"]
 PassKindName = Literal["pass_30", "pass_90"]
 # on: the next charge is coming. canceled: turned off, can be turned back on until the
 # period ends. payment_failed: the last charge failed and is being retried.
@@ -43,9 +44,19 @@ class BillingRead(BaseModel):
     # This account runs the server: always true when self-hosting, else only for ADMIN_EMAIL.
     operator: bool
     state: AccessState
+    # None = the 7 free days of email were never started.
+    trial_started_at: datetime | None
     trial_ends_at: datetime
+    # The user can start those 7 days now.
+    can_start_trial: bool
     pass_ends_at: datetime | None
     access_until: datetime
+    # While paused, the days kept are pass_ends_at - paused_at.
+    paused_at: datetime | None
+    # Pauses left on the Season Pass. 0 without one.
+    pauses_left: int
+    # A pause can start now (services.billing.pause_pass has the rules).
+    can_pause: bool
     # Passes are on sale on this server (billing on and Polar configured).
     can_buy: bool
     # Automatic renewal can be turned on (its two recurring products are configured too).
@@ -59,6 +70,10 @@ class BillingRead(BaseModel):
 
 class CheckoutRequest(BaseModel):
     kind: PassKindName
+
+
+class PauseUpdate(BaseModel):
+    paused: bool
 
 
 class RenewalUpdate(BaseModel):

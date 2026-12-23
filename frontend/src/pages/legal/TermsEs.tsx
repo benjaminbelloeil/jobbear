@@ -51,13 +51,20 @@ const SECTIONS: LegalSection[] = [
   },
   {
     id: 'passes',
-    title: 'Prueba y pases',
+    title: 'Plan gratis, prueba y pases',
     body: (
       <ul>
-        <li>Una cuenta nueva empieza con 7 días de prueba gratis. No se pide tarjeta.</li>
         <li>
-          Después, un pase te da 30 o 90 días por un solo pago. Si compras antes, los días nuevos se
-          suman a los que te quedan.
+          Con una cuenta gratis puedes registrar tus postulaciones a mano, sin límite de tiempo.
+          Para que JobBear lea tu correo necesitas un pase.
+        </li>
+        <li>
+          Puedes probarlo gratis durante 7 días, una sola vez. Los días empiezan cuando presionas el
+          botón y no se pide tarjeta.
+        </li>
+        <li>
+          Un pase te da 30 o 90 días por un solo pago. Si compras antes, los días nuevos se suman a
+          los que te quedan.
         </li>
         <li>
           El precio de fundador, mientras se ofrezca, es solo para el primer pase de cada persona.
@@ -65,8 +72,12 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>Un pase termina solo, a menos que actives la renovación automática.</li>
         <li>
-          Cuando termina tu prueba o tu pase, puedes seguir leyendo, exportando y borrando tus
-          datos. Agregar, editar y sincronizar se detienen hasta que compres otro pase.
+          Cuando termina tu prueba o tu pase, JobBear deja de leer tu correo. Conservas tus datos y
+          puedes seguir registrando a mano.
+        </li>
+        <li>
+          Puedes pausar un Season Pass dos veces. Mientras está en pausa, JobBear no lee tu correo y
+          tus días no corren. Para pausarlo, la renovación automática debe estar desactivada.
         </li>
         <li>
           Polar es el vendedor. Muestra el precio y los impuestos antes de que pagues, cobra y envía

@@ -86,6 +86,9 @@ export default function Login() {
   const navigate = useNavigate()
   const token = useToken()
   const destination = destinationFrom(location.state)
+  // /login?new, from "Start free": the same form (the first link creates the account),
+  // worded for someone who has never been here.
+  const isNew = new URLSearchParams(location.search).has('new')
 
   // The form's own state (controlled inputs).
   const [email, setEmail] = useState('')
@@ -273,7 +276,13 @@ export default function Login() {
 
               <div className="form-in">
                 <h1 className="text-center text-3xl font-extrabold tracking-tight" style={order(0)}>
-                  {signedInElsewhere ? 'You’re signed in' : sent ? 'Check your email' : 'Sign in'}
+                  {signedInElsewhere
+                    ? 'You’re signed in'
+                    : sent
+                      ? 'Check your email'
+                      : isNew
+                        ? 'Start free'
+                        : 'Sign in'}
                 </h1>
                 {/* One line either way, so the card never moves when the warning appears. */}
                 {/* Screen readers: an always-present live region announces each new error
@@ -297,6 +306,8 @@ export default function Login() {
                     'In the tab your link opened.'
                   ) : sent ? (
                     'Your sign-in link is on its way.'
+                  ) : isNew ? (
+                    'Free to track by hand. No card needed.'
                   ) : (
                     'No password: we email you a link.'
                   )}
@@ -433,7 +444,11 @@ export default function Login() {
                       onFocus={() => setAtButton(true)}
                       onBlur={() => setAtButton(false)}
                     >
-                      {login.isPending ? 'Sending…' : 'Email me a sign-in link'}
+                      {login.isPending
+                        ? 'Sending…'
+                        : isNew
+                          ? 'Email me a link to start'
+                          : 'Email me a sign-in link'}
                       <Icon
                         name="arrowRight"
                         size={16}
@@ -493,11 +508,13 @@ export default function Login() {
                       </a>
                     )
                   )}
-                  {/* No public sign-up yet (one account per self-hosted JobBear); for now this is
-                    the waitlist form on the landing page. */}
-                  <Link to="/#reserve" className="group btn-outline-dark py-3">
-                    <Icon name="userPlus" size={16} />
-                    Sign up
+                  <Link
+                    to={isNew ? '/login' : '/login?new'}
+                    state={location.state}
+                    className="group btn-outline-dark py-3"
+                  >
+                    <Icon name={isNew ? 'user' : 'userPlus'} size={16} />
+                    {isNew ? 'Sign in' : 'Sign up'}
                   </Link>
                 </div>
               </div>

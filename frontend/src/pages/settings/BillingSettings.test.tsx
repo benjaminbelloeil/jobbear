@@ -16,7 +16,12 @@ function billing(overrides: Partial<Billing> = {}): Billing {
     hosted: true,
     operator: false,
     state: 'trial',
+    trial_started_at: inDays(-2),
     trial_ends_at: inDays(5),
+    can_start_trial: false,
+    paused_at: null,
+    pauses_left: 0,
+    can_pause: false,
     pass_ends_at: null,
     access_until: inDays(5),
     can_buy: true,
@@ -71,6 +76,7 @@ describe('passes helpers', () => {
   it('leaves refunded passes off the timeline and never draws past the end of access', () => {
     const spans = accessSpans(
       billing({
+        trial_started_at: inDays(-27),
         trial_ends_at: inDays(-20),
         access_until: inDays(10),
         purchases: [
@@ -94,7 +100,11 @@ describe('passes helpers', () => {
   it('warns three days out, says ended when expired, and stays quiet otherwise', () => {
     expect(accessNotice(billing({ access_until: inDays(10) }))).toBeNull()
     expect(accessNotice(billing({ access_until: inDays(2.5) }))).toEqual({ tone: 'soon', days: 3 })
-    expect(accessNotice(billing({ state: 'expired' }))).toEqual({ tone: 'ended' })
+    const free = (since: number) => billing({ state: 'free', access_until: inDays(-since) })
+    expect(accessNotice(free(1))).toEqual({ tone: 'ended' })
+    expect(accessNotice(free(8))).toBeNull() // by then the free plan is just how it is
+    expect(accessNotice({ ...free(1), trial_started_at: null })).toBeNull()
+    expect(accessNotice(billing({ state: 'paused' }))).toBeNull()
     expect(accessNotice(billing({ state: 'unlimited' }))).toBeNull()
     expect(accessNotice(billing({ access_until: inDays(2.5), renewal: renewal() }))).toBeNull()
   })
@@ -112,18 +122,92 @@ describe('BillingSettings', () => {
     expect(screen.getByRole('button', { name: 'Buy 90 days' })).toBeEnabled()
   })
 
-  it('offers to renew once a pass was bought, with what it cost last time', async () => {
+  it('leads with the pass you have and one upgrade, at the price it really costs', async () => {
     mockFetch({
       'GET /billing': {
-        body: billing({ state: 'pass', access_until: inDays(10), purchases: [bought()] }),
+        body: billing({
+          state: 'pass',
+          trial_ends_at: inDays(-20),
+          access_until: inDays(10),
+          purchases: [bought({ amount: 900 })],
+        }),
       },
     })
     renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
 
-    expect(await screen.findByRole('button', { name: 'Renew 30 days' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Renew 90 days' })).toBeEnabled()
-    expect(screen.getByText('You paid $12.00 last time')).toBeInTheDocument()
-    expect(screen.getByText('Active')).toBeInTheDocument()
+    expect(await screen.findByText('Hunt Pass: 10 days left')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upgrade to Season' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Add 30 days for $12' })).toBeEnabled()
+    expect(screen.getByText('Pause it twice and keep your days')).toBeInTheDocument()
+    // The sales cards are gone, and so is the founding price they once paid.
+    expect(screen.queryByRole('button', { name: /^Buy/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/last time/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/pause/i, { selector: 'button' })).not.toBeInTheDocument()
+  })
+
+  it('starts the free days only when asked', async () => {
+    const free = billing({ state: 'free', trial_started_at: null, can_start_trial: true })
+    const fetchMock = mockFetch({
+      'GET /billing': { body: free },
+      'POST /billing/trial': {
+        body: billing({ trial_ends_at: inDays(7), access_until: inDays(7) }),
+      },
+    })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+
+    expect(await screen.findByText('Free plan')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Start my 7 free days' }))
+    expect(await screen.findByText('Free trial: 7 days left')).toBeInTheDocument()
+  })
+
+  it('pauses a Season Pass after saying what happens, then resumes it', async () => {
+    const season = bought({
+      kind: 'pass_90',
+      days: 90,
+      starts_at: inDays(-20),
+      ends_at: inDays(70),
+    })
+    const running = billing({
+      state: 'pass',
+      trial_ends_at: inDays(-20),
+      access_until: inDays(70),
+      pauses_left: 2,
+      can_pause: true,
+      purchases: [season],
+    })
+    const fetchMock = mockFetch({
+      'GET /billing': { body: running },
+      'PATCH /billing/pause': (sent) => ({
+        body: (sent as { paused: boolean }).paused
+          ? { ...running, state: 'paused', paused_at: inDays(0), pauses_left: 1, can_pause: false }
+          : { ...running, pauses_left: 1 },
+      }),
+    })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause my pass' }))
+    expect(screen.getByText(/keeps your 70 days/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Pause and keep my days' }))
+    expect(await screen.findByText('Season Pass paused: 70 days kept')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add|Buy|Upgrade/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume my pass' }))
+    expect(await screen.findByText('Season Pass: 70 days left')).toBeInTheDocument()
+    const sent = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'PATCH')
+      .map(([, init]) => JSON.parse(String(init?.body)) as unknown)
+    expect(sent).toEqual([{ paused: true }, { paused: false }])
+  })
+
+  it('says why a renewing Season Pass can’t be paused', async () => {
+    mockFetch({
+      'GET /billing': {
+        body: billing({ state: 'pass', pauses_left: 2, can_pause: false, renewal: renewal() }),
+      },
+    })
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+    expect(await screen.findByText(/cancel automatic renewal first/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pause my pass' })).not.toBeInTheDocument()
   })
 
   it('doesn’t count a refunded pass in the total', async () => {
@@ -255,10 +339,11 @@ describe('Automatic renewal', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ kind: 'pass_90' })
   })
 
-  it('warns that it charges today once the days have run out', async () => {
-    mockFetch({ 'GET /billing': { body: billing({ state: 'expired', access_until: inDays(-1) }) } })
+  it('is offered with a pass, not on the free plan', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ state: 'free', access_until: inDays(-1) }) } })
     open()
-    expect(await screen.findByText(/charges the first pass today/)).toBeInTheDocument()
+    expect(await screen.findByText('Free plan')).toBeInTheDocument()
+    expect(screen.queryByText('Automatic renewal')).not.toBeInTheDocument()
   })
 
   it('cancels in one click and can be turned back on', async () => {
@@ -299,10 +384,13 @@ describe('Automatic renewal', () => {
     expect(await screen.findByText('Automatic renewal is on.')).toBeInTheDocument()
   })
 
-  it('warns that renewals don’t get the founding price', async () => {
-    mockFetch({ 'GET /billing': { body: billing({ founding_price: true }) } })
+  it('shows what each renewal costs, not what the first pass cost', async () => {
+    mockFetch({
+      'GET /billing': { body: billing({ state: 'pass', purchases: [bought({ amount: 900 })] }) },
+    })
     open()
-    expect(await screen.findByText(/Renewals are full price\. To get/)).toBeInTheDocument()
+    expect(await screen.findByText('$12 each time')).toBeInTheDocument()
+    expect(screen.getByText('$29 each time')).toBeInTheDocument()
   })
 
   it('isn’t offered where it isn’t set up', async () => {
@@ -338,11 +426,11 @@ describe('BillingSettings return URL', () => {
 describe('AccessBanner', () => {
   beforeEach(() => tokenStorage.set('t'))
 
-  it('says the account is read-only once access has ended', async () => {
-    mockFetch({ 'GET /billing': { body: billing({ state: 'expired', access_until: inDays(-1) }) } })
+  it('says email stopped, and tracking goes on, once access has ended', async () => {
+    mockFetch({ 'GET /billing': { body: billing({ state: 'free', access_until: inDays(-1) }) } })
     renderWithProviders(<AccessBanner />, { route: '/dashboard' })
 
-    expect(await screen.findByRole('status')).toHaveTextContent('free trial has ended')
+    expect(await screen.findByRole('status')).toHaveTextContent('keep tracking by hand')
     expect(screen.getByRole('link', { name: 'Buy a pass' })).toHaveAttribute(
       'href',
       '/settings?tab=billing',
@@ -350,7 +438,7 @@ describe('AccessBanner', () => {
   })
 
   it('stays hidden on the Billing tab itself', async () => {
-    const fetchMock = mockFetch({ 'GET /billing': { body: billing({ state: 'expired' }) } })
+    const fetchMock = mockFetch({ 'GET /billing': { body: billing({ state: 'free' }) } })
     renderWithProviders(<AccessBanner />, { route: '/settings?tab=billing' })
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
