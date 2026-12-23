@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.integrations.gmail_client import (
     GmailNotConnectedError,
     build_query,
+    get_message,
     list_message_ids,
     load_credentials,
     parse_message,
@@ -276,3 +277,42 @@ def test_large_body_without_inline_data_falls_back_to_gmails_snippet() -> None:
     message = parse_message(raw)
 
     assert message.text == "Congratulations & welcome"
+
+
+# --- Calendar invites ---
+
+
+def test_invites_are_read_inline_and_fetched_when_gmail_left_them_out() -> None:
+    raw = raw_message("g1")
+    raw["payload"]["parts"] += [
+        {"mimeType": "text/calendar", "body": {"data": _b64("INLINE")}},
+        {
+            "mimeType": "application/ics",
+            "filename": "invite.ics",
+            "body": {"attachmentId": "a1", "size": 900},
+        },
+        {
+            "mimeType": "application/ics",
+            "filename": "huge.ics",
+            "body": {"attachmentId": "a2", "size": 9_000_000},
+        },
+        {
+            "mimeType": "application/pdf",
+            "filename": "offer.pdf",
+            "body": {"attachmentId": "a3", "size": 900},
+        },
+    ]
+    asked: list[str] = []
+
+    class Attachments:
+        def get(self, **kwargs: Any) -> _Call:
+            asked.append(kwargs["id"])
+            return _Call({"data": _b64("FETCHED")})
+
+    class WithAttachments(FakeGmail):
+        def attachments(self) -> Attachments:
+            return Attachments()
+
+    message = get_message(WithAttachments([raw]), "g1")
+    assert message.invites == ("INLINE", "FETCHED")
+    assert asked == ["a1"]

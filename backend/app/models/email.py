@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -40,6 +40,10 @@ class Email(Base):
     # Every http(s) link in the email, in order, without duplicates or obvious noise
     # (unsubscribe, images). Job-posting and candidate-portal links lead to the posting.
     links: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list, server_default=text("'{}'"))
+    # What its calendar invites say (integrations.invites.Invite, as JSON). The files are dropped.
+    invites: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'")
+    )
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     classification: Mapped[EmailClassification | None] = mapped_column(
         Enum(EmailClassification, name="email_classification")

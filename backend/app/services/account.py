@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.db import Base
 from app.models import (
     Application,
+    CalendarEvent,
     Company,
     Email,
     PassPurchase,
@@ -91,6 +92,14 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
         "emails": [
             _row(row)
             for row in db.scalars(select(Email).where(Email.user_id == mine).order_by(Email.id))
+        ],
+        "calendar_events": [
+            _row(row)
+            for row in db.scalars(
+                select(CalendarEvent)
+                .where(CalendarEvent.user_id == mine)
+                .order_by(CalendarEvent.id)
+            )
         ],
         "pass_purchases": [
             _row(row)

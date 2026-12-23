@@ -12,7 +12,8 @@ Intake is forwarding (4.3), so nothing is fetched here: the emails are already i
        the status with `change_status(..., EventSource.EMAIL)` and link the event to the
        email (`event.email_id`). An invalid transition is not an error: the email is left
        for the review queue, where a human decides.
-    4. Set `processed_at`.
+    4. Put the interview times and deadlines in it on the calendar (services.calendar).
+    5. Set `processed_at`.
 
 Commits: one per email. A crash halfway through keeps the emails already done, and a
 retry never re-applies a status for them (they are no longer `processed_at IS NULL`).
@@ -51,6 +52,7 @@ from app.integrations.matching import match_email
 from app.models import Application, Email, EmailClassification, EventSource, User
 from app.schemas.email import EmailSyncResult
 from app.services.billing import access_clause
+from app.services.calendar import add_dates
 from app.services.email_applications import find_or_add, known_sender, news_not_read
 from app.services.email_intake import ai_text
 from app.services.postings import save_posting_from_link
@@ -158,6 +160,8 @@ def process_email(
     email.company_guess = result.company_guess
     email.position_guess = result.position_guess
     email.location_guess = result.location_guess
+
+    add_dates(db, email)
 
     auto_updated = False
     if (

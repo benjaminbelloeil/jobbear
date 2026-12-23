@@ -240,7 +240,7 @@ class Forwarded:
 
 # Month names in the same languages, without accents. "mar" is also Tuesday in Spanish and
 # French, which is why parse_forwarded_date takes the last month it finds.
-_MONTHS = {
+MONTHS = {
     name: number
     for number, names in enumerate(
         (
@@ -280,7 +280,7 @@ def parse_forwarded_date(text: str) -> datetime | None:
         if clock.group(3):
             hour = hour % 12 + (12 if clock.group(3) == "p" else 0)
         plain = plain[: clock.start()] + " " + plain[clock.end() :]
-    months = [_MONTHS[word] for word in re.findall(r"[a-z]+", plain) if word in _MONTHS]
+    months = [MONTHS[word] for word in re.findall(r"[a-z]+", plain) if word in MONTHS]
     year = re.search(r"\b20\d{2}\b", plain)
     day = re.search(r"\b\d{1,2}\b", plain)
     if not (months and year and day):

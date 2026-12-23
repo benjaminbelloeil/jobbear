@@ -2,11 +2,15 @@
 
 from app.models.ai_usage import AiUsage
 from app.models.application import Application
+from app.models.calendar_event import CalendarEvent
 from app.models.company import Company
 from app.models.email import Email
 from app.models.enums import (
     ApplicationSource,
     ApplicationStatus,
+    CalendarEventKind,
+    CalendarEventState,
+    DateDoubt,
     EmailClassification,
     EventSource,
     NextAction,
@@ -25,7 +29,11 @@ __all__ = [
     "Application",
     "ApplicationSource",
     "ApplicationStatus",
+    "CalendarEvent",
+    "CalendarEventKind",
+    "CalendarEventState",
     "Company",
+    "DateDoubt",
     "Email",
     "EmailClassification",
     "EventSource",

@@ -32,6 +32,9 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+
+from app.integrations.invites import MAX_INVITE_CHARS
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +65,8 @@ class GmailMessage:
     text: str
     html: str
     received_at: datetime
+    # Calendar invites (.ics files) as text. The only attachments that are read.
+    invites: tuple[str, ...] = ()
 
 
 def _save_token(credentials: Credentials, token_path: Path) -> None:
@@ -162,6 +167,39 @@ def _bodies(payload: dict[str, Any]) -> tuple[str, str]:
     return text, html
 
 
+def _is_invite(part: dict[str, Any]) -> bool:
+    mime = part.get("mimeType", "").lower()
+    name = (part.get("filename") or "").lower()
+    return mime in ("text/calendar", "application/ics") or name.endswith(".ics")
+
+
+def _load_invites(service: Any, message: dict[str, Any]) -> None:
+    """Fetch the invite files Gmail left out of the message, into the message itself.
+
+    Gmail sends an attachment as an id. Only invites are fetched, and only small ones. If that
+    fails the email goes on without its invite: its text may still name the date.
+    """
+    for part in _walk_parts(message.get("payload") or {}):
+        body = part.get("body") or {}
+        attachment_id = body.get("attachmentId")
+        if not (_is_invite(part) and attachment_id) or body.get("size", 0) > MAX_INVITE_CHARS:
+            continue
+        try:
+            attachment = (
+                service.users()
+                .messages()
+                .attachments()
+                .get(userId="me", messageId=message["id"], id=attachment_id)
+                .execute(num_retries=NUM_RETRIES)
+            )
+        except HttpError as error:
+            logger.warning(
+                "Invite of Gmail message %s not fetched: %s", message["id"], error.status_code
+            )
+            continue
+        body["data"] = attachment.get("data", "")
+
+
 def parse_message(raw: dict[str, Any]) -> GmailMessage:
     """A messages.get(format="full") response -> GmailMessage.
 
@@ -185,6 +223,11 @@ def parse_message(raw: dict[str, Any]) -> GmailMessage:
         text=text,
         html=html,
         received_at=datetime.fromtimestamp(int(raw["internalDate"]) / 1000, tz=UTC),
+        invites=tuple(
+            _decode(data)
+            for part in _walk_parts(payload)
+            if _is_invite(part) and (data := (part.get("body") or {}).get("data"))
+        ),
     )
 
 
@@ -224,4 +267,5 @@ def get_message(service: Any, gmail_id: str) -> GmailMessage:
         .get(userId="me", id=gmail_id, format="full")
         .execute(num_retries=NUM_RETRIES)
     )
+    _load_invites(service, raw)
     return parse_message(raw)

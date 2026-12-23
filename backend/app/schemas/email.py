@@ -13,7 +13,10 @@ from pydantic import (
 )
 
 from app.integrations.email_parsing import decode_header_text, storable
+from app.integrations.invites import MAX_INVITE_CHARS
 from app.models.enums import ApplicationStatus, EmailClassification
+
+MAX_INVITE_FILES = 5
 
 
 class EmailRead(BaseModel):
@@ -155,6 +158,8 @@ class InboundEmail(BaseModel):
     # Optional: receivers that have the HTML part send it too. Links come from both, and
     # an HTML-only email gets its text from here.
     html: str = ""
+    # Calendar invites (.ics files) as text. Optional: older receivers don't send them.
+    invites: list[str] = []
     reply_to: str | None = Field(default=None, max_length=500)
     # The address it was delivered to (the envelope recipient), e.g. u-abc123@in.jobbear.org.
     # Picks the account when per-user addresses are on (services/forwarding.py).
@@ -165,6 +170,15 @@ class InboundEmail(BaseModel):
     def _storable(cls, value: Any) -> Any:
         """One hidden character must not lose an email: the receiver bounces what we refuse."""
         return storable(value) if isinstance(value, str) else value
+
+    @field_validator("invites", mode="before")
+    @classmethod
+    def _usable_invites(cls, value: Any) -> Any:
+        """Drop what can't be an invite instead of refusing it: that would bounce the email."""
+        if not isinstance(value, list):
+            return []
+        files = [file for file in value if isinstance(file, str) and len(file) <= MAX_INVITE_CHARS]
+        return files[:MAX_INVITE_FILES]
 
     @field_validator("message_id", mode="before")
     @classmethod

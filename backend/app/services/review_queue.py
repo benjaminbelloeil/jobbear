@@ -44,6 +44,7 @@ from app.models import (
     EventSource,
     StatusEvent,
 )
+from app.services.calendar import add_dates
 from app.services.email_applications import add_application
 from app.services.postings import save_posting_from_link
 from app.services.status_rules import change_status
@@ -195,6 +196,7 @@ def apply_review(
         event.email_id = email.id
 
     email.application = application
+    add_dates(db, email, to_status)
     email.reviewed_at = datetime.now(UTC)
     db.commit()
     db.refresh(email)
@@ -228,6 +230,7 @@ def add_from_review(
             db, application, implied, source=EventSource.EMAIL, occurred_at=email.received_at
         )
         event.email_id = email.id
+    add_dates(db, email)
     email.reviewed_at = datetime.now(UTC)
     db.commit()
     db.refresh(email)

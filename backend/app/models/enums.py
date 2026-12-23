@@ -45,3 +45,31 @@ class EventSource(StrEnum):
     MANUAL = "MANUAL"
     EMAIL = "EMAIL"
     SYSTEM = "SYSTEM"
+
+
+class CalendarEventKind(StrEnum):
+    INTERVIEW = "INTERVIEW"
+    ASSESSMENT = "ASSESSMENT"
+    DECISION = "DECISION"
+
+
+class CalendarEventState(StrEnum):
+    # On the calendar: it was clear, or the user confirmed it.
+    ON_CALENDAR = "ON_CALENDAR"
+    # Above the calendar, waiting for the user (see DateDoubt).
+    ASK = "ASK"
+    # The user said it isn't an event. An update from the sender doesn't bring it back.
+    DISMISSED = "DISMISSED"
+    # The sender called it off. A new invite for the same event does bring it back.
+    CANCELLED = "CANCELLED"
+
+
+class DateDoubt(StrEnum):
+    """Why JobBear asks about a date instead of putting it on the calendar."""
+
+    UNKNOWN_SENDER = "UNKNOWN_SENDER"
+    NO_TIME_ZONE = "NO_TIME_ZONE"
+    UNCLEAR_DAY = "UNCLEAR_DAY"
+    SEVERAL = "SEVERAL"
+    PAST = "PAST"
+    DIFFERENT_TIME = "DIFFERENT_TIME"
