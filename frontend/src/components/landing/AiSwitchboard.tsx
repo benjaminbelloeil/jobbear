@@ -1,22 +1,22 @@
 import { useEffect, useId, useState, type CSSProperties } from 'react'
-import { siClaude, siGooglegemini, siOllama } from 'simple-icons'
+import { siClaude, siGooglegemini } from 'simple-icons'
 
 import { useInView } from '../../hooks/useInView'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import BearMark from '../BearMark'
 import Icon from '../Icon'
-import { grokLogo, openaiLogo, type LogoPath } from './providerLogos'
+import type { LogoPath } from './providerLogos'
 
-// Logos: Claude, Gemini and Ollama from Simple Icons (CC0); OpenAI and Grok from Lobe
-// Icons (MIT, see providerLogos.ts). Each is drawn in its brand colour: Claude's coral,
-// Gemini's blue-to-rose gradient. OpenAI, Grok and Ollama are monochrome marks, so they
-// take the current text colour (dark on light tiles, light on dark ones).
+// Only the providers the backend supports (AI_PROVIDER in backend/app/config.py): this is a
+// sales page, so a provider goes here when it works, not when it's planned.
+// Logos from Simple Icons (CC0), each in its brand colour: Claude's coral, Gemini's
+// blue-to-rose gradient.
 interface Provider {
   name: string
   vendor: string
   logo: LogoPath
-  /** A solid brand fill, or a gradient's stops; omit for a monochrome mark. */
-  brand?: string | string[]
+  /** A solid brand fill, or a gradient's stops. */
+  brand: string | string[]
   key: string
   sure: number
 }
@@ -30,7 +30,6 @@ const PROVIDERS: Provider[] = [
     key: 'sk-ant-••••••••',
     sure: 96,
   },
-  { name: 'GPT', vendor: 'OpenAI', logo: openaiLogo, key: 'sk-••••••••', sure: 94 },
   {
     name: 'Gemini',
     vendor: 'Google',
@@ -39,8 +38,6 @@ const PROVIDERS: Provider[] = [
     key: 'AIza••••••••',
     sure: 95,
   },
-  { name: 'Grok', vendor: 'xAI', logo: grokLogo, key: 'xai-••••••••', sure: 93 },
-  { name: 'Ollama', vendor: 'Local model', logo: siOllama, key: '', sure: 91 },
 ]
 
 // Long enough for the card's hand-off (read → scan → status flip → meter) to be read.
@@ -48,9 +45,9 @@ const CYCLE_MS = 4400
 // Tiles sit on a 33% orbit; the dashed ring (r=51) stays clear of them and their labels.
 const RADIUS = 33 // % of the ring, centre to tile
 
-/** Tile centre on the ring, in % of the square. First tile at 12 o'clock. */
+/** Tile centre on the ring, in % of the square. First tile at 9 o'clock. */
 function spot(index: number) {
-  const angle = ((-90 + (index * 360) / PROVIDERS.length) * Math.PI) / 180
+  const angle = ((180 + (index * 360) / PROVIDERS.length) * Math.PI) / 180
   return { x: 50 + RADIUS * Math.cos(angle), y: 50 + RADIUS * Math.sin(angle) }
 }
 
@@ -103,7 +100,6 @@ export default function AiSwitchboard() {
   }, [inView, picked, held, reducedMotion])
 
   const provider = PROVIDERS[active]!
-  const local = !provider.key
 
   return (
     <div
@@ -224,12 +220,8 @@ export default function AiSwitchboard() {
             </span>
           </span>
           <span className="flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1.5 text-xs text-birch-300 ring-1 ring-birch/15">
-            <Icon name={local ? 'shield' : 'key'} size={13} className="text-honey" />
-            {local ? (
-              'No key, runs on your machine'
-            ) : (
-              <code className="font-mono text-birch-50">{provider.key}</code>
-            )}
+            <Icon name="key" size={13} className="text-honey" />
+            <code className="font-mono text-birch-50">{provider.key}</code>
           </span>
         </div>
 
