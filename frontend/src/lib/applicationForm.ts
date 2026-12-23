@@ -10,8 +10,8 @@ export interface ApplicationFormValues {
   source: ApplicationSource
   applied_at: string
   notes: string
-  /** A resume id, or '' for none. */
-  resume_id: string
+  /** A resume id, '' for none, or null until you choose (then the default is used). */
+  resume_id: string | null
   posting_text: string
 }
 
@@ -36,7 +36,7 @@ export function emptyApplicationForm(): ApplicationFormValues {
     source: 'ATS',
     applied_at: todayKey(),
     notes: '',
-    resume_id: '',
+    resume_id: null,
     posting_text: '',
   }
 }
@@ -87,7 +87,9 @@ export function toCreateBody(values: ApplicationFormValues): ApplicationCreate {
     remote: values.remote,
     applied_at: values.applied_at,
     notes: orNull(values.notes),
-    resume_id: values.resume_id ? Number(values.resume_id) : null,
+    // Left out, the server records the default version.
+    resume_id:
+      values.resume_id === null ? undefined : values.resume_id ? Number(values.resume_id) : null,
     posting_text: orNull(values.posting_text),
   }
 }

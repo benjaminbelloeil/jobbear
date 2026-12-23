@@ -81,6 +81,7 @@ export function makeResume(overrides: Partial<Resume> = {}): Resume {
     name: 'Backend',
     file_name: 'backend.pdf',
     size_bytes: 1000,
+    is_default: false,
     created_at: '2026-12-01T09:00:00Z',
     updated_at: '2026-12-01T09:00:00Z',
     applications: 0,

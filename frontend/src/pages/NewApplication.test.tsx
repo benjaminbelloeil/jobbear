@@ -200,4 +200,84 @@ describe('New application', () => {
     await screen.findByRole('heading', { name: 'Detail page' })
     expect(body).toMatchObject({ posting_text: 'Build APIs', resume_id: 9 })
   })
+
+  // --- Filling in from a posting link ---
+
+  const LINK = 'https://job-boards.greenhouse.io/nimbus/jobs/4412'
+  const posting = {
+    site: 'Greenhouse',
+    company: 'Nimbus Labs',
+    company_id: null as number | null,
+    position: 'Platform Engineer',
+    location: 'Zurich',
+    remote: true,
+    posting_text: 'Run the platform.',
+  }
+  const pasteLink = (link: string) => {
+    const input = screen.getByLabelText(/Job posting link/)
+    fireEvent.paste(input)
+    fireEvent.change(input, { target: { value: link } })
+  }
+
+  it('fills the empty fields from a pasted link and creates the company on save', async () => {
+    let body: unknown
+    let company: unknown
+    mockFetch({
+      'GET /companies': companies,
+      'GET /resumes': { body: [makeResume({ id: 9, is_default: true })] },
+      'POST /postings/lookup': { body: posting },
+      'POST /companies': (sent) => {
+        company = sent
+        return { status: 201, body: { ...companies.body[0], id: 12, name: 'Nimbus Labs' } }
+      },
+      'POST /applications': (sent) => {
+        body = sent
+        return { status: 201, body: makeApplication({ id: 42 }) }
+      },
+    })
+    renderForm()
+    fireEvent.change(screen.getByLabelText(/Location/), { target: { value: 'Basel' } })
+    pasteLink(LINK)
+    expect(await screen.findByText(/Filled in the empty fields from Greenhouse/)).toBeVisible()
+    expect(screen.getByLabelText(/Job description/)).toHaveValue('Run the platform.')
+    expect(company).toBeUndefined()
+    save()
+
+    await screen.findByRole('heading', { name: 'Detail page' })
+    expect(company).toEqual({ name: 'Nimbus Labs' })
+    expect(body).toMatchObject({
+      company_id: 12,
+      position: 'Platform Engineer',
+      location: 'Basel', // typed by the user: never replaced
+      remote: true,
+      job_url: LINK,
+      resume_id: 9, // the default, without picking it
+    })
+  })
+
+  it('replaces what the last link filled in when another link is pasted', async () => {
+    let reply = posting
+    mockFetch({ 'GET /companies': companies, 'POST /postings/lookup': () => ({ body: reply }) })
+    renderForm()
+    pasteLink(LINK)
+    await waitFor(() => expect(screen.getByLabelText('Position')).toHaveValue('Platform Engineer'))
+    reply = { ...posting, position: 'Data Engineer', company_id: 3 }
+    pasteLink(`${LINK}3`)
+    await waitFor(() => expect(screen.getByLabelText('Position')).toHaveValue('Data Engineer'))
+    expect(screen.getByRole('combobox', { name: /Company/ })).toHaveTextContent('Acme Corp')
+  })
+
+  it('says why a link gave nothing, and asks no server about other sites', async () => {
+    const fetchMock = mockFetch({
+      'GET /companies': companies,
+      'POST /postings/lookup': { status: 404, body: { detail: 'Greenhouse no longer has it.' } },
+    })
+    renderForm()
+    pasteLink('https://www.linkedin.com/jobs/view/1')
+    expect(screen.queryByRole('button', { name: 'Fill in from link' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    pasteLink(LINK)
+    expect(await screen.findByText('Greenhouse no longer has it.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
 })

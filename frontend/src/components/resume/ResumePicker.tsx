@@ -31,7 +31,11 @@ export default function ResumePicker({
         }
         options={[
           ...(versions.length > 0 ? [{ value: '', label: 'Not recorded' }] : []),
-          ...versions.map((resume) => ({ value: String(resume.id), label: resume.name })),
+          ...versions.map((resume) => ({
+            value: String(resume.id),
+            label: resume.name,
+            hint: resume.is_default ? 'Your default' : undefined,
+          })),
         ]}
       />
       <div className="mt-2">

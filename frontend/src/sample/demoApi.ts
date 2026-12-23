@@ -23,6 +23,7 @@ import type {
   PassPurchase,
   Preferences,
   PreferencesUpdate,
+  PostingRead,
   Resume,
   ReviewAddRequest,
   ReviewApplyRequest,
@@ -53,6 +54,7 @@ import {
   sampleStatusCounts,
   sampleWeekly,
 } from './data'
+import { samplePdf } from './samplePdf'
 
 /**
  * The demo's "database". Kept in memory, so changes made in the demo survive a refetch and
@@ -134,6 +136,7 @@ const db = {
   resumes: sampleResumes.map((row): Resume => ({
     ...row,
     size_bytes: 120_000,
+    is_default: row.id === 1,
     created_at: row.updated_at,
     replies: countOf(row.response_rate, row.applications),
     interviews: countOf(row.interview_rate, row.applications),
@@ -330,6 +333,7 @@ export const demoApi = {
       name: freeResumeName(file.name.replace(/\.pdf$/i, '') || 'resume'),
       file_name: file.name,
       size_bytes: file.size,
+      is_default: db.resumes.length === 0,
       created_at: nowIso(),
       updated_at: nowIso(),
       applications: 0,
@@ -343,14 +347,21 @@ export const demoApi = {
     return resume
   },
 
-  updateResume(id: number, changes: { name?: string; file?: File }): Resume {
+  updateResume(id: number, changes: { name?: string; file?: File; is_default?: boolean }): Resume {
     const resume = db.resumes.find((row) => row.id === id)
     if (!resume) throw demoNotFound(`Resume with id '${id}' not found.`)
     const name = changes.name?.trim() ?? resume.name
     if (db.resumes.some((row) => row.id !== id && row.name === name)) {
       throw new ApiError(409, `You already have a version called '${name}'.`)
     }
-    const updated: Resume = { ...resume, name, updated_at: nowIso() }
+    const updated: Resume = { ...resume, name }
+    if (changes.name !== undefined || changes.file) updated.updated_at = nowIso()
+    if (changes.is_default !== undefined) {
+      updated.is_default = changes.is_default
+      if (changes.is_default) {
+        db.resumes = db.resumes.map((row) => ({ ...row, is_default: false }))
+      }
+    }
     if (changes.file) {
       updated.file_name = changes.file.name
       updated.size_bytes = changes.file.size
@@ -369,8 +380,24 @@ export const demoApi = {
 
   resumeFile(id: number): Blob {
     const file = demoFiles.get(id)
-    if (!file) throw new ApiError(404, 'This is a sample version, so there is no PDF behind it.')
-    return file
+    if (file) return file
+    const resume = db.resumes.find((row) => row.id === id)
+    if (!resume) throw demoNotFound(`Resume with id '${id}' not found.`)
+    return samplePdf(sampleResumes.find((row) => row.id === id)?.name ?? '')
+  },
+
+  /** The demo calls no job site: every link it can read gives the same sample posting. */
+  lookUpPosting(): PostingRead {
+    const app = db.applications.find((row) => row.id === 1)
+    return {
+      site: 'a sample posting',
+      company: app?.company?.name ?? 'Northwind Labs',
+      company_id: app?.company_id ?? null,
+      position: app?.position ?? 'Backend Engineer Intern',
+      location: app?.location ?? null,
+      remote: app?.remote ?? false,
+      posting_text: samplePostings[1]?.text ?? null,
+    }
   },
 
   createCompany(body: { name: string }): Company {
@@ -407,7 +434,10 @@ export const demoApi = {
       applied_at: body.applied_at,
       last_activity_at: nowIso(),
       notes: body.notes ?? null,
-      resume_id: body.resume_id ?? null,
+      resume_id:
+        body.resume_id === undefined
+          ? (db.resumes.find((row) => row.is_default)?.id ?? null)
+          : body.resume_id,
       posting_text: body.posting_text ?? null,
       posting_saved_at: body.posting_text ? nowIso() : null,
       created_at: nowIso(),

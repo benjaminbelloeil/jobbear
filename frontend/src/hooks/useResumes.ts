@@ -22,12 +22,14 @@ export function useResumes() {
 export interface ResumeChanges {
   name?: string
   file?: File
+  is_default?: boolean
 }
 
-function toForm({ name, file }: ResumeChanges) {
+function toForm({ name, file, is_default }: ResumeChanges) {
   const form = new FormData()
   if (name !== undefined) form.append('name', name)
   if (file) form.append('file', file)
+  if (is_default !== undefined) form.append('is_default', String(is_default))
   return form
 }
 
@@ -48,7 +50,7 @@ export function useUploadResume() {
   })
 }
 
-/** PATCH /resumes/{id}: rename, replace the PDF, or both. */
+/** PATCH /resumes/{id}: rename, replace the PDF, or make it the default. */
 export function useUpdateResume(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -72,14 +74,22 @@ export function useDeleteResume(id: number) {
   })
 }
 
+const fetchFile = async (resume: Resume): Promise<Blob> =>
+  isDemo() ? demoApi.resumeFile(resume.id) : api.blob(`/resumes/${resume.id}/file`)
+
+/** GET /resumes/{id}/file, to draw its pages. Kept until the version changes. */
+export function useResumeFile(resume: Resume) {
+  return useQuery({
+    queryKey: queryKeys.resumeFiles.one(resume.id, resume.updated_at),
+    queryFn: () => fetchFile(resume),
+    staleTime: Infinity,
+  })
+}
+
 /** GET /resumes/{id}/file, saved to the user's computer. */
 export function useDownloadResume() {
   return useMutation({
     gcTime: 0,
-    mutationFn: async (resume: Resume) =>
-      saveFile(
-        isDemo() ? demoApi.resumeFile(resume.id) : await api.blob(`/resumes/${resume.id}/file`),
-        resume.file_name,
-      ),
+    mutationFn: async (resume: Resume) => saveFile(await fetchFile(resume), resume.file_name),
   })
 }
