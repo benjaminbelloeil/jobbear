@@ -1,5 +1,6 @@
 """Import every model here so `Base.metadata` sees all tables (Alembic relies on this)."""
 
+from app.models.ai_usage import AiUsage
 from app.models.application import Application
 from app.models.company import Company
 from app.models.email import Email
@@ -19,6 +20,7 @@ from app.models.sync_run import SyncRun
 from app.models.user import LoginToken, NoAccountNotice, User
 
 __all__ = [
+    "AiUsage",
     "Application",
     "ApplicationSource",
     "ApplicationStatus",
