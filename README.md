@@ -59,6 +59,7 @@ first reply.
 | **Reads your inbox** | Read-only Gmail sync, or forward emails in. An AI model (Gemini or Claude) sorts each email: rejection, OA invite, interview invite, offer |
 | **Notices the silence** | Marks an application "Ghosted" after 21 days without a reply (configurable) |
 | **Shows what works** | Response, OA and interview rates, days to first reply, weekly volume against your goal |
+| **Says what gets you replies** | A search report that names a winning channel only when the numbers back it up, with an image to share that has no company names |
 | **Moves in with you** | Imports your existing applications from a Notion CSV export, with a preview before anything is saved |
 | **Tells you if it's working** | A setup checklist on first run and a status page: database, AI key, email, last sync |
 | **Stays yours** | Open source. Self-host it for free, on your own AI key |

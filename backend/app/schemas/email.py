@@ -1,8 +1,10 @@
+import hashlib
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
+from app.integrations.email_parsing import decode_header_text
 from app.models.enums import ApplicationStatus, EmailClassification
 
 
@@ -104,6 +106,9 @@ class InboundEmail(BaseModel):
 
     `message_id` is the email's own Message-ID header, so it identifies the email however it
     arrived. `received_at` must carry a time zone: the column is timestamptz.
+
+    Headers that are too long are cut, not refused: the receiver answers a refusal by
+    bouncing the email, and a long subject is no reason to lose one.
     """
 
     message_id: str = Field(min_length=1, max_length=255)
@@ -119,10 +124,23 @@ class InboundEmail(BaseModel):
     # Picks the account when per-user addresses are on (services/forwarding.py).
     recipient: str | None = Field(default=None, max_length=320)
 
-    @field_validator("message_id", "sender", "subject")
+    @field_validator("message_id", mode="before")
     @classmethod
-    def _strip(cls, value: str) -> str:
-        return value.strip()
+    def _fit_message_id(cls, value: Any) -> Any:
+        """Hash an overlong id: cutting it could make two different emails look the same."""
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if len(value) <= 255:
+            return value
+        return f"<sha256-{hashlib.sha256(value.encode()).hexdigest()}@jobbear>"
+
+    @field_validator("sender", "subject", "reply_to", mode="before")
+    @classmethod
+    def _readable_header(cls, value: Any, info: ValidationInfo) -> Any:
+        if not isinstance(value, str):
+            return value
+        return decode_header_text(value)[: 1000 if info.field_name == "subject" else 500]
 
 
 class InboundEmailResult(BaseModel):

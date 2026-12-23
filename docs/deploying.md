@@ -248,6 +248,8 @@ picks the account from that address and refuses addresses that belong to nobody.
    npx wrangler secret put INBOUND_EMAIL_SECRET   # paste the same value as on Railway
    npx wrangler deploy --var API_URL:https://api.jobbear.org
    ```
+   Run the last command again after any change to `infra/email-worker`: unlike the API and the
+   website, merging to `main` doesn't deploy it.
 3. **Catch-all to the Worker:** Email Routing → **Routing rules** → the catch-all for
    `in.jobbear.org` → action **Send to a Worker** → `jobbear-email-intake` → enable it.
 4. **Railway:** set `INBOUND_EMAIL_DOMAIN=in.jobbear.org` (it redeploys).
@@ -282,6 +284,10 @@ three places, so a bug or a flood of mail can't run up a bill:
 - **Per account:** `AI_DAILY_LIMIT_PER_USER` caps how many emails the AI sorts for one account in
   24 hours, so one flooded inbox can't use up everyone's budget. Emails over the limit aren't
   lost: they wait in that person's inbox, and a later sync sorts them.
+- **Sign-in emails:** `NEW_ADDRESS_EMAILS_PER_DAY` (60) keeps strangers from using up the email
+  plan's daily total, which would lock everyone out. People with an account are never held back.
+  The API logs an error when the limit is hit (Sentry shows it if it's on): raise it after moving
+  to a bigger email plan. `MAGIC_LINK_MAX_PER_IP_PER_HOUR` (30) limits one visitor.
 - Use a **paid** API tier for hosted users: a free tier may use prompts for training, and these
   prompts are other people's email.
 

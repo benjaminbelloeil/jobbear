@@ -189,3 +189,49 @@ def test_linkedin_application_confirmations_are_kept(
     response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
 
     assert response.status_code == 201
+
+
+def test_encoded_headers_are_stored_readable(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    """Email headers carry accents encoded (RFC 2047); the AI and the inbox need the text."""
+    payload["subject"] = "=?UTF-8?B?QWN0dWFsaXphY2nDs24gZGUgdHUgcG9zdHVsYWNpw7Nu?="
+    payload["sender"] = "=?UTF-8?Q?Selecci=C3=B3n_ACME?= <rh@acme.mx>"
+    payload["text"] = "Hola"
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.subject == "Actualización de tu postulación"
+    assert email.sender == "Selección ACME <rh@acme.mx>"
+
+
+def test_a_header_that_only_looks_encoded_is_kept(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    payload["subject"] = "=?no-such-charset?B?!!!?= hello"
+
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.subject == "=?no-such-charset?B?!!!?= hello"
+
+
+def test_overlong_headers_are_stored_instead_of_bounced(
+    client: TestClient, db_session: Session, payload: dict[str, Any]
+) -> None:
+    """A 422 makes the mail worker bounce the email, so it would be lost."""
+    payload["subject"] = "s" * 3000
+    payload["message_id"] = f"<{'m' * 400}@example.com>"
+    headers = {"X-Inbound-Secret": SECRET}
+
+    first = client.post(URL, json=payload, headers=headers)
+    again = client.post(URL, json=payload, headers=headers)
+
+    assert first.status_code == 201
+    assert again.json() == {"stored": False, "id": None}  # still recognised as the same email
+    email = db_session.get(Email, first.json()["id"])
+    assert email is not None
+    assert email.subject == "s" * 1000

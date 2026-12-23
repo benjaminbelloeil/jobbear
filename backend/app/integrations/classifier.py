@@ -104,10 +104,20 @@ class ClassifierConfigError(RuntimeError):
     """Raised when the classifier cannot be set up, e.g. the API key is missing."""
 
 
+class TokenUsage(BaseModel):
+    """What one call was billed for, as the provider reported it."""
+
+    model: str
+    input_tokens: int
+    output_tokens: int
+
+
 class ClassificationResult(BaseModel):
     classification: EmailClassification
     confidence: float = Field(ge=0, le=1)
     company_guess: str | None = None
+    # Filled in by our code from the provider's own count, never read from the AI's answer.
+    usage: TokenUsage | None = None
 
 
 def unsure() -> ClassificationResult:
@@ -180,15 +190,21 @@ def classify_email(
     # Read blocks by type: a response can start with thinking blocks. A refusal or a
     # max_tokens stop can leave no text at all, which is "unsure", not an error.
     text = next((block.text for block in response.content if block.type == "text"), None)
+    reported = getattr(response, "usage", None)
+    usage = reported and TokenUsage(
+        model=model,
+        input_tokens=reported.input_tokens,
+        output_tokens=reported.output_tokens,
+    )
     if text is None:
         logger.warning(
             "Classifier returned no text (stop_reason=%s) for subject %r",
             response.stop_reason,
             subject,
         )
-        return unsure()
+        return unsure().model_copy(update={"usage": usage})
 
-    result = parse_classification(text)
+    result = parse_classification(text).model_copy(update={"usage": usage})
     # Log the subject and the label only, never the email body.
     logger.info("Classified %r as %s (%.2f)", subject, result.classification, result.confidence)
     return result
@@ -260,14 +276,21 @@ def classify_email_gemini_once(
 
     # A safety block or a max-tokens stop leaves no text: that's "unsure", not an error.
     text = response.text
+    reported = response.usage_metadata
+    usage = reported and TokenUsage(
+        model=model,
+        input_tokens=reported.prompt_token_count or 0,
+        # Thinking is billed at the output price.
+        output_tokens=(reported.candidates_token_count or 0) + (reported.thoughts_token_count or 0),
+    )
     if not text:
         reason = response.candidates[0].finish_reason if response.candidates else None
         logger.warning(
             "Classifier returned no text (finish_reason=%s) for subject %r", reason, subject
         )
-        return unsure()
+        return unsure().model_copy(update={"usage": usage})
 
-    result = parse_classification(text)
+    result = parse_classification(text).model_copy(update={"usage": usage})
     logger.info("Classified %r as %s (%.2f)", subject, result.classification, result.confidence)
     return result
 

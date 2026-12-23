@@ -147,6 +147,10 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link to="/report" className="btn-soft">
+            <Icon name="chart" size={16} />
+            Search report
+          </Link>
           <Link to="/inbox" className="btn-soft">
             <Icon name="inbox" size={16} />
             Review inbox

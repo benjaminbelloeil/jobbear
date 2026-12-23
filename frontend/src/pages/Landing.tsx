@@ -33,7 +33,7 @@ const ANSWERS = [
   {
     heard: 'Hundreds of applications, a handful of interviews, and no idea why.',
     answer:
-      'Response, OA and interview rates per channel, so you can see that referrals get answers and the job board doesn’t.',
+      'Reply and interview rates per channel, so you know where to spend your week. When there isn’t enough data to be sure, JobBear says it’s too early to tell.',
   },
   {
     heard: 'The AI confidently gets things wrong.',
@@ -115,7 +115,7 @@ const PASS_FEATURES = [
   'Your data stays readable after it ends',
 ]
 
-const HEADLINE = ['Know which job', 'applications', 'actually work.']
+const HEADLINE = ['Find out what’s', 'actually getting', 'you replies.']
 
 /** Section headings share one scale, a step below the hero. */
 const H2 =

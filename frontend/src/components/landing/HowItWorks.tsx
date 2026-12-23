@@ -26,8 +26,8 @@ const STEPS: Step[] = [
     Scene: SortScene,
   },
   {
-    title: 'See what’s actually working',
-    body: 'Response and interview rates per channel, a quiet counter on every application, and findings in plain sentences you can act on this week.',
+    title: 'See what’s actually getting replies',
+    body: 'Reply rates per channel and one plain finding you can act on this week. It names a winner only when the numbers back it up, and you can share it as an image with no company names.',
     Scene: InsightScene,
   },
 ]

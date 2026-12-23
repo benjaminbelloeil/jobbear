@@ -41,6 +41,7 @@ from app.integrations.gmail_client import (
 from app.integrations.mailer import EmailNotSentError, send_backup_alert
 from app.models import SyncRun, User
 from app.schemas.email import EmailSyncResult
+from app.services.ai_usage import metered
 from app.services.backup import backup_key, backups_enabled, take_backup
 from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
@@ -168,7 +169,7 @@ def run_email_sync(
         raise SyncAlreadyRunningError("An email sync is already running.")
     try:
         if classify is None:
-            classify = make_classifier(settings)
+            classify = metered(make_classifier(settings), SessionLocal)
         now = now or datetime.now(UTC)
         for_server = user is None or user.email == owner_email(settings)
         with SessionLocal() as db:

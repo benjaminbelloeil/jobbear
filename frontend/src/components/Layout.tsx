@@ -17,6 +17,7 @@ import {
   InboxSkeleton,
   NewApplicationSkeleton,
   ProfileSkeleton,
+  ReportSkeleton,
   ResumesSkeleton,
   SettingsSkeleton,
   type SettingsTab,
@@ -133,6 +134,7 @@ function RouteSkeleton({ pathname, search }: { pathname: string; search: string 
     if (pathname.startsWith('/applications')) return <ApplicationsSkeleton />
     if (pathname.startsWith('/calendar')) return <CalendarSkeleton />
     if (pathname.startsWith('/resumes')) return <ResumesSkeleton />
+    if (pathname.startsWith('/report')) return <ReportSkeleton />
     if (pathname.startsWith('/inbox')) return <InboxSkeleton />
     if (pathname.startsWith('/profile')) return <ProfileSkeleton />
     if (pathname.startsWith('/settings')) {

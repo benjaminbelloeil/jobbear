@@ -19,10 +19,12 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.db import SessionLocal
 from app.integrations.classifier import ClassifierConfigError, make_classifier
 from app.integrations.gmail_client import has_saved_login
 from app.models import Email, EmailClassification, SyncRun
 from app.schemas.system import CheckState, StatusCheck, SystemStatus
+from app.services.ai_usage import metered
 from app.services.billing import auto_renew_available, checkout_available
 from app.services.review_queue import list_review_queue
 
@@ -279,7 +281,7 @@ TEST_BODY = "Hi, we enjoyed your application and would like to invite you to an 
 def run_ai_test(settings: Settings) -> StatusCheck:
     """Make one real classifier call on a made-up email and report how it went."""
     try:
-        result = make_classifier(settings)(TEST_SUBJECT, TEST_BODY)
+        result = metered(make_classifier(settings), SessionLocal)(TEST_SUBJECT, TEST_BODY)
     except ClassifierConfigError as e:
         return StatusCheck(id="ai", label="AI model", state="error", message=str(e))
     except Exception as e:

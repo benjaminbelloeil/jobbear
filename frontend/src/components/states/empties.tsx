@@ -24,6 +24,22 @@ export function DashboardEmpty() {
   )
 }
 
+export function ReportEmpty() {
+  return (
+    <EmptyState
+      title="Your report starts with your first application"
+      action={
+        <Link to="/applications/new" className="btn-honey">
+          <Icon name="plus" size={16} />
+          Add an application
+        </Link>
+      }
+    >
+      Already keep a list in Notion? Import it in Settings and the report fills in at once.
+    </EmptyState>
+  )
+}
+
 export function ApplicationsEmpty() {
   return (
     <EmptyState

@@ -7,9 +7,11 @@ import type { Insight } from '../components/InsightList'
 import type { Metric } from '../components/MetricStrip'
 import type { NeedsYouItem } from '../components/NeedsYouList'
 import type { QuietItem } from '../components/GoingQuietList'
-import { NEXT_ACTION_LABELS, SOURCE_LABELS } from '../components/statusStyles'
+import { NEXT_ACTION_LABELS } from '../components/statusStyles'
 import type { Application, NextAction, SourceStat, StatsSummary, WeeklyStats } from '../types'
 import { APPLICATION_STATUSES } from '../types'
+import { countOf, MIN_TO_COMPARE } from './evidence'
+import { CHANNEL_IN_TEXT, compareChannels } from './report'
 
 /**
  * Days before the ghosting job marks an APPLIED application GHOSTED. The backend reads it from
@@ -19,12 +21,9 @@ import { APPLICATION_STATUSES } from '../types'
 export const GHOST_AFTER_DAYS = 21
 /** Until the user picks their own in Settings: a week without a reply. */
 export const FOLLOW_UP_AFTER_DAYS = 7
-/** Below this many applications a channel's rate is noise, so insights skip it. */
-const MIN_FOR_COMPARISON = 3
 
 const DAY_MS = 86_400_000
 const percent = (rate: number) => `${Math.round(rate * 100)}%`
-const countOf = (rate: number, total: number) => Math.round(rate * total)
 
 /**
  * Read an API date. A plain "YYYY-MM-DD" (Python `date`) is a calendar day, so it becomes
@@ -159,7 +158,7 @@ export function goingQuietFrom(apps: Application[], now: Date, limit = 5): Quiet
 
 /**
  * Up to three plain sentences about what works, built only from the numbers the API returns.
- * Each one is skipped when there isn't enough data to say it honestly.
+ * Channels say "too early" until there is enough data; the others are skipped without it.
  */
 export function insightsFrom(
   summary: StatsSummary,
@@ -168,25 +167,25 @@ export function insightsFrom(
 ): Insight[] {
   const insights: Insight[] = []
 
-  // 1. Best channel against the weakest one, among channels with enough applications.
-  const comparable = sources
-    .filter((row) => row.applications >= MIN_FOR_COMPARISON)
-    .sort((a, b) => b.response_rate - a.response_rate)
-  const best = comparable[0]
-  const worst = comparable.at(-1)
-  if (best && worst && best !== worst && best.response_rate > 0) {
-    const ratio = worst.response_rate > 0 ? best.response_rate / worst.response_rate : Infinity
-    const bestName = SOURCE_LABELS[best.source]
-    const worstName = SOURCE_LABELS[worst.source]
+  // 1. Best channel against the weakest one, only as sure as the numbers allow (evidence.ts).
+  const channels = compareChannels(sources)
+  if (channels.verdict === 'too_early') {
+    insights.push({
+      id: 'sources',
+      headline: 'Too early to tell which channel works best.',
+      detail: `That needs two channels with ${MIN_TO_COMPARE} applications each. With fewer, a gap is mostly luck.`,
+    })
+  } else {
+    const { best, worst, verdict } = channels
+    const bestName = CHANNEL_IN_TEXT[best.source]
+    const worstName = CHANNEL_IN_TEXT[worst.source]
     insights.push({
       id: 'sources',
       headline:
-        ratio === Infinity
-          ? `${bestName} gets replies; ${worstName} hasn’t yet.`
-          : ratio >= 1.5
-            ? `${bestName} gets a reply ${ratio.toFixed(1).replace(/\.0$/, '')}× as often as ${worstName}.`
-            : 'Your channels reply at about the same rate.',
-      detail: `${countOf(best.response_rate, best.applications)} of ${best.applications} ${bestName} applications heard back, against ${countOf(worst.response_rate, worst.applications)} of ${worst.applications} from ${worstName}.`,
+        verdict === 'clear'
+          ? `You hear back more from ${bestName} than from ${worstName}.`
+          : 'No channel is a clear winner yet.',
+      detail: `${countOf(best.response_rate, best.applications)} of ${best.applications} replied through ${bestName}, ${countOf(worst.response_rate, worst.applications)} of ${worst.applications} through ${worstName}.`,
     })
   }
 

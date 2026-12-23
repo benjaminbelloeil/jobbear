@@ -163,10 +163,10 @@ export function SortScene() {
 /** 4. The numbers tell you where to spend your time. */
 export function InsightScene() {
   const rows: [string, number][] = [
-    ['Referral', 67],
-    ['Company site', 33],
-    ['LinkedIn', 21],
-    ['Job board', 18],
+    ['Referral', 75],
+    ['Company site', 25],
+    ['LinkedIn', 16],
+    ['Job board', 11],
   ]
   return (
     <div className="flex h-full flex-col justify-center gap-4">
@@ -193,7 +193,7 @@ export function InsightScene() {
       </div>
       <div data-a="pop" style={d(1000)} className="rounded-control bg-bark p-4 text-birch-50">
         <p className="font-display text-lg leading-snug font-semibold">
-          Referrals get a reply 3× as often as LinkedIn.
+          You hear back more from referrals than from LinkedIn.
         </p>
         <p className="mt-1 text-sm text-birch-300">So this week: ask for two more referrals.</p>
       </div>

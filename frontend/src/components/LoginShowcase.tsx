@@ -148,7 +148,7 @@ export default function LoginShowcase() {
             <Icon name="funnel" size={15} />
           </span>
           <span>
-            <span className="block text-sm font-semibold">Referrals reply 4× more</span>
+            <span className="block text-sm font-semibold">Referrals reply more</span>
             <span className="block text-xs text-birch-300">than job boards, this month</span>
           </span>
         </motion.div>
