@@ -176,6 +176,8 @@ export interface Email {
   unfinished?: boolean
   /** Inbox only: where to finish it, when the email makes that clear. */
   finish_url?: string | null
+  /** Inbox only: the application it seems to be about, saved under another company’s name. */
+  suggested_application_id?: number | null
 }
 
 /** GET /emails/{id}/body. Null for old emails stored without their text. */

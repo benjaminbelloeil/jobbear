@@ -63,6 +63,7 @@ from app.services.email_applications import (
 from app.services.email_intake import ai_text
 from app.services.postings import save_posting_from_link
 from app.services.review_queue import is_history, is_settled
+from app.services.same_application import application_by_link
 from app.services.status_rules import InvalidTransitionError, change_status
 from app.services.user_settings import chosen_thresholds
 
@@ -157,7 +158,11 @@ def process_email(
     ):
         # Always below the threshold, whatever the user chose: this one must be asked about.
         result = result.model_copy(update={"confidence": min(GUESSING, threshold / 2)})
-    application, created = find_or_add(db, email, matched, result, threshold)
+    # The same job under another company's name, unless the name already found an application.
+    elsewhere = None if matched else application_by_link(db, email, result.position_guess)
+    application, created = elsewhere, False
+    if application is None:
+        application, created = find_or_add(db, email, matched, result, threshold)
 
     if created and application is not None:
         save_posting_from_link(application, now)

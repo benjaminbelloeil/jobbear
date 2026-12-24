@@ -10,7 +10,7 @@ recruiter the user never applied to, and its date is not the day they applied, s
 asks (with the details filled in).
 
 Rules that keep wrong applications out:
-    - The company and the role must appear in the email itself (_appears). The AI can make a
+    - The company and the role must appear in the email itself (appears). The AI can make a
       name up; the email's text can't.
     - An open application for the same role at that company is linked, never repeated.
     - An open application for another role at that company is a second application if the first
@@ -99,7 +99,7 @@ def _words(text: str) -> list[str]:
     return "".join(ch if ch.isalnum() else " " for ch in text.casefold()).split()
 
 
-def _appears(phrase: str, text: str) -> bool:
+def appears(phrase: str, text: str) -> bool:
     """True if the phrase's words stand together in the text, whatever the punctuation."""
     words = _words(phrase)
     return bool(words) and f" {' '.join(words)} " in f" {' '.join(_words(text))} "
@@ -137,7 +137,7 @@ def _role_words(role: str) -> set[str]:
     return {_ROLE_WORDS.get(word, word) for word in text.split()}
 
 
-def _same_role(a: str, b: str) -> bool:
+def same_role(a: str, b: str) -> bool:
     """ "Backend Engineer" and "Engineer, Back-end (Python)" are one role: one has all the
     words of the other."""
     first, second = _role_words(a), _role_words(b)
@@ -274,7 +274,7 @@ def add_application(
     return application
 
 
-def _email_text(email: Email) -> str:
+def email_text(email: Email) -> str:
     return f"{email.sender}\n{email.subject}\n{email.body_text or email.snippet or ''}"
 
 
@@ -382,23 +382,23 @@ def application_for_news(
         or (matched is not None and matched.status not in OPEN_STATUSES)  # old mail: history
     ):
         return matched
-    text = _email_text(email)
+    text = email_text(email)
     position = result.position_guess
-    if position and not _appears(position, text):
+    if position and not appears(position, text):
         position = None
 
     if matched is not None:
-        if position is None or _same_role(matched.position, position):
+        if position is None or same_role(matched.position, position):
             return matched
         company: Company | None = matched.company
-    elif result.company_guess and _appears(result.company_guess, text):
+    elif result.company_guess and appears(result.company_guess, text):
         company = find_company(db, email.user_id, result.company_guess)
     else:
         return None
     fitting = [
         application
         for application in (_open_applications(db, company) if company else [])
-        if position is None or _same_role(application.position, position)
+        if position is None or same_role(application.position, position)
     ]
     return fitting[0] if len(fitting) == 1 else None
 
@@ -463,13 +463,13 @@ def find_or_add(
         or (matched is not None and matched.status not in OPEN_STATUSES)  # old mail: history
     ):
         return matched, False
-    text = _email_text(email)
-    if not (_appears(company_name, text) and _appears(position, text)):
+    text = email_text(email)
+    if not (appears(company_name, text) and appears(position, text)):
         return matched, False
 
     company = matched.company if matched else find_company(db, email.user_id, company_name)
     open_ones = _open_applications(db, company) if company else []
-    same = [app for app in open_ones if _same_role(app.position, position)]
+    same = [app for app in open_ones if same_role(app.position, position)]
     if len(same) == 1:
         return same[0], False
     if same or not all(_came_from_email(app) for app in open_ones):

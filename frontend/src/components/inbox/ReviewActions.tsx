@@ -18,6 +18,15 @@ import AddFromEmail from './AddFromEmail'
 /** "Only link it": apply without changing the status. */
 const LINK_ONLY = ''
 
+/** The application JobBear matched, or the one it seems to be about under another name. */
+const likelyApplication = (email: Email) =>
+  email.application_id ?? email.suggested_application_id ?? null
+
+const nameKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** "Stripe" and "Stripe, Inc." are one company: one name starts with the other. */
+const sameName = (a: string, b: string) =>
+  nameKey(a).startsWith(nameKey(b)) || nameKey(b).startsWith(nameKey(a))
+
 interface ReviewProps {
   email: Email
   /** Applications to pick from (most recently active first). */
@@ -41,7 +50,7 @@ export default function ReviewActions(props: ReviewProps) {
 
   // The AI reads new email within seconds: asking the user first would be asking too early.
   const waiting = isUnsorted(email) && choice === null
-  const mode = choice ?? (email.application_id === null ? 'add' : 'link')
+  const mode = choice ?? (likelyApplication(email) === null ? 'add' : 'link')
   const canLink = applications.length > 0 || applicationsFailed
 
   if (mode === 'link' && !waiting)
@@ -107,9 +116,9 @@ function LinkToApplication({
   const dismiss = useDismissEmail()
   const busy = apply.isPending || dismiss.isPending
 
-  const [applicationId, setApplicationId] = useState(
-    email.application_id ? String(email.application_id) : '',
-  )
+  const likely = likelyApplication(email)
+  const [picked, setApplicationId] = useState<string | null>(null)
+  const applicationId = picked ?? (likely ? String(likely) : '')
   const target = applications.find((app) => String(app.id) === applicationId)
   // Suggest the status the email implies, if that move is allowed from where the
   // application is now. The user can change it or choose "only link".
@@ -119,6 +128,12 @@ function LinkToApplication({
     toStatus ??
     (suggested && target && isTransitionAllowed(target.status, suggested) ? suggested : LINK_ONLY)
   const [missing, setMissing] = useState(false)
+
+  const saved = target?.id === likely ? target?.company?.name : undefined
+  const otherName =
+    saved && email.company_guess && !sameName(saved, email.company_guess)
+      ? email.company_guess
+      : null
 
   const pickerId = `review-app-${email.id}`
   const onApply = () => {
@@ -166,7 +181,13 @@ function LinkToApplication({
 
   return (
     <div className="@container w-full space-y-3">
-      <div className="grid gap-3 @lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      {otherName && (
+        <p className="max-w-[65ch] text-sm leading-relaxed text-bark-700">
+          This email is from <strong className="font-semibold">{otherName}</strong>, but it looks
+          like the job you saved under <strong className="font-semibold">{saved}</strong>.
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Select
           id={pickerId}
           label="Application"
@@ -187,13 +208,8 @@ function LinkToApplication({
               hint: STATUS_META[app.status].label,
             })),
             // The matched application may be older than the 100 loaded: keep it pickable.
-            ...(email.application_id && !applications.some((a) => a.id === email.application_id)
-              ? [
-                  {
-                    value: String(email.application_id),
-                    label: `Application #${email.application_id}`,
-                  },
-                ]
+            ...(likely && !applications.some((a) => a.id === likely)
+              ? [{ value: String(likely), label: `Application #${likely}` }]
               : []),
           ]}
           hint={
