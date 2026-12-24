@@ -236,7 +236,13 @@ export default function Landing() {
           <div className="max-w-3xl">
             <h2 className={H2}>How it works</h2>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-bark-700">
-              Four steps from a pile of recruiter emails to knowing where to spend your week.
+              Four steps from a pile of recruiter emails to knowing where to spend your week.{' '}
+              <Link
+                to="/email-job-tracker"
+                className="font-semibold text-bark underline underline-offset-4"
+              >
+                More about the email part
+              </Link>
             </p>
           </div>
           <div className="mt-16 lg:mt-24">
