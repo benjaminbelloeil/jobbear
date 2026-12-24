@@ -41,6 +41,7 @@ from app.services.review_queue import (
     get_email,
     list_review_queue,
 )
+from app.services.same_application import application_by_link
 from app.services.status_rules import InvalidTransitionError
 
 router = APIRouter(prefix="/emails", tags=["emails"])
@@ -161,12 +162,24 @@ def review_queue(db: DbSession, user: CurrentUser) -> list[ReviewEmailRead]:
     """Emails waiting for the user: unreviewed and either unmatched or below the confidence
     threshold, newest first. Replaces the old `/emails/unmatched`, which missed matched
     emails the classifier was unsure about."""
-    return [
-        ReviewEmailRead.model_validate(email).model_copy(
-            update={"unfinished": is_unfinished(email), "finish_url": finish_link(email)}
+    waiting = []
+    for email in list_review_queue(db, user.id):
+        # Asked again on every load: the application may have been added after the email was read.
+        suggested = (
+            application_by_link(db, email, email.position_guess)
+            if email.application_id is None
+            else None
         )
-        for email in list_review_queue(db, user.id)
-    ]
+        waiting.append(
+            ReviewEmailRead.model_validate(email).model_copy(
+                update={
+                    "unfinished": is_unfinished(email),
+                    "finish_url": finish_link(email),
+                    "suggested_application_id": suggested.id if suggested else None,
+                }
+            )
+        )
+    return waiting
 
 
 @router.get(

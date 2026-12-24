@@ -46,6 +46,8 @@ class ReviewEmailRead(EmailRead):
 
     unfinished: bool = False
     finish_url: str | None = None
+    # For an unmatched email: the application it seems to be about, under another company's name.
+    suggested_application_id: int | None = None
 
 
 class EmailBodyRead(BaseModel):

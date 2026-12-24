@@ -130,6 +130,35 @@ describe('Inbox actions', () => {
     expect(sent).toEqual({ application_id: 5, to_status: 'OA' })
   })
 
+  it('points an email from another company name at the job already saved', async () => {
+    let sent: unknown
+    mockFetch({
+      'GET /emails/review': {
+        body: [
+          makeEmail({
+            id: 1,
+            company_guess: 'micro1',
+            suggested_application_id: 5,
+            classification: 'OA_INVITE',
+          }),
+        ],
+      },
+      'GET /applications': apps,
+      'POST /emails/1/apply': (body) => {
+        sent = body
+        return { body: makeEmail({ id: 1, reviewed_at: '2026-12-15T10:00:00Z' }) }
+      },
+    })
+    renderWithProviders(<Inbox />)
+    expect(await screen.findByText(/it looks like the job you saved under/)).toHaveTextContent(
+      /This email is from micro1/,
+    )
+    // Not a second application: adding a new one is only the other choice.
+    expect(screen.queryByRole('button', { name: 'Add application' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Apply to application/ }))
+    await waitFor(() => expect(sent).toEqual({ application_id: 5, to_status: 'OA' }))
+  })
+
   it('offers to add an unmatched email as an application, filled in', async () => {
     let sent: unknown
     mockFetch({
