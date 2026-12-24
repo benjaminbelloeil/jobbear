@@ -32,6 +32,51 @@ describe('Inbox', () => {
     expect(whole).not.toBeInTheDocument()
   })
 
+  it('warns about an unfinished application and links to where to finish it', async () => {
+    let sent: { applied_at?: string } = {}
+    mockFetch({
+      'GET /emails/review': {
+        body: [
+          makeEmail({
+            id: 1,
+            classification: 'CONFIRMATION',
+            company_guess: 'Nimbus',
+            position_guess: 'Engineer',
+            unfinished: true,
+            finish_url: 'https://jobs.example.ai/post/1',
+          }),
+        ],
+      },
+      'POST /emails/1/application': (body) => {
+        sent = body as typeof sent
+        return { status: 201, body: makeEmail({ id: 1, application_id: 9 }) }
+      },
+    })
+    renderWithProviders(<Inbox />)
+    const link = await screen.findByRole('link', { name: /Finish application/ })
+    expect(link).toHaveAttribute('href', 'https://jobs.example.ai/post/1')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    // The link is the sender's, so the site is named before anyone clicks.
+    expect(screen.getByText('Goes to jobs.example.ai')).toBeInTheDocument()
+    expect(screen.queryByText('Application received')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /I finished it/ }))
+    const now = new Date()
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+      .map((part) => String(part).padStart(2, '0'))
+      .join('-')
+    await waitFor(() => expect(sent.applied_at).toBe(today))
+  })
+
+  it.each([null, 'javascript:alert(1)'])('offers no button for the link %s', async (url) => {
+    mockFetch({
+      'GET /emails/review': { body: [makeEmail({ id: 1, unfinished: true, finish_url: url })] },
+    })
+    renderWithProviders(<Inbox />)
+    expect(await screen.findByText(/Open the whole email to find the link/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Finish application/ })).not.toBeInTheDocument()
+  })
+
   it('says so when the email can’t be opened', async () => {
     mockFetch({
       'GET /emails/review': { body: [makeEmail({ id: 1 })] },

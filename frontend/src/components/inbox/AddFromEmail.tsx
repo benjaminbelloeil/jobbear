@@ -7,9 +7,8 @@ import DatePicker from '../form/DatePicker'
 import Icon from '../Icon'
 
 const pad = (n: number) => String(n).padStart(2, '0')
-/** The local day an email arrived, as YYYY-MM-DD. */
-function arrivalDay(email: Email) {
-  const day = new Date(email.received_at)
+/** The local day of a moment, as YYYY-MM-DD. */
+function localDay(day: Date) {
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 }
 
@@ -23,7 +22,10 @@ export default function AddFromEmail({ email, onDone }: { email: Email; onDone?:
   const [company, setCompany] = useState(email.company_guess ?? '')
   const [position, setPosition] = useState(email.position_guess ?? '')
   const [location, setLocation] = useState(email.location_guess ?? '')
-  const [appliedAt, setAppliedAt] = useState(() => arrivalDay(email))
+  const [appliedAt, setAppliedAt] = useState(() =>
+    // An unfinished application is sent when the user finishes it, not when the email came.
+    localDay(email.unfinished ? new Date() : new Date(email.received_at)),
+  )
   const [tried, setTried] = useState(false)
   const missing = { company: !company.trim(), position: !position.trim() }
 
@@ -99,10 +101,14 @@ export default function AddFromEmail({ email, onDone }: { email: Email; onDone?:
         type="submit"
         aria-disabled={add.isPending || undefined}
         aria-busy={add.isPending || undefined}
-        className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+        className={`${email.unfinished ? 'btn-soft' : 'btn-primary'} aria-disabled:cursor-wait aria-disabled:opacity-70`}
       >
         <Icon name="plus" size={16} />
-        {add.isPending ? 'Adding…' : 'Add application'}
+        {add.isPending
+          ? 'Adding…'
+          : email.unfinished
+            ? 'I finished it, add as Applied'
+            : 'Add application'}
       </button>
       <p role="alert" className="text-sm font-medium text-berry empty:hidden">
         {add.error

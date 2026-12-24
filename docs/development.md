@@ -36,6 +36,7 @@ flowchart LR
   Undoing the latest change deletes nothing: it adds a row whose `undoes_id` points at the wrong
   one, and the analytics skip both.
 - **The AI never acts alone when unsure.** Low-confidence results wait in the review queue.
+  So does an email that says an application was started but not sent, however sure the AI is.
 
 ## Project structure
 

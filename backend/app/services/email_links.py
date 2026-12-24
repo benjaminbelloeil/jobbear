@@ -8,15 +8,21 @@ its address (email_applications.looks_like_posting): an ad often leads to a hiri
 The site is matched on the whole domain: calendly.com.evil.example is not Calendly.
 """
 
+import re
 from urllib.parse import SplitResult, urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.integrations.matching import ASSESSMENT_SITES, candidate_domains
+from app.integrations.matching import ASSESSMENT_SITES, candidate_domains, is_ats
 from app.models import CalendarEventKind, Email, EmailClassification
 from app.schemas.email import EmailLinkKind, EmailLinkRead
-from app.services.email_applications import looks_like_posting, on_posting_site, tidy_link
+from app.services.email_applications import (
+    is_unfinished,
+    looks_like_posting,
+    on_posting_site,
+    tidy_link,
+)
 
 SCHEDULING_SITES = frozenset(
     {
@@ -46,6 +52,10 @@ SOCIAL_SITES = frozenset(
     }
 )
 INVITES = frozenset({EmailClassification.OA_INVITE, EmailClassification.INTERVIEW_INVITE})
+# Where candidates pick an application up again; matching.is_ats knows the sites that send email.
+HIRING_SITES = frozenset({"myworkdayjobs.com"})
+# What the address of a page to apply on, or to pick an application up again, tends to say.
+_APPLY = re.compile(r"\b(?:apply|applications?|candidates?|resume|submission)\b", re.IGNORECASE)
 MAX_OTHER_PER_EMAIL = 3
 MAX_LINKS_SHOWN = 20
 
@@ -72,6 +82,25 @@ def _kind(url: str) -> EmailLinkKind | None:
     return "OTHER"
 
 
+def finish_link(email: Email) -> str | None:
+    """Where to finish the application an email says was not sent. None when that isn't clear:
+    no link sends the user to read the email, a wrong one sends them somewhere else."""
+    if not is_unfinished(email):
+        return None
+    links = [(url, _kind(url)) for url in map(tidy_link, email.links)]
+    jobs = [url for url, kind in links if kind == "POSTING"]
+    pages = [url for url, kind in links if kind == "OTHER"]
+    apply = [url for url in pages if _APPLY.search(urlsplit(url).path)]
+    hiring = [
+        url
+        for url in pages
+        if is_ats(host := urlsplit(url).hostname or "")
+        or set(candidate_domains(host)) & HIRING_SITES
+    ]
+    only = pages if len(pages) == 1 else []
+    return next(iter(jobs or apply or hiring or only), None)
+
+
 def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
     """Newest email first, each link once. The caller checks whose application it is."""
     emails = db.scalars(
@@ -83,6 +112,18 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
     for email in emails:
         others = 0
         guessed = False
+        finish = finish_link(email)
+        if finish is not None:
+            found.setdefault(
+                finish,
+                EmailLinkRead(
+                    kind="APPLICATION",
+                    url=finish,
+                    sender=email.sender,
+                    found_at=email.received_at,
+                ),
+            )
+            guessed = True
         for url in map(tidy_link, email.links):
             kind = _kind(url)
             if kind is None or url in found:

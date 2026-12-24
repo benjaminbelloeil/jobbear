@@ -17,9 +17,12 @@ from app.schemas.email import (
     InboundEmailResult,
     ReviewAddRequest,
     ReviewApplyRequest,
+    ReviewEmailRead,
 )
 from app.services.email_activity import email_activity
+from app.services.email_applications import is_unfinished
 from app.services.email_intake import store_inbound_email
+from app.services.email_links import finish_link
 from app.services.forwarding import (
     UnknownRecipientError,
     parse_gmail_confirmation,
@@ -153,12 +156,17 @@ def activity(
     return email_activity(db, user.id, days, datetime.now(UTC))
 
 
-@router.get("/review", response_model=list[EmailRead])
-def review_queue(db: DbSession, user: CurrentUser) -> list[EmailRead]:
+@router.get("/review", response_model=list[ReviewEmailRead])
+def review_queue(db: DbSession, user: CurrentUser) -> list[ReviewEmailRead]:
     """Emails waiting for the user: unreviewed and either unmatched or below the confidence
     threshold, newest first. Replaces the old `/emails/unmatched`, which missed matched
     emails the classifier was unsure about."""
-    return [EmailRead.model_validate(email) for email in list_review_queue(db, user.id)]
+    return [
+        ReviewEmailRead.model_validate(email).model_copy(
+            update={"unfinished": is_unfinished(email), "finish_url": finish_link(email)}
+        )
+        for email in list_review_queue(db, user.id)
+    ]
 
 
 @router.get(

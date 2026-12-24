@@ -32,6 +32,7 @@ where the user can decide by hand, and a later pass sorts the ones still waiting
 
 "Needs review" mirrors the review queue (4.5): no application, or a confidence below the
 threshold, or a confident label that changed nothing (the rules refuse it, or an unknown sender).
+An application that was started but not sent (email_applications.is_unfinished) always is.
 """
 
 import logging
@@ -53,7 +54,12 @@ from app.models import Application, Email, EmailClassification, EventSource, Use
 from app.schemas.email import EmailSyncResult
 from app.services.billing import email_access_clause
 from app.services.calendar import add_dates
-from app.services.email_applications import find_or_add, known_sender, news_not_read
+from app.services.email_applications import (
+    find_or_add,
+    is_unfinished,
+    known_sender,
+    news_not_read,
+)
 from app.services.email_intake import ai_text
 from app.services.postings import save_posting_from_link
 from app.services.review_queue import is_history, is_settled
@@ -146,7 +152,9 @@ def process_email(
     matched = email.application or match_email(db, email)
     text = ai_text(email, full=settings.ai_reads_full_email)
     result = classify(email.subject, text)
-    if result.classification in NOTHING_TO_CHANGE and news_not_read(email, text):
+    if result.classification in NOTHING_TO_CHANGE and (
+        news_not_read(email, text) or is_unfinished(email)
+    ):
         # Always below the threshold, whatever the user chose: this one must be asked about.
         result = result.model_copy(update={"confidence": min(GUESSING, threshold / 2)})
     application, created = find_or_add(db, email, matched, result, threshold)
