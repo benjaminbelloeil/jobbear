@@ -83,6 +83,7 @@ describe('what the AI reads', () => {
   afterEach(() => Object.assign(LEGAL, before))
 
   it('announces the change while still describing today', () => {
+    LEGAL.aiReadsWholeEmail = false
     LEGAL.aiReadsWholeEmailFrom = { en: 'January 10, 2027', es: '10 de enero de 2027' }
     renderWithProviders(<AiReads lang="en" />)
     renderWithProviders(<AiReads lang="es" />)

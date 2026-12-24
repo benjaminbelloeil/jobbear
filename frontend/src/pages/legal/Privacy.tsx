@@ -69,6 +69,11 @@ const COMPANIES = [
     sees: 'what you write to support',
   },
   {
+    name: 'Linear',
+    does: 'Keeps the list of support requests',
+    sees: 'what you write to support, with your name and email address',
+  },
+  {
     name: 'Greenhouse, Lever and Ashby',
     does: 'Job sites JobBear reads a posting from, when you add a link to one of them',
     sees: 'which posting was asked for, from our server, with nothing about you',

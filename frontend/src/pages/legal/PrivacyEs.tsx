@@ -60,6 +60,11 @@ const COMPANIES = [
     sees: 'lo que escribes a soporte',
   },
   {
+    name: 'Linear',
+    does: 'Guarda la lista de solicitudes de soporte',
+    sees: 'lo que escribes a soporte, con tu nombre y tu correo electrónico',
+  },
+  {
     name: 'Greenhouse, Lever y Ashby',
     does: 'Sitios de empleo de los que JobBear lee una vacante, cuando agregas un enlace a una',
     sees: 'qué vacante se pidió, desde nuestro servidor, sin ningún dato tuyo',
