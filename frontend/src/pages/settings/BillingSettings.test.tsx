@@ -110,12 +110,6 @@ describe('passes helpers', () => {
   })
 })
 
-// Off on the live site until Polar has the peso prices; on here, so the peso path stays tested.
-vi.mock('../../lib/currency', async (original) => ({
-  ...(await original<typeof import('../../lib/currency')>()),
-  PESOS_ON_SALE: true,
-}))
-
 describe('BillingSettings', () => {
   beforeEach(() => tokenStorage.set('t'))
 

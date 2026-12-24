@@ -2,10 +2,10 @@
 export type Currency = 'usd' | 'mxn'
 
 /**
- * Off: everyone sees and pays dollars. Turn it on only once the live Polar products and founding
- * discounts have peso amounts (docs/deploying.md, step 10): without them Polar refuses the checkout.
+ * On since the live Polar products and founding discounts have peso amounts (docs/deploying.md,
+ * step 10). Without them Polar refuses the checkout; turn this off and everyone pays dollars.
  */
-export const PESOS_ON_SALE: boolean = false
+export const PESOS_ON_SALE: boolean = true
 
 /**
  * What to show and charge, from Cloudflare's trace page: plain text with a line like "loc=MX".
