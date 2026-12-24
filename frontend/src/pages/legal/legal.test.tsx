@@ -27,6 +27,15 @@ describe('Privacy policy', () => {
     }
   })
 
+  it.each([
+    ['English', Privacy, /no analytics/],
+    ['Spanish', PrivacyEs, /ni herramientas de analítica/],
+  ])('discloses the visit counter in %s', (_language, Page, oldClaim) => {
+    renderWithProviders(<Page />)
+    expect(screen.getByText(/Cloudflare Web Analytics/)).toBeInTheDocument()
+    expect(screen.queryByText(oldClaim)).toBeNull()
+  })
+
   it('says how to export or delete your data', () => {
     renderWithProviders(<Privacy />, { route: '/privacy' })
     expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile')
