@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
 import type { LoginRedirectState } from '../auth/RequireAuth'
+import { saveRemember } from '../auth/googleSignIn'
 import { listenForSignIn, sessionReadableSoon } from '../auth/signInHandoff'
 import useToken from '../auth/useToken'
 import { isDemo } from '../mode'
@@ -11,6 +12,7 @@ import type { MagicLinkSent } from '../types'
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import LoginShowcase from '../components/LoginShowcase'
 import BearMark from '../components/BearMark'
+import GoogleButton from '../components/GoogleButton'
 import Icon, { type IconName } from '../components/Icon'
 
 // Fixed positions (not random) so the panel looks the same on every visit and in tests.
@@ -50,9 +52,6 @@ const ERROR_TEXT: Record<SignInError, string> = {
   network: "Can't reach the server.",
   server: 'Server error. Try again.',
 }
-
-/** "Keep me signed in" is chosen here but applied on /auth/verify, after the email. */
-export const REMEMBER_KEY = 'jobbear.remember'
 
 const ERROR_ID = 'login-error'
 
@@ -135,11 +134,7 @@ export default function Login() {
         { signal: AbortSignal.timeout(15_000) },
       ),
     onSuccess: (result, address) => {
-      try {
-        localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0')
-      } catch {
-        // Storage blocked: /auth/verify falls back to "not remembered".
-      }
+      saveRemember(remember)
       setError(null)
       setSent({ to: address, delivery: result.delivery })
     },
@@ -489,6 +484,17 @@ export default function Login() {
                   <span className="h-px flex-1 bg-birch-200" />
                 </div>
 
+                {!sent && !signedInElsewhere && (
+                  <div className="mb-3 empty:hidden" style={order(4)}>
+                    <GoogleButton
+                      onLeave={() => saveRemember(remember)}
+                      onError={(failure) => {
+                        setError(toSignInError(failure))
+                        setShaking(true)
+                      }}
+                    />
+                  </div>
+                )}
                 <div
                   className={`grid gap-3 ${isDemo() || DEMO_URL ? 'grid-cols-2' : 'grid-cols-1'}`}
                   style={order(4)}

@@ -2,9 +2,10 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
+import { REMEMBER_KEY } from '../auth/googleSignIn'
 import { announceSignIn } from '../auth/signInHandoff'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
-import Login, { REMEMBER_KEY } from './Login'
+import Login from './Login'
 
 function renderLogin(state?: unknown, route = '/login') {
   return renderWithProviders(
@@ -25,9 +26,35 @@ function fillAndSubmit(email = 'me@example.com') {
   fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }))
 }
 
+/** The POST that asks for a link; the page also asks which sign-in methods there are. */
+const linkRequest = (fetchMock: ReturnType<typeof mockFetch>) =>
+  fetchMock.mock.calls.find(([url]) => String(url).endsWith('/auth/magic-link'))?.[1]
+
 const SENT = { status: 202, body: { sent: true, delivery: 'email' } }
 
 describe('Login', () => {
+  it('offers Google only when the server has a Google client', async () => {
+    mockFetch({ 'GET /auth/methods': { body: { google: true } } })
+    const { unmount } = renderLogin()
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeVisible()
+    unmount()
+
+    const fetchMock = mockFetch({ 'GET /auth/methods': { body: { google: false } } })
+    renderLogin()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull()
+  })
+
+  it('says so when Google sign-in can’t start', async () => {
+    mockFetch({
+      'GET /auth/methods': { body: { google: true } },
+      'POST /auth/google/start': new TypeError('Failed to fetch'),
+    })
+    renderLogin()
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach the server.")
+  })
+
   it('posts the trimmed email to /auth/magic-link and says to check your email', async () => {
     const fetchMock = mockFetch({ 'POST /auth/magic-link': SENT })
     renderLogin()
@@ -36,7 +63,7 @@ describe('Login', () => {
 
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
     expect(screen.getByText('me@example.com')).toBeInTheDocument()
-    const init = fetchMock.mock.calls[0]?.[1]
+    const init = linkRequest(fetchMock)
     expect(JSON.parse(String(init?.body))).toEqual({ email: 'me@example.com' })
     // No token yet: you only get one by opening the link.
     expect(tokenStorage.get()).toBeNull()
@@ -52,7 +79,7 @@ describe('Login', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Email me a link to start' }))
 
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+    expect(JSON.parse(String(linkRequest(fetchMock)?.body))).toEqual({
       email: 'new@example.com',
     })
   })
@@ -138,13 +165,14 @@ describe('Login', () => {
 
   it('sends one request even if the button is pressed twice', async () => {
     let answer: (response: Response) => void = () => {}
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          answer = resolve
-        }),
-    )
-    vi.stubGlobal('fetch', fetchMock)
+    let linkRequests = 0
+    vi.stubGlobal('fetch', (url: string | URL) => {
+      if (!String(url).endsWith('/auth/magic-link')) return Promise.reject(new Error('Not here'))
+      linkRequests += 1
+      return new Promise<Response>((resolve) => {
+        answer = resolve
+      })
+    })
     renderLogin()
 
     fillAndSubmit()
@@ -153,7 +181,7 @@ describe('Login', () => {
     fireEvent.click(button)
     fireEvent.submit(button.closest('form')!)
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(linkRequests).toBe(1)
     answer(new Response(JSON.stringify({ sent: true, delivery: 'email' }), { status: 202 }))
     await screen.findByRole('heading', { name: 'Check your email' })
   })

@@ -24,6 +24,9 @@ from tests.auth_utils import make_token
 PUBLIC_ROUTES = {
     ("POST", "/auth/magic-link"),  # asking for a sign-in link: you have no token yet
     ("POST", "/auth/magic-link/verify"),  # trading the link for a token
+    ("GET", "/auth/methods"),  # which sign-in buttons to show
+    ("POST", "/auth/google/start"),  # where to go to sign in with Google
+    ("POST", "/auth/google/finish"),  # trading Google's code for a token
     ("GET", "/health"),  # the host's health check calls it without a token
     ("POST", "/emails/inbound"),  # the email receiver; checked by X-Inbound-Secret instead
     ("POST", "/billing/webhooks/polar"),  # Polar; checked by its webhook signature instead

@@ -1,9 +1,9 @@
 import { screen } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
+import { REMEMBER_KEY } from '../auth/googleSignIn'
 import { listenForSignIn } from '../auth/signInHandoff'
 import { mockFetch, renderWithProviders } from '../test/utils'
-import { REMEMBER_KEY } from './Login'
 import VerifySignIn from './VerifySignIn'
 
 function renderVerify(search: string) {
