@@ -1,12 +1,23 @@
+import type { Currency } from './currency'
 import type { Billing, PassKind, PassPurchase } from '../types'
 
 /**
  * What each pass costs. Polar holds the real prices and the founding discounts
  * (docs/deploying.md, section 10), so change both together.
  */
-export const PASS_PRICES: Record<PassKind, { listed: string; founding: string }> = {
-  pass_30: { listed: '$12', founding: '$9' },
-  pass_90: { listed: '$29', founding: '$19' },
+export const PASS_PRICES: Record<
+  Currency,
+  Record<PassKind, { listed: string; founding: string }>
+> = {
+  usd: {
+    pass_30: { listed: '$12', founding: '$9' },
+    pass_90: { listed: '$29', founding: '$19' },
+  },
+  // Not a conversion that moves with the exchange rate: prices of their own, tax included.
+  mxn: {
+    pass_30: { listed: 'MX$199', founding: 'MX$149' },
+    pass_90: { listed: 'MX$499', founding: 'MX$329' },
+  },
 }
 
 /** What the Season Pass has over the Hunt Pass. The rules are in services/billing.py. */

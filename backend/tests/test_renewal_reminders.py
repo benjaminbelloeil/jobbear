@@ -82,6 +82,13 @@ def test_a_week_ahead_says_what_when_and_how_to_cancel(
         assert "https://jobbear.test/settings?tab=billing" in part
 
 
+def test_a_peso_charge_has_its_tax_included(db_session: Session, outbox: Outbox, add: Add) -> None:
+    add(days=7, amount=19900, currency="mxn")
+    assert send_renewal_reminders(db_session, settings, NOW) == 1
+    assert "199.00 MXN." in outbox.emails[0]["text"]
+    assert "plus tax" not in outbox.emails[0]["text"] + outbox.emails[0]["html"]
+
+
 def test_only_once_per_charge(db_session: Session, outbox: Outbox, add: Add) -> None:
     renewal = add()
     send_renewal_reminders(db_session, settings, NOW)

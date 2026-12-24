@@ -58,8 +58,9 @@ export default function RenewalToast() {
       <div className="min-w-0 flex-1">
         <p className="font-semibold">Your pass renews on {date.format(charge.at)}</p>
         <p className="mt-1 leading-relaxed text-birch-300">
-          Polar will charge {money(charge.amount, charge.currency)} (plus tax in {TAX_ADDED_IN}).
-          Cancel before then and you pay nothing.
+          Polar will charge {money(charge.amount, charge.currency)}
+          {charge.currency !== 'mxn' && ` (plus tax in ${TAX_ADDED_IN})`}. Cancel before then and
+          you pay nothing.
         </p>
         <Link
           to="/settings?tab=billing"

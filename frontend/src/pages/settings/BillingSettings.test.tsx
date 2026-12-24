@@ -110,6 +110,12 @@ describe('passes helpers', () => {
   })
 })
 
+// Off on the live site until Polar has the peso prices; on here, so the peso path stays tested.
+vi.mock('../../lib/currency', async (original) => ({
+  ...(await original<typeof import('../../lib/currency')>()),
+  PESOS_ON_SALE: true,
+}))
+
 describe('BillingSettings', () => {
   beforeEach(() => tokenStorage.set('t'))
 
@@ -239,7 +245,31 @@ describe('BillingSettings', () => {
       expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/x'),
     )
     const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ kind: 'pass_90' })
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ kind: 'pass_90', currency: 'usd' })
+  })
+
+  it('shows a buyer in Mexico pesos, and asks for the checkout in pesos', async () => {
+    vi.stubGlobal('location', { ...window.location, assign: vi.fn() })
+    const answers = mockFetch({
+      'GET /billing': { body: billing() },
+      'POST /billing/checkout': { body: { url: 'https://sandbox.polar.sh/checkout/x' } },
+    })
+    const fetchMock = vi.fn((url: string | URL, init?: RequestInit) =>
+      String(url).endsWith('/cdn-cgi/trace')
+        ? Promise.resolve(new Response('ip=203.0.113.9\nloc=MX\n'))
+        : answers(url, init),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(<BillingSettings />, { route: '/settings?tab=billing' })
+
+    expect(await screen.findByText(/Prices are in Mexican pesos, tax included/)).toBeVisible()
+    expect(screen.getByText('MX$499')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Buy 90 days' }))
+
+    await vi.waitFor(() => {
+      const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ kind: 'pass_90', currency: 'mxn' })
+    })
   })
 
   it('says nothing was charged when the checkout fails', async () => {
@@ -336,7 +366,7 @@ describe('Automatic renewal', () => {
       expect(assign).toHaveBeenCalledWith('https://sandbox.polar.sh/checkout/r'),
     )
     const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
-    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ kind: 'pass_90' })
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ kind: 'pass_90', currency: 'usd' })
   })
 
   it('is offered with a pass, not on the free plan', async () => {

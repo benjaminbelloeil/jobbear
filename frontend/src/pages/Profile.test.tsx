@@ -117,7 +117,7 @@ describe('Profile', () => {
       renderWithProviders(<Profile />)
       expect(await screen.findByText('Founding price $9, regular price $12')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Buy 90 days' }))
-      await waitFor(() => expect(asked).toHaveBeenCalledWith({ kind: 'pass_90' }))
+      await waitFor(() => expect(asked).toHaveBeenCalledWith({ kind: 'pass_90', currency: 'usd' }))
     })
 
     it.each([

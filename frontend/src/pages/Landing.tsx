@@ -11,7 +11,8 @@ import { NAV_LINKS, REPO_URL } from '../components/landing/siteLinks'
 import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
-import { TAX_ADDED_IN } from '../lib/money'
+import { useCurrency } from '../hooks/useCurrency'
+import { PRICE_NOTE } from '../lib/currency'
 import { PASS_PRICES, TRIAL_DAYS } from '../lib/passes'
 import { isDemo } from '../mode'
 
@@ -77,26 +78,28 @@ const PASS_FEATURES = [
 // Hosted passes: one-time payments that end on their own. The founding price is for the first 50
 // buyers' first pass (services/billing.py); the regular price shows struck through. Once all 50
 // are sold, take it off this page. See "Business model" in CLAUDE.md.
+const SHORT_SEARCH = 'For a short, focused search. Nothing to install.'
 const PASSES = [
   {
     name: 'Hunt Pass',
     days: 30,
-    price: PASS_PRICES.pass_30.listed,
-    founding: PASS_PRICES.pass_30.founding,
-    blurb: 'For a short, focused search. Nothing to install.',
+    kind: 'pass_30',
+    blurb: { usd: SHORT_SEARCH, mxn: SHORT_SEARCH },
     features: PASS_FEATURES,
     featured: false,
   },
   {
     name: 'Season Pass',
     days: 90,
-    price: PASS_PRICES.pass_90.listed,
-    founding: PASS_PRICES.pass_90.founding,
-    blurb: 'Most searches run longer than a month. Under $7 a month at the founding price.',
+    kind: 'pass_90',
+    blurb: {
+      usd: 'Most searches run longer than a month. Under $7 a month at the founding price.',
+      mxn: 'Most searches run longer than a month. Under MX$110 a month at the founding price.',
+    },
     features: ['Pause it twice and keep your days', ...PASS_FEATURES],
     featured: true,
   },
-]
+] as const
 
 const HEADLINE = ['Find out what’s', 'actually getting', 'you replies.']
 
@@ -107,6 +110,7 @@ const H2 =
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
 
 export default function Landing() {
+  const currency = useCurrency()
   // Arriving from another page with a #section (a "no account" email links to #pricing):
   // a single-page app doesn't scroll there by itself, so do it once the page has drawn.
   const { hash } = useLocation()
@@ -408,6 +412,7 @@ export default function Landing() {
             {/* Passes: same features, different length. Season is the one to pick. */}
             {PASSES.map((pass, index) => {
               const dark = pass.featured
+              const { listed, founding } = PASS_PRICES[currency][pass.kind]
               return (
                 <article
                   key={pass.name}
@@ -428,23 +433,23 @@ export default function Landing() {
                   </div>
                   <p className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <span className="sr-only">
-                      {`Founding price ${pass.founding}, regular price ${pass.price}, for ${pass.days} days.`}
+                      {`Founding price ${founding}, regular price ${listed}, for ${pass.days} days.`}
                     </span>
                     <span
                       aria-hidden="true"
                       className={`font-display text-6xl font-extrabold tracking-tight ${dark ? 'text-honey' : ''}`}
                     >
-                      {pass.founding}
+                      {founding}
                     </span>
                     <s aria-hidden="true" className={dark ? 'text-birch-300' : 'text-bark-500'}>
-                      {pass.price}
+                      {listed}
                     </s>
                     <span aria-hidden="true" className={dark ? 'text-birch-300' : 'text-bark-500'}>
                       for {pass.days} days
                     </span>
                   </p>
                   <p className={`mt-3 lg:min-h-12 ${dark ? 'text-birch-300' : 'text-bark-700'}`}>
-                    {pass.blurb}
+                    {pass.blurb[currency]}
                   </p>
                   <ul
                     className={`mt-8 space-y-3.5 border-t pt-8 ${dark ? 'border-birch/15' : 'border-birch-300'}`}
@@ -474,8 +479,8 @@ export default function Landing() {
             })}
           </div>
           <p className="mt-5 text-sm text-bark-700">
-            The founding price is for the first 50 buyers, on their first pass. Prices in US
-            dollars, tax included. In {TAX_ADDED_IN}, tax is added at checkout.
+            The founding price is for the first 50 buyers, on their first pass.{' '}
+            {PRICE_NOTE[currency]}
           </p>
         </section>
 

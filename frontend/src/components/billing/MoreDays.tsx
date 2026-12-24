@@ -1,5 +1,6 @@
 import { useBuyPass } from '../../hooks/useBilling'
-import { TAX_ADDED_IN } from '../../lib/money'
+import { useCurrency } from '../../hooks/useCurrency'
+import { PRICE_NOTE } from '../../lib/currency'
 import { PASS_PRICES, SEASON_PERKS, accessAfter, livePasses } from '../../lib/passes'
 import type { Billing, PassKind } from '../../types'
 import Icon from '../Icon'
@@ -17,7 +18,9 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
 export default function MoreDays({ billing }: { billing: Billing }) {
   const { buy, buying, error } = useBuyPass()
   const hasSeason = livePasses(billing).some((pass) => pass.kind === 'pass_90')
-  const season = PASS_PRICES.pass_90
+  const currency = useCurrency()
+  const prices = PASS_PRICES[currency]
+  const season = prices.pass_90
   const until = shortDate.format(accessAfter(billing, 90))
 
   const add = (kind: PassKind, days: number) => (
@@ -28,7 +31,7 @@ export default function MoreDays({ billing }: { billing: Billing }) {
       aria-busy={buying === kind}
       onClick={() => buy(kind)}
     >
-      {buying === kind ? 'Opening checkout…' : `Add ${days} days for ${PASS_PRICES[kind].listed}`}
+      {buying === kind ? 'Opening checkout…' : `Add ${days} days for ${prices[kind].listed}`}
     </button>
   )
 
@@ -97,7 +100,7 @@ export default function MoreDays({ billing }: { billing: Billing }) {
         </p>
       )}
       <p className="border-t border-birch-200 px-5 py-4 text-sm text-bark-500 sm:px-6">
-        Prices are in US dollars, tax included; in {TAX_ADDED_IN}, tax is added at checkout.
+        {PRICE_NOTE[currency]}
       </p>
     </section>
   )

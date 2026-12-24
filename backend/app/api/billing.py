@@ -21,6 +21,7 @@ from app.schemas.billing import (
     RenewalUpdate,
 )
 from app.services.billing import (
+    Buyer,
     InvalidWebhookError,
     NoRenewalError,
     OrderNotRecordedError,
@@ -42,6 +43,7 @@ from app.services.billing import (
     start_checkout,
     start_trial,
 )
+from app.services.rate_limit import visitor_ip
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +60,12 @@ def get_payment_provider() -> PaymentProvider:
 
 
 Provider = Annotated[PaymentProvider, Depends(get_payment_provider)]
+
+
+def _buyer(payload: CheckoutRequest, request: Request) -> Buyer:
+    ip = visitor_ip(request)
+    # A private address (local use) tells Polar nothing.
+    return Buyer(currency=payload.currency, ip=str(ip) if ip and ip.is_global else None)
 
 
 @router.get("", response_model=BillingRead)
@@ -107,7 +115,11 @@ def update_pause(payload: PauseUpdate, db: DbSession, user: CurrentUser) -> Bill
     responses={502: {"description": "The payment provider failed or isn't configured."}},
 )
 def create_checkout(
-    payload: CheckoutRequest, db: DbSession, user: CurrentUser, provider: Provider
+    payload: CheckoutRequest,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    provider: Provider,
 ) -> CheckoutResponse:
     """Start buying a pass. The frontend sends the browser to the returned `url`.
 
@@ -115,7 +127,9 @@ def create_checkout(
     only when the webhook says the order was paid.
     """
     try:
-        url = start_checkout(db, provider, user, PassKind(payload.kind), settings)
+        url = start_checkout(
+            db, provider, user, PassKind(payload.kind), settings, _buyer(payload, request)
+        )
     except PaymentProviderError as e:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
     return CheckoutResponse(url=url)
@@ -130,7 +144,11 @@ def create_checkout(
     },
 )
 def turn_on_auto_renew(
-    payload: CheckoutRequest, db: DbSession, user: CurrentUser, provider: Provider
+    payload: CheckoutRequest,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    provider: Provider,
 ) -> CheckoutResponse:
     """Start turning automatic renewal on: the payment page where the card is saved.
 
@@ -138,7 +156,13 @@ def turn_on_auto_renew(
     """
     try:
         url = start_auto_renew(
-            db, provider, user, PassKind(payload.kind), settings, datetime.now(UTC)
+            db,
+            provider,
+            user,
+            PassKind(payload.kind),
+            settings,
+            datetime.now(UTC),
+            _buyer(payload, request),
         )
     except RenewalAlreadyOnError as e:
         raise HTTPException(

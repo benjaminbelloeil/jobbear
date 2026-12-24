@@ -99,6 +99,16 @@ class RenewalEvent:
     updated_at: datetime
 
 
+@dataclass(frozen=True)
+class Buyer:
+    """What the payment page needs to know about who is opening it."""
+
+    currency: str = "usd"  # the one the price was shown in
+    # Our server opens the page for them, so without this Polar would take the server's
+    # country for theirs when it fills in the address and the tax.
+    ip: str | None = None
+
+
 class PaymentProviderError(Exception):
     """The provider failed or refused a call (network, bad token, unknown product)."""
 
@@ -140,6 +150,7 @@ class PaymentProvider(Protocol):
         success_url: str,
         first_charge_in_days: int = 0,
         discount_id: str | None = None,
+        buyer: Buyer = ...,
     ) -> str: ...
 
     def set_renewal(self, subscription_id: str, *, enabled: bool) -> RenewalEvent: ...
@@ -374,7 +385,12 @@ def founding_price_open(db: Session, user: User, settings: Settings) -> bool:
 
 
 def start_checkout(
-    db: Session, provider: PaymentProvider, user: User, kind: PassKind, settings: Settings
+    db: Session,
+    provider: PaymentProvider,
+    user: User,
+    kind: PassKind,
+    settings: Settings,
+    buyer: Buyer,
 ) -> str:
     """The provider's payment page for this pass. The buyer comes back to Settings."""
     if not checkout_available(settings):
@@ -384,6 +400,7 @@ def start_checkout(
         user_id=user.id,
         email=user.email,
         success_url=_billing_page(settings, "&checkout=success"),
+        buyer=buyer,
         discount_id=(
             founding_discounts(settings)[kind] if founding_price_open(db, user, settings) else None
         ),
@@ -419,6 +436,7 @@ def start_auto_renew(
     kind: PassKind,
     settings: Settings,
     now: datetime,
+    buyer: Buyer,
 ) -> str:
     """The payment page where the user saves a card for automatic renewal.
 
@@ -438,6 +456,7 @@ def start_auto_renew(
         user_id=user.id,
         email=user.email,
         success_url=_billing_page(settings, "&checkout=renewal"),
+        buyer=buyer,
         first_charge_in_days=max(0, (access_until(user) - now).days),
     )
 

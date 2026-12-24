@@ -1,7 +1,9 @@
-"""Set Polar up for JobBear: the four products and the webhook. Safe to run again.
+"""Set Polar up for JobBear: products, prices, founding discounts, webhook. Safe to run again.
 
 Usage:
-    cd backend && uv run python -m app.scripts.polar_setup --price-30 12 --price-90 29
+    cd backend && uv run python -m app.scripts.polar_setup \\
+        --price-30 usd=12 mxn=199 --price-90 usd=29 mxn=499 \\
+        --founding-30 usd=9 mxn=149 --founding-90 usd=19 mxn=329
     ... --apply                                    # create what's missing
     ... --apply --webhook-url https://api.jobbear.org/billing/webhooks/polar
 
@@ -11,10 +13,14 @@ the production token.
 
 The token needs these scopes. The first three are what the app itself uses:
     checkouts:write, subscriptions:write, customer_sessions:write,
-    products:read, products:write, webhooks:read, webhooks:write
+    products:read, products:write, webhooks:read, webhooks:write,
+    discounts:read, discounts:write (only for --founding-30 and --founding-90)
 
-What already exists is left alone: products named in .env, products this script made before
-(it tags them), and a webhook with the same URL. It prints the .env lines to copy, including
+What already exists is reused: products named in .env, products this script made before (it
+tags them), and a webhook with the same URL. A product without a price in one of the currencies
+gets it added; a price that's there but different is only reported, never changed. Polar locks a
+discount once somebody has used it, so when a founding discount doesn't cover every currency a
+new one is made and its id printed; the old one stays. It prints the .env lines to copy, including
 the webhook secret, to your terminal only; it never edits a file.
 """
 
@@ -22,12 +28,15 @@ import argparse
 import sys
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, get_args
 
 import httpx
 
 from app.config import Settings, settings
 from app.integrations.polar import API_URLS, API_VERSION, TIMEOUT_SECONDS
+from app.schemas.billing import PassCurrency
+
+Prices = dict[str, int]  # currency -> the smallest unit (cents, centavos)
 
 TAG = "jobbear"  # metadata key on products we create, so a second run finds them
 WEBHOOK_EVENTS = [
@@ -49,21 +58,30 @@ class ProductPlan:
     name: str
     days: int
     recurring: bool
-    cents: int
+    prices: Prices
     current_id: str
 
 
-def plans(config: Settings, cents_30: int, cents_90: int) -> list[ProductPlan]:
+@dataclass(frozen=True)
+class DiscountPlan:
+    env: str
+    name: str
+    product_env: str  # the only product it works on
+    amounts: Prices  # how much comes off, not the price that's left
+    current_id: str
+
+
+def plans(config: Settings, prices_30: Prices, prices_90: Prices) -> list[ProductPlan]:
     return [
         ProductPlan(
-            "POLAR_PRODUCT_PASS_30", "Hunt Pass", 30, False, cents_30, config.polar_product_pass_30
+            "POLAR_PRODUCT_PASS_30", "Hunt Pass", 30, False, prices_30, config.polar_product_pass_30
         ),
         ProductPlan(
             "POLAR_PRODUCT_PASS_90",
             "Season Pass",
             90,
             False,
-            cents_90,
+            prices_90,
             config.polar_product_pass_90,
         ),
         ProductPlan(
@@ -71,7 +89,7 @@ def plans(config: Settings, cents_30: int, cents_90: int) -> list[ProductPlan]:
             "Hunt Pass, renews every 30 days",
             30,
             True,
-            cents_30,
+            prices_30,
             config.polar_product_renew_30,
         ),
         ProductPlan(
@@ -79,17 +97,57 @@ def plans(config: Settings, cents_30: int, cents_90: int) -> list[ProductPlan]:
             "Season Pass, renews every 90 days",
             90,
             True,
-            cents_90,
+            prices_90,
             config.polar_product_renew_90,
         ),
     ]
+
+
+def founding_plans(
+    config: Settings, products: list[ProductPlan], founding_30: Prices, founding_90: Prices
+) -> list[DiscountPlan]:
+    """The two founding discounts, or none unless both have a price in every currency."""
+    if not founding_30 and not founding_90:
+        return []
+    result = []
+    for product, founding, env, current_id in (
+        (
+            products[0],
+            founding_30,
+            "POLAR_DISCOUNT_FOUNDING_30",
+            config.polar_discount_founding_30,
+        ),
+        (
+            products[1],
+            founding_90,
+            "POLAR_DISCOUNT_FOUNDING_90",
+            config.polar_discount_founding_90,
+        ),
+    ):
+        if set(founding) != set(product.prices):
+            raise PolarSetupError(f"{product.name}: give a founding price in every currency.")
+        amounts = {code: price - founding[code] for code, price in product.prices.items()}
+        if min(amounts.values()) <= 0:
+            raise PolarSetupError(f"{product.name}: the founding price isn't lower.")
+        result.append(
+            DiscountPlan(env, f"Founding price, {product.name}", product.env, amounts, current_id)
+        )
+    return result
+
+
+def new_price(currency: str, amount: int) -> dict[str, Any]:
+    return {"amount_type": "fixed", "price_amount": amount, "price_currency": currency}
+
+
+def show(prices: Prices) -> str:
+    return ", ".join(f"{amount / 100:.2f} {code.upper()}" for code, amount in prices.items())
 
 
 def product_body(plan: ProductPlan) -> dict[str, Any]:
     body: dict[str, Any] = {
         "name": plan.name,
         "description": f"{plan.days} days of hosted JobBear.",
-        "prices": [{"amount_type": "fixed", "price_amount": plan.cents, "price_currency": "usd"}],
+        "prices": [new_price(code, amount) for code, amount in plan.prices.items()],
         "metadata": {TAG: plan.env},
     }
     if plan.recurring:
@@ -129,24 +187,99 @@ class PolarAdmin:
         return items
 
 
-def run(admin: PolarAdmin, wanted: list[ProductPlan], webhook_url: str, apply: bool) -> list[str]:
-    """Create what's missing and return the .env lines to copy."""
+def add_missing_prices(
+    admin: PolarAdmin, plan: ProductPlan, product: dict[str, Any], apply: bool
+) -> None:
+    """Give an existing product a price in each currency it lacks."""
+    current = [p for p in product.get("prices", []) if not p.get("is_archived")]
+    have = {p.get("price_currency"): p.get("price_amount") for p in current}
+    for code, amount in plan.prices.items():
+        if code in have and have[code] != amount:
+            print(f"  differs  {plan.name}: Polar has {have[code]} {code}, you asked for {amount}")
+    missing = {code: amount for code, amount in plan.prices.items() if code not in have}
+    if not missing:
+        print(f"  exists   {plan.name}")
+    elif apply:
+        # Polar archives every price left out of this list, so the current ones go first.
+        kept = [{"id": p["id"]} for p in current]
+        added = [new_price(code, amount) for code, amount in missing.items()]
+        admin.call("PATCH", f"/v1/products/{product['id']}", json={"prices": kept + added})
+        print(f"  updated  {plan.name}, now also {show(missing)}")
+    else:
+        print(f"  update   {plan.name}, has no {show(missing)}")
+
+
+def set_up_discounts(
+    admin: PolarAdmin, wanted: list[DiscountPlan], product_ids: dict[str, str], apply: bool
+) -> list[str]:
+    """Make the founding discounts that are missing or don't cover every currency."""
+    if not wanted:
+        return []
     lines: list[str] = []
-    made_before = {
-        (product.get("metadata") or {}).get(TAG): product["id"]
-        for product in admin.items("/v1/products/", is_archived=False)
-    }
+    existing = admin.items("/v1/discounts/")
     for plan in wanted:
-        found = plan.current_id or made_before.get(plan.env)
+        found = next(
+            (
+                d
+                for d in existing
+                if (d["id"] == plan.current_id or (d.get("metadata") or {}).get(TAG) == plan.env)
+                and d.get("amounts") == plan.amounts
+            ),
+            None,
+        )
         if found:
             print(f"  exists   {plan.name}")
-            lines.append(f"{plan.env}={found}")
+            lines.append(f"{plan.env}={found['id']}")
         elif apply:
-            created = admin.call("POST", "/v1/products/", json=product_body(plan))
-            print(f"  created  {plan.name}, ${plan.cents / 100:.2f}")
+            created = admin.call(
+                "POST",
+                "/v1/discounts/",
+                json={
+                    "name": plan.name,
+                    "type": "fixed",
+                    "duration": "once",
+                    "amounts": plan.amounts,
+                    "products": [product_ids[plan.product_env]],
+                    "metadata": {TAG: plan.env},
+                },
+            )
+            print(f"  created  {plan.name}, {show(plan.amounts)} off")
             lines.append(f"{plan.env}={created['id']}")
         else:
-            print(f"  missing  {plan.name}, ${plan.cents / 100:.2f}")
+            print(f"  missing  {plan.name}, {show(plan.amounts)} off")
+    return lines
+
+
+def run(
+    admin: PolarAdmin,
+    wanted: list[ProductPlan],
+    webhook_url: str,
+    apply: bool,
+    discounts: list[DiscountPlan] | None = None,
+) -> list[str]:
+    """Create what's missing and return the .env lines to copy."""
+    lines: list[str] = []
+    products = admin.items("/v1/products/", is_archived=False)
+    by_id = {product["id"]: product for product in products}
+    made_before = {(p.get("metadata") or {}).get(TAG): p for p in products}
+    product_ids: dict[str, str] = {}
+    for plan in wanted:
+        found = by_id.get(plan.current_id) if plan.current_id else made_before.get(plan.env)
+        if plan.current_id and found is None:
+            raise PolarSetupError(f"{plan.env} in .env isn't a product in this Polar.")
+        if found:
+            add_missing_prices(admin, plan, found, apply)
+            product_ids[plan.env] = found["id"]
+            lines.append(f"{plan.env}={found['id']}")
+        elif apply:
+            created = admin.call("POST", "/v1/products/", json=product_body(plan))
+            print(f"  created  {plan.name}, {show(plan.prices)}")
+            product_ids[plan.env] = created["id"]
+            lines.append(f"{plan.env}={created['id']}")
+        else:
+            print(f"  missing  {plan.name}, {show(plan.prices)}")
+
+    lines += set_up_discounts(admin, discounts or [], product_ids, apply)
 
     if webhook_url:
         existing = next(
@@ -183,21 +316,36 @@ def run(admin: PolarAdmin, wanted: list[ProductPlan], webhook_url: str, apply: b
     return lines
 
 
-def dollars(value: str) -> int:
-    """'12' or '12.50' -> cents. Decimal, because floats can't hold 12.10 exactly."""
+def cents(value: str) -> int:
+    """'12' or '12.50' -> 1200 or 1250. Decimal, because floats can't hold 12.10 exactly."""
     try:
-        cents = Decimal(value) * 100
+        amount = Decimal(value) * 100
     except InvalidOperation as e:
         raise argparse.ArgumentTypeError(f"{value!r} is not a price") from e
-    if not cents.is_finite() or cents != cents.to_integral_value() or cents < 50:
+    if not amount.is_finite() or amount != amount.to_integral_value() or amount < 50:
         raise argparse.ArgumentTypeError("a price is at least 0.50 with at most two decimals")
-    return int(cents)
+    return int(amount)
+
+
+def price(value: str) -> tuple[str, int]:
+    """'mxn=199' -> ("mxn", 19900)."""
+    code, _, amount = value.partition("=")
+    if code not in get_args(PassCurrency):
+        raise argparse.ArgumentTypeError(f"{value!r}: write it like usd=12 or mxn=199")
+    return code, cents(amount)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Create JobBear's products and webhook in Polar.")
-    parser.add_argument("--price-30", type=dollars, required=True, metavar="USD")
-    parser.add_argument("--price-90", type=dollars, required=True, metavar="USD")
+    for option in ("--price-30", "--price-90", "--founding-30", "--founding-90"):
+        parser.add_argument(
+            option,
+            type=price,
+            nargs="+",
+            default=[],
+            required=option.startswith("--price"),
+            metavar="CURRENCY=PRICE",
+        )
     parser.add_argument("--webhook-url", default="", help="your API's /billing/webhooks/polar")
     parser.add_argument("--apply", action="store_true", help="create what's missing")
     args = parser.parse_args()
@@ -206,12 +354,14 @@ def main() -> int:
         print("POLAR_ACCESS_TOKEN is empty in .env.", file=sys.stderr)
         return 1
     print(f"Polar {settings.polar_server}:")
+    wanted = plans(settings, dict(args.price_30), dict(args.price_90))
     try:
         lines = run(
             PolarAdmin(settings),
-            plans(settings, args.price_30, args.price_90),
+            wanted,
             args.webhook_url,
             args.apply,
+            founding_plans(settings, wanted, dict(args.founding_30), dict(args.founding_90)),
         )
     except PolarSetupError as e:
         print(f"Stopped: {e}", file=sys.stderr)
