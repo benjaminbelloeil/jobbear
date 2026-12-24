@@ -14,6 +14,7 @@ import {
   Applications,
   Calendar,
   Dashboard,
+  EmailTracker,
   Inbox,
   GoogleSignIn,
   Login,
@@ -58,6 +59,7 @@ function AppRoutes() {
         <Routes>
           <Route index element={<Landing />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/email-job-tracker" element={<EmailTracker />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacidad" element={<PrivacyEs />} />

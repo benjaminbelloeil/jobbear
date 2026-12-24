@@ -27,6 +27,14 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     prerender: true,
   },
   {
+    path: '/email-job-tracker',
+    title: 'A job tracker that reads your emails: how it works · JobBear',
+    description:
+      'Forward your job emails from Gmail or Outlook. JobBear spots interviews, rejections and offers, updates each application, and asks when it isn’t sure.',
+    lang: 'en',
+    prerender: true,
+  },
+  {
     path: '/login',
     title: 'Sign in or create a free account · JobBear',
     description:

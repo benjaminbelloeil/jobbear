@@ -57,6 +57,11 @@ export default function SiteFooter({
               </li>
             ))}
             <li>
+              <Link to="/email-job-tracker" className="hover:text-birch-50">
+                How email reading works
+              </Link>
+            </li>
+            <li>
               <Link to="/login" className="hover:text-birch-50">
                 Open the app
               </Link>
