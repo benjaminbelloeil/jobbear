@@ -7,6 +7,18 @@
  */
 const FLOW_KEY = 'jobbear.google-flow'
 
+/**
+ * Google's page, opened on one account. The API asks Google to always show the account list
+ * (`prompt`); when we know who is coming back, dropping that and naming the account lets
+ * Google skip the list if they're still signed in there.
+ */
+export function withAccount(url: string, email: string): string {
+  const to = new URL(url)
+  to.searchParams.delete('prompt')
+  to.searchParams.set('login_hint', email)
+  return to.toString()
+}
+
 /** Keep the note and go to Google. False if the browser blocks storage. */
 export function leaveForGoogle(
   { url, flow }: { url: string; flow: string },

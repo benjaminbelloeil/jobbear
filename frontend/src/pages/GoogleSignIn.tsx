@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { api, ApiError, tokenStorage } from '../api/client'
 import { remembered, takeFlow } from '../auth/googleSignIn'
+import { lastSignIn } from '../auth/lastSignIn'
 import SignInShell, { SignInProblem, SigningIn } from '../components/SignInShell'
 import type { TokenResponse } from '../types'
 
@@ -87,6 +88,7 @@ export default function GoogleSignIn() {
       .then(({ access_token }) => {
         queryClient.clear() // a fresh session never sees the last one's cached data
         if (tokenStorage.set(access_token, { remember: remembered() })) {
+          void lastSignIn.save('google')
           navigate('/dashboard', { replace: true })
         } else setProblem('storage')
       })

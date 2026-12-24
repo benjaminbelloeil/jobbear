@@ -1,7 +1,8 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
 import { REMEMBER_KEY } from '../auth/googleSignIn'
+import { lastSignIn } from '../auth/lastSignIn'
 import { listenForSignIn } from '../auth/signInHandoff'
 import { mockFetch, renderWithProviders } from '../test/utils'
 import VerifySignIn from './VerifySignIn'
@@ -41,6 +42,21 @@ describe('VerifySignIn', () => {
 
     await screen.findByRole('heading', { name: 'Dashboard page' }, WAIT)
     expect(localStorage.getItem('jobbear.token')).toBe('jwt-123')
+  })
+
+  it('remembers the address on this browser only when "Keep me signed in" was ticked', async () => {
+    const me = { id: 1, email: 'me@example.com' }
+    mockFetch({ 'POST /auth/magic-link/verify': { body: TOKEN }, 'GET /auth/me': { body: me } })
+    const { unmount } = renderVerify('?token=abc')
+    await screen.findByRole('heading', { name: 'Dashboard page' }, WAIT)
+    expect(lastSignIn.get()).toEqual({ method: 'email', email: null })
+    unmount()
+
+    localStorage.setItem(REMEMBER_KEY, '1')
+    renderVerify('?token=abc')
+    await waitFor(() =>
+      expect(lastSignIn.get()).toEqual({ method: 'email', email: 'me@example.com' }),
+    )
   })
 
   it('says the link expired when the server refuses it', async () => {

@@ -289,8 +289,9 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         JobBear sets no cookies and uses no analytics. It keeps a few things in your browser’s own
-        storage: your sign-in, whether to keep you signed in, layout choices such as a collapsed
-        sidebar, and which notices you closed. Polar’s checkout pages may set their own cookies.
+        storage: your sign-in, whether to keep you signed in, how you last signed in (with your
+        email address if you chose to stay signed in), layout choices such as a collapsed sidebar,
+        and which notices you closed. Polar’s checkout pages may set their own cookies.
       </p>
     ),
   },

@@ -143,6 +143,12 @@ export interface GoogleStart {
   flow: string
 }
 
+/** GET /auth/me: who is signed in. */
+export interface Me {
+  id: number
+  email: string
+}
+
 export interface TokenResponse {
   access_token: string
   token_type: string
