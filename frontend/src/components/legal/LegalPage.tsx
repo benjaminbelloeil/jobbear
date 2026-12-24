@@ -1,7 +1,8 @@
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
 import { usePageTitle } from '../../hooks/usePageTitle'
+import { useScrollToHash } from '../../hooks/useScrollToHash'
 import { LEGAL } from '../../pages/legal/legal'
 import BearMark from '../BearMark'
 import Icon from '../Icon'
@@ -61,17 +62,11 @@ export default function LegalPage({
   summary: ReactNode
   sections: LegalSection[]
 }) {
-  const { pathname, hash } = useLocation()
+  const { pathname } = useLocation()
   const copy = COPY[lang]
 
   usePageTitle(`${title} · JobBear`)
-
-  // A single-page app keeps the old scroll position and doesn't jump to a #section itself.
-  useEffect(() => {
-    const target = hash ? document.getElementById(hash.slice(1)) : null
-    if (target) target.scrollIntoView({ block: 'start', behavior: 'instant' })
-    else window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [pathname, hash])
+  useScrollToHash()
 
   return (
     <div className="bg-birch">

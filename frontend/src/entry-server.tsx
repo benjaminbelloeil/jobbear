@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
+import EmailTracker from './pages/EmailTracker'
 import Landing from './pages/Landing'
 import Privacy from './pages/legal/Privacy'
 import PrivacyEs from './pages/legal/PrivacyEs'
@@ -20,6 +21,7 @@ export { APP_PATHS, PUBLIC_PAGES, SITE_URL } from './seo/pages'
 
 const PAGES: Record<string, ComponentType> = {
   '/': Landing,
+  '/email-job-tracker': EmailTracker,
   '/privacy': Privacy,
   '/terms': Terms,
   '/privacidad': PrivacyEs,
