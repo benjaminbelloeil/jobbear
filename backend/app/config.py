@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     # all, so this keeps the rest for people who already have one. 0 = no limit.
     new_address_emails_per_day: int = Field(default=60, ge=0)
 
+    # Sign in with Google (services/google_signin.py). Both empty = no button. A "Web
+    # application" client; not the Gmail one below, which can read a mailbox.
+    google_signin_client_id: str = ""
+    google_signin_client_secret: str = ""
+
     # Crash reporting (integrations/error_tracking.py). Empty = off, so a self-hosted copy
     # sends nothing to Sentry unless its owner sets a DSN.
     sentry_dsn: str = ""

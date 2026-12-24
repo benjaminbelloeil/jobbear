@@ -18,7 +18,8 @@ def new_inbound_token() -> str:
 
 
 class User(Base):
-    """One JobBear account. Signs in by magic link (services.magic_link); no password.
+    """One JobBear account. Signs in by magic link (services.magic_link) or with Google
+    (services.google_signin); no password.
 
     The email is stored lowercase and is unique, so `Alex@x.com` and `alex@x.com` are the
     same account.
@@ -28,10 +29,13 @@ class User(Base):
     __table_args__ = (
         Index("uq_users_email", "email", unique=True),
         Index("uq_users_inbound_token", "inbound_token", unique=True),
+        Index("uq_users_google_sub", "google_sub", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320))
+    # Google's permanent id for this person. NULL until they first sign in with Google.
+    google_sub: Mapped[str | None] = mapped_column(String(255))
     # What the user wants to be called. NULL until they say.
     name: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -17,7 +17,7 @@ from app.integrations.polar import (
     renewal_event_from_subscription,
     verify_signature,
 )
-from app.services.billing import InvalidWebhookError, OrderEvent, PaymentProviderError
+from app.services.billing import Buyer, InvalidWebhookError, OrderEvent, PaymentProviderError
 
 NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
 KEY = b"0123456789abcdef0123456789abcdef"
@@ -206,6 +206,24 @@ def test_a_discount_is_applied_and_cannot_be_swapped_for_a_code() -> None:
     discounted, plain = (json.loads(request.content) for request in seen)
     assert (discounted["discount_id"], discounted["allow_discount_codes"]) == ("disc_30", False)
     assert "discount_id" not in plain
+
+
+def test_checkout_uses_the_currency_shown_and_the_buyers_own_ip() -> None:
+    seen: list[httpx.Request] = []
+    provider = provider_answering(201, {"url": "https://sandbox.polar.sh/checkout/abc"}, seen)
+    checkout: dict[str, Any] = {
+        "product_id": "p",
+        "user_id": 1,
+        "email": "a@b.test",
+        "success_url": "https://a",
+    }
+
+    provider.create_checkout(**checkout, buyer=Buyer(currency="mxn", ip="189.203.0.1"))
+    provider.create_checkout(**checkout)
+
+    mexico, unknown = (json.loads(request.content) for request in seen)
+    assert (mexico["currency"], mexico["customer_ip_address"]) == ("mxn", "189.203.0.1")
+    assert unknown["currency"] == "usd" and "customer_ip_address" not in unknown
 
 
 def test_a_paid_order_says_which_discount_it_used() -> None:

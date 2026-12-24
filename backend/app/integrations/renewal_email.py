@@ -15,7 +15,7 @@ from app.integrations.sign_in_email import SignInEmail, _render, _small
 
 # Polar's "location based" tax setting: the price already includes tax everywhere except in
 # these three countries, where it is added on top. We don't know where the buyer lives, so say both.
-TAX_NOTE = "(plus tax in the US, Canada and India)"
+TAX_NOTE = " (plus tax in the US, Canada and India)"
 
 
 def _money(amount: int, currency: str) -> str:
@@ -31,10 +31,13 @@ def build_renewal_reminder_email(
     when = charge_at.astimezone(UTC)
     date = f"{when:%B} {when.day}, {when.year}"
     price = _money(amount, currency)
+    # Only buyers in Mexico pay in pesos, and there the tax is already in the price.
+    if currency.lower() != "mxn":
+        price += TAX_NOTE
     subject = f"Your JobBear pass renews on {date}"
     # With the time: in Mexico, 02:00 UTC is still the evening before, so a bare date could
     # tell someone they have a day more to cancel than they do.
-    charge = f"On {date} at {when:%H:%M} UTC, Polar will charge your card {price} {TAX_NOTE}."
+    charge = f"On {date} at {when:%H:%M} UTC, Polar will charge your card {price}."
     adds = f"That adds {days} days to your pass, after the ones you have."
     cancel = "Don't want it? Cancel before then and you won't be charged. It's free to cancel,"
     cancel += " and you keep the days you've already paid for."
@@ -52,7 +55,7 @@ def build_renewal_reminder_email(
     )
     html = _render(
         subject=subject,
-        preheader=f"{price} {TAX_NOTE}. You can cancel before then.",
+        preheader=f"{price}. You can cancel before then.",
         heading="Your pass renews soon",
         intro=f"{charge} {adds}",
         href=manage_url,

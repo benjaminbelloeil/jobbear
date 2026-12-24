@@ -30,6 +30,11 @@ const COMPANIES = [
     sees: aiReads().es,
   },
   {
+    name: 'Google (inicio de sesión)',
+    does: 'Nos dice quién eres, solo si eliges «Continue with Google»',
+    sees: 'que entraste a JobBear. Nos da tu correo, tu nombre y tu número de cuenta de Google, y guardamos el correo y el número. No podemos ver tu Gmail',
+  },
+  {
     name: 'Resend',
     does: 'Envía los correos de inicio de sesión y los avisos de renovación',
     sees: 'tu correo electrónico y el contenido de esos mensajes',
@@ -37,7 +42,7 @@ const COMPANIES = [
   {
     name: 'Polar',
     does: 'Vende los pases y se encarga del pago, los impuestos y los comprobantes',
-    sees: 'tu correo electrónico, tu número de cuenta y tus datos de pago',
+    sees: 'tu correo electrónico, tu número de cuenta y tus datos de pago, y tu dirección IP cuando abres la página de pago',
   },
   {
     name: 'Sentry',

@@ -15,6 +15,7 @@ import {
   Calendar,
   Dashboard,
   Inbox,
+  GoogleSignIn,
   Login,
   NewApplication,
   Privacy,
@@ -63,6 +64,8 @@ function AppRoutes() {
           <Route path="/terminos" element={<TermsEs />} />
           {/* The emailed sign-in link lands here (backend: services/magic_link.py). */}
           <Route path="/auth/verify" element={<VerifySignIn />} />
+          {/* Google sends people back here (backend: services/google_signin.py). */}
+          <Route path="/auth/google" element={<GoogleSignIn />} />
           <Route element={<RequireAuth />}>
             {/* Full-screen setup, outside the app shell. */}
             <Route path="/welcome" element={<Welcome />} />

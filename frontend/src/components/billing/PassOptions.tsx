@@ -1,5 +1,6 @@
 import { useBuyPass } from '../../hooks/useBilling'
-import { TAX_ADDED_IN } from '../../lib/money'
+import { useCurrency } from '../../hooks/useCurrency'
+import { PRICE_NOTE } from '../../lib/currency'
 import { PASSES, PASS_PRICES, accessAfter } from '../../lib/passes'
 import type { Billing } from '../../types'
 import Icon from '../Icon'
@@ -17,6 +18,7 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
  */
 export default function PassOptions({ billing }: { billing: Billing }) {
   const { buy, buying, error } = useBuyPass()
+  const currency = useCurrency()
   return (
     <section aria-labelledby="buy-title" className="panel">
       <div className="p-5 pb-0 sm:p-6 sm:pb-0">
@@ -37,7 +39,7 @@ export default function PassOptions({ billing }: { billing: Billing }) {
       </div>
       <ul className="mt-5 grid border-t border-birch-200 max-md:divide-y max-md:divide-birch-200 md:grid-cols-2 md:divide-x md:divide-birch-200">
         {PASSES.map((pass) => {
-          const price = PASS_PRICES[pass.kind]
+          const price = PASS_PRICES[currency][pass.kind]
           return (
             <li key={pass.kind} className="flex flex-col p-5 sm:p-6">
               <div className="flex items-baseline justify-between gap-3">
@@ -111,8 +113,7 @@ export default function PassOptions({ billing }: { billing: Billing }) {
         </p>
       )}
       <p className="border-t border-birch-200 px-5 py-4 text-sm text-bark-500 sm:px-6">
-        Prices are in US dollars, tax included; in {TAX_ADDED_IN}, tax is added at checkout. Polar
-        handles the payment, and JobBear never sees your card.
+        {PRICE_NOTE[currency]} Polar handles the payment, and JobBear never sees your card.
       </p>
     </section>
   )

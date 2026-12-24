@@ -234,6 +234,25 @@ the API's log (`EMAIL_PROVIDER=log`); hosted users need it in their inbox.
 6. **Check:** request a link on `https://jobbear.org/login`. It arrives from
    `login@jobbear.org`, not in spam, and opens the dashboard.
 
+## 5b. Sign in with Google (optional)
+
+The button shows only when both variables below are set. It asks Google for the person's email
+and name, never for their mailbox, so it needs no yearly security review.
+
+1. [Google Cloud console](https://console.cloud.google.com/) → pick or create a project.
+2. **Google Auth Platform → Branding:** app name `JobBear`, support email, home page
+   `https://jobbear.org`, privacy policy `https://jobbear.org/privacy`, terms
+   `https://jobbear.org/terms`, authorized domain `jobbear.org`.
+3. **Audience:** External, then **Publish app**. While it says "Testing", only the test users
+   you list can sign in.
+4. **Data access:** only `openid`, `userinfo.email` and `userinfo.profile`.
+5. **Clients → Create client → Web application.** Authorized redirect URI:
+   `https://jobbear.org/auth/google` (exactly: `APP_URL` plus `/auth/google`). For local use add
+   `http://localhost:5173/auth/google`. This is a new client, not the one for reading Gmail.
+6. In Railway set `GOOGLE_SIGNIN_CLIENT_ID` and `GOOGLE_SIGNIN_CLIENT_SECRET`.
+7. **Check:** on `https://jobbear.org/login`, "Continue with Google" with the email of an
+   account you already have opens that same account.
+
 ## 6. Forwarding inbox (in.jobbear.org)
 
 Each account gets a private address like `u-k7m2xq9prt4h@in.jobbear.org`. Cloudflare Email
@@ -373,13 +392,15 @@ products, keys and webhook secret.
 1. **Sandbox account:** sign up at `https://sandbox.polar.sh/start` and create an organization.
 2. **Access token:** **Settings → Developers → New token** with these scopes: `checkouts:write`,
    `subscriptions:write`, `customer_sessions:write`, `products:read`, `products:write`,
-   `webhooks:read` and `webhooks:write`. Put it in `.env` as `POLAR_ACCESS_TOKEN`, with
+   `webhooks:read`, `webhooks:write`, `discounts:read` and `discounts:write`. Put it in `.env` as `POLAR_ACCESS_TOKEN`, with
    `POLAR_SERVER=sandbox`.
 3. **Products and webhook:** a script makes them, so the ids can't be mixed up. Without
    `--apply` it only prints what it would do:
 
    ```bash
-   cd backend && uv run python -m app.scripts.polar_setup --price-30 12 --price-90 29 \
+   cd backend && uv run python -m app.scripts.polar_setup \
+     --price-30 usd=12 mxn=199 --price-90 usd=29 mxn=499 \
+     --founding-30 usd=9 mxn=149 --founding-90 usd=19 mxn=329 \
      --webhook-url https://api.jobbear.org/billing/webhooks/polar --apply
    ```
 
@@ -387,13 +408,20 @@ products, keys and webhook secret.
    90 days for automatic renewal) and a webhook with the events `order.paid`, `order.refunded`,
    `subscription.created`, `subscription.updated` and `subscription.revoked`. Then it prints the
    settings for step 5. Running it again reuses what is already there.
+
+   Buyers in Mexico can see and pay pesos, tax included; everyone else pays dollars. The website asks
+   Cloudflare for the visitor's country and opens the checkout in the currency it showed. **Run
+   the script before deploying a version that sells in a new currency:** Polar refuses a checkout
+   in a currency the product has no price for. Pesos are switched off until `PESOS_ON_SALE` in
+   `frontend/src/lib/currency.ts` is `true`. A change of price also goes in
+   `frontend/src/lib/passes.ts`.
 4. **Polar settings:** keep **Prevent trial abuse** off: JobBear uses Polar's trial to delay the
    first charge until the user's paid days run out, and that setting would charge at once. In the
    **Customer Portal** settings, turn off changing plans and pausing: JobBear handles neither.
-   **Founding price (optional):** the first 50 buyers get their first pass for less. In **Catalog →
-   Discounts**, create one fixed-amount discount per pass, limited to that one-time product, with
-   no code: $3 off the Hunt Pass and $10 off the Season Pass. Leave Polar's redemption limits
-   empty. JobBear counts the 50 and allows one per account; a second limit in Polar would show
+   **Founding price (optional):** the first 50 buyers get their first pass for less. The two
+   `--founding` options above create one discount per pass, without a code; leave them out for no
+   founding price. Polar locks a discount once somebody has used it, so to change one the script
+   makes a new one: copy its new id to Railway. Don't add redemption limits in Polar. JobBear counts the 50 and allows one per account; a second limit in Polar would show
    someone the price and then refuse their payment. When all 50 are sold, the Billing tab goes back
    to the full price by itself, but the landing page has to be edited (`pages/Landing.tsx`).
 5. **Railway variables** (it redeploys):

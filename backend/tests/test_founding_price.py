@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models import PassPurchase, User
 from app.services import billing
-from app.services.billing import PassKind, apply_order_event, billing_status, start_checkout
+from app.services.billing import Buyer, PassKind, apply_order_event, billing_status, start_checkout
 from tests.test_billing import FakeProvider, billing_on, make_user, now, paid, refund
 
 __all__ = ["billing_on"]  # the autouse fixture that puts passes on sale
@@ -24,7 +24,7 @@ def founding_on(billing_on: None, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def discount_at_checkout(db: Session, user: User, kind: PassKind = PassKind.PASS_30) -> Any:
     provider: Any = FakeProvider()
-    start_checkout(db, provider, user, kind, settings)
+    start_checkout(db, provider, user, kind, settings, Buyer())
     return provider.calls[0]["discount_id"]
 
 

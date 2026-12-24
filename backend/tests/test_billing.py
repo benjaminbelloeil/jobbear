@@ -15,6 +15,7 @@ from app.config import settings
 from app.main import app
 from app.models import Email, PassPurchase, PassRenewal, User
 from app.services.billing import (
+    Buyer,
     OrderEvent,
     OrderNotRecordedError,
     PauseError,
@@ -290,6 +291,20 @@ def test_billing_status_shows_the_trial(client: TestClient, user: User) -> None:
     assert body["state"] == "trial"
     assert body["can_buy"] is True
     assert body["purchases"] == []
+
+
+@pytest.mark.parametrize("path", ["/billing/checkout", "/billing/auto-renew"])
+def test_checkout_passes_on_the_currency_and_a_public_ip(
+    client: TestClient, user: User, fake_provider: FakeProvider, path: str
+) -> None:
+    pesos = {"kind": "pass_30", "currency": "mxn"}
+    assert client.post(path, json=pesos, headers={"X-Real-IP": "189.203.0.1"}).status_code == 200
+    assert client.post(path, json=pesos, headers={"X-Real-IP": "10.0.0.7"}).status_code == 200
+    assert client.post(path, json={"kind": "pass_30"}).status_code == 200
+    assert client.post(path, json={**pesos, "currency": "eur"}).status_code == 422
+
+    buyers = [call["buyer"] for call in fake_provider.calls]
+    assert buyers == [Buyer("mxn", "189.203.0.1"), Buyer("mxn"), Buyer("usd")]
 
 
 def test_checkout_returns_the_providers_url(

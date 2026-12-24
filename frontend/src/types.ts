@@ -132,6 +132,17 @@ export interface MagicLinkSent {
   delivery: 'email' | 'log'
 }
 
+/** GET /auth/methods: ways to sign in besides the email link. */
+export interface SignInMethods {
+  google: boolean
+}
+
+/** POST /auth/google/start (auth/googleSignIn.ts says what `flow` is for). */
+export interface GoogleStart {
+  url: string
+  flow: string
+}
+
 export interface TokenResponse {
   access_token: string
   token_type: string

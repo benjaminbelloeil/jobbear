@@ -3,12 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { api, ApiError, tokenStorage } from '../api/client'
+import { remembered } from '../auth/googleSignIn'
 import { announceSignIn } from '../auth/signInHandoff'
-import BearMark from '../components/BearMark'
-import Icon from '../components/Icon'
+import SignInShell, { SignInProblem, SigningIn } from '../components/SignInShell'
 import { isDemo } from '../mode'
 import type { TokenResponse } from '../types'
-import { REMEMBER_KEY } from './Login'
 
 // handedOff: the tab you asked for the link in took over (see auth/signInHandoff.ts).
 type Outcome = 'working' | 'handedOff' | 'invalid' | 'network' | 'storage'
@@ -29,14 +28,6 @@ const MESSAGE: Record<
     title: 'Your browser blocked sign-in',
     body: 'JobBear needs site storage to keep you signed in. Allow it, then ask for a new link.',
   },
-}
-
-function remembered(): boolean {
-  try {
-    return localStorage.getItem(REMEMBER_KEY) === '1'
-  } catch {
-    return false
-  }
 }
 
 /**
@@ -92,40 +83,24 @@ export default function VerifySignIn() {
   }, [token, navigate, queryClient])
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-birch px-5">
-      <div className="w-full max-w-md text-center">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-birch-50 ring-1 ring-birch-200">
-          <BearMark size={40} />
-        </span>
-        {outcome === 'working' ? (
-          <p className="mt-6 text-lg text-bark-700" role="status">
-            Signing you in…
+    <SignInShell>
+      {outcome === 'working' ? (
+        <SigningIn />
+      ) : outcome === 'handedOff' ? (
+        <div role="status" className="mt-6">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-balance">
+            You’re signed in
+          </h1>
+          <p className="mt-2 text-bark-700">
+            JobBear is open in your other tab. You can close this one.
           </p>
-        ) : outcome === 'handedOff' ? (
-          <div role="status" className="mt-6">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-balance">
-              You’re signed in
-            </h1>
-            <p className="mt-2 text-bark-700">
-              JobBear is open in your other tab. You can close this one.
-            </p>
-            <Link to="/dashboard" replace className="btn-ghost mt-6">
-              Continue in this tab
-            </Link>
-          </div>
-        ) : (
-          <div role="alert" className="mt-6">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-balance">
-              {MESSAGE[outcome].title}
-            </h1>
-            <p className="mt-2 text-bark-700">{MESSAGE[outcome].body}</p>
-            <Link to="/login" className="btn-primary mt-6">
-              Get a new link
-              <Icon name="arrowRight" size={16} />
-            </Link>
-          </div>
-        )}
-      </div>
-    </main>
+          <Link to="/dashboard" replace className="btn-ghost mt-6">
+            Continue in this tab
+          </Link>
+        </div>
+      ) : (
+        <SignInProblem {...MESSAGE[outcome]} action="Get a new link" />
+      )}
+    </SignInShell>
   )
 }

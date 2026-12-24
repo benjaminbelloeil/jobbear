@@ -8,6 +8,7 @@ import { errorMessage } from '../lib/apiErrors'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
 import type { Billing, PassKind } from '../types'
+import { useCurrency } from './useCurrency'
 import { fromApiOrDemo } from './demoQuery'
 
 /** After a checkout, how often to ask "has the payment landed?" (the webhook can lag). */
@@ -56,13 +57,14 @@ export function hasPurchaseSince(billing: Billing | undefined, since: number): b
  */
 export function useCheckout() {
   const queryClient = useQueryClient()
+  const currency = useCurrency()
   return useMutation({
     mutationFn: async (kind: PassKind) => {
       if (isDemo()) {
         demoApi.buyPass(kind)
         return null
       }
-      const { url } = await api.post<{ url: string }>('/billing/checkout', { kind })
+      const { url } = await api.post<{ url: string }>('/billing/checkout', { kind, currency })
       return url
     },
     onSuccess: (url) => {
@@ -101,13 +103,14 @@ export function useBuyPass() {
  */
 export function useStartAutoRenew() {
   const queryClient = useQueryClient()
+  const currency = useCurrency()
   return useMutation({
     mutationFn: async (kind: PassKind) => {
       if (isDemo()) {
         demoApi.startAutoRenew(kind)
         return null
       }
-      const { url } = await api.post<{ url: string }>('/billing/auto-renew', { kind })
+      const { url } = await api.post<{ url: string }>('/billing/auto-renew', { kind, currency })
       return url
     },
     onSuccess: (url) => {

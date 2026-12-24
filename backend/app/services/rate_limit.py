@@ -8,6 +8,7 @@ import ipaddress
 import threading
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
+from ipaddress import IPv4Address, IPv6Address
 
 from fastapi import Request
 
@@ -15,20 +16,30 @@ from fastapi import Request
 MAX_TRACKED = 10_000
 
 
+def visitor_ip(request: Request) -> IPv4Address | IPv6Address | None:
+    """The caller's IP address, or None if it can't be read.
+
+    `X-Real-IP` is set by Railway's proxy, which every request to the hosted API passes
+    through. Without that proxy a caller could invent the header, so never trust it for
+    more than a limit or a hint.
+    """
+    raw = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
+    try:
+        return ipaddress.ip_address(raw.strip())
+    except ValueError:
+        return None
+
+
 def visitor_key(request: Request) -> str:
     """Who is calling: their IP address, or their /64 network for IPv6.
 
-    `X-Real-IP` is set by Railway's proxy, which every request to the hosted API passes
-    through. Without that proxy a caller could invent the header; the per-address and daily
-    limits (services.magic_link) don't depend on it.
+    The per-address and daily limits (services.magic_link) don't depend on it.
 
     One home IPv6 connection owns a whole /64 (2^64 addresses), so counting single IPv6
     addresses would limit nobody.
     """
-    raw = request.headers.get("x-real-ip") or (request.client.host if request.client else "")
-    try:
-        address = ipaddress.ip_address(raw.strip())
-    except ValueError:
+    address = visitor_ip(request)
+    if address is None:
         return "unknown"
     if address.version == 6:
         return str(ipaddress.ip_network((address, 64), strict=False))

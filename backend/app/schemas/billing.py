@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict
 # access_until. paused: a pass with its days kept for later. free: by hand only.
 AccessState = Literal["unlimited", "trial", "pass", "paused", "free"]
 PassKindName = Literal["pass_30", "pass_90"]
+# Each needs a price on all four Polar products (scripts/polar_setup.py).
+PassCurrency = Literal["usd", "mxn"]
 # on: the next charge is coming. canceled: turned off, can be turned back on until the
 # period ends. payment_failed: the last charge failed and is being retried.
 RenewalState = Literal["on", "canceled", "payment_failed"]
@@ -70,6 +72,8 @@ class BillingRead(BaseModel):
 
 class CheckoutRequest(BaseModel):
     kind: PassKindName
+    # The currency the page showed the price in, so checkout charges what the buyer saw.
+    currency: PassCurrency = "usd"
 
 
 class PauseUpdate(BaseModel):

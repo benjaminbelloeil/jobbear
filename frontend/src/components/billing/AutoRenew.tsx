@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { useCurrency } from '../../hooks/useCurrency'
 import { useBillingPortal, useSetAutoRenew, useStartAutoRenew } from '../../hooks/useBilling'
 import { errorMessage } from '../../lib/apiErrors'
 import { money, TAX_ADDED_IN } from '../../lib/money'
@@ -55,6 +56,7 @@ function TurnOn({ billing }: { billing: Billing }) {
   const [now] = useState(() => Date.now())
   const [kind, setKind] = useState<PassKind>(billing.purchases[0]?.kind ?? 'pass_30')
   const start = useStartAutoRenew()
+  const currency = useCurrency()
   const first = firstChargeDate(billing, now)
   // On success the browser is leaving for the payment page, so stay busy until it does.
   const busy = start.isPending || Boolean(start.data)
@@ -84,7 +86,7 @@ function TurnOn({ billing }: { billing: Billing }) {
                 <span className="text-sm">
                   <span className="block font-semibold">Every {pass.days} days</span>
                   <span className="block text-bark-500">
-                    {PASS_PRICES[pass.kind].listed} each time
+                    {PASS_PRICES[currency][pass.kind].listed} each time
                   </span>
                 </span>
               </label>
@@ -147,7 +149,9 @@ function Manage({ billing, renewal }: { billing: Billing; renewal: Renewal }) {
             <div>
               <dt className="text-bark-500">Amount</dt>
               <dd className="mt-0.5 font-semibold tabular-nums">{price}</dd>
-              <dd className="mt-0.5 text-bark-500">Plus tax in {TAX_ADDED_IN}</dd>
+              {renewal.currency !== 'mxn' && (
+                <dd className="mt-0.5 text-bark-500">Plus tax in {TAX_ADDED_IN}</dd>
+              )}
             </div>
             <div>
               <dt className="text-bark-500">Adds</dt>

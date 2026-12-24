@@ -34,6 +34,7 @@ import httpx
 
 from app.config import Settings
 from app.services.billing import (
+    Buyer,
     InvalidWebhookError,
     OrderEvent,
     PaymentProviderError,
@@ -41,6 +42,8 @@ from app.services.billing import (
 )
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_BUYER = Buyer()
 
 API_URLS = {
     "sandbox": "https://sandbox-api.polar.sh",
@@ -78,6 +81,7 @@ class PolarProvider:
         success_url: str,
         first_charge_in_days: int = 0,
         discount_id: str | None = None,
+        buyer: Buyer = DEFAULT_BUYER,
     ) -> str:
         """Open a checkout and return the URL of Polar's payment page.
 
@@ -94,7 +98,12 @@ class PolarProvider:
             "metadata": {"user_id": user_id},
             # Polar swaps {CHECKOUT_ID} for the real id when it sends the buyer back.
             "success_url": success_url,
+            # Said outright, not left to Polar's guess from the IP: the two could disagree,
+            # and then the buyer would be charged something else than the page showed.
+            "currency": buyer.currency,
         }
+        if buyer.ip:
+            body["customer_ip_address"] = buyer.ip
         if discount_id:
             body["discount_id"] = discount_id
             # The buyer can't swap it for a code of their own.
