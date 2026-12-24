@@ -1,9 +1,20 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 
 import { api } from '../api/client'
-import { leaveForGoogle } from '../auth/googleSignIn'
+import { leaveForGoogle, withAccount } from '../auth/googleSignIn'
 import { isDemo } from '../mode'
 import type { GoogleStart, SignInMethods } from '../types'
+
+/** Marks the way you signed in last time on this browser. */
+export function LastUsed({ onDark = false }: { onDark?: boolean }) {
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-xs font-medium ${onDark ? 'bg-birch/15 text-birch-50' : 'bg-honey-50 text-bark-700 ring-1 ring-honey/40 ring-inset'}`}
+    >
+      Last used
+    </span>
+  )
+}
 
 /** Google's own mark. Its brand rules ask for these colors, so it is the one non-honey accent. */
 function GoogleMark() {
@@ -29,13 +40,21 @@ function GoogleMark() {
   )
 }
 
-/** "Continue with Google". Renders nothing until the server says it has a Google client. */
+/**
+ * "Continue with Google". Renders nothing until the server says it has a Google client, unless
+ * `usedLast`: this browser signed in with it before, so it shows at once and nothing jumps.
+ */
 export default function GoogleButton({
   onLeave,
   onError,
+  usedLast = false,
+  email = null,
 }: {
   onLeave: () => void
   onError: (error: unknown) => void
+  usedLast?: boolean
+  /** The Google account to open, when this browser remembers one. */
+  email?: string | null
 }) {
   const methods = useQuery({
     queryKey: ['sign-in-methods'],
@@ -50,12 +69,13 @@ export default function GoogleButton({
       }),
     onSuccess: (begun) => {
       onLeave()
-      if (!leaveForGoogle(begun)) onError(new Error('Storage is blocked'))
+      const url = email ? withAccount(begun.url, email) : begun.url
+      if (!leaveForGoogle({ ...begun, url })) onError(new Error('Storage is blocked'))
     },
     onError,
   })
 
-  if (!methods.data?.google) return null
+  if (!(methods.data?.google ?? (usedLast && methods.isPending))) return null
   return (
     <button
       type="button"
@@ -68,6 +88,7 @@ export default function GoogleButton({
     >
       <GoogleMark />
       {start.isPending ? 'Opening Google…' : 'Continue with Google'}
+      {usedLast && !start.isPending && <LastUsed />}
     </button>
   )
 }

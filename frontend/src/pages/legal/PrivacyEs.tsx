@@ -287,9 +287,10 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         JobBear no usa cookies ni herramientas de analítica. Guarda algunas cosas en el
-        almacenamiento de tu navegador: tu sesión, si quieres mantenerla abierta, preferencias de
-        diseño como la barra lateral contraída y qué avisos cerraste. Las páginas de pago de Polar
-        pueden usar sus propias cookies.
+        almacenamiento de tu navegador: tu sesión, si quieres mantenerla abierta, cómo entraste la
+        última vez (con tu correo, si elegiste mantener la sesión abierta), preferencias de diseño
+        como la barra lateral contraída y qué avisos cerraste. Las páginas de pago de Polar pueden
+        usar sus propias cookies.
       </p>
     ),
   },

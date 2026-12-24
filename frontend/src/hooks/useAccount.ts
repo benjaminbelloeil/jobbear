@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, tokenStorage } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import { lastSignIn } from '../auth/lastSignIn'
 import { saveFile } from '../lib/saveFile'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
@@ -60,6 +61,7 @@ export function useDeleteAccount() {
       api.post<void>('/account/delete', { confirm_email: confirmEmail }),
     onSuccess: () => {
       tokenStorage.clear()
+      lastSignIn.forget() // no account left to come back to
       queryClient.clear()
       window.location.replace('/')
     },

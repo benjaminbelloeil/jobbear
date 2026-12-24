@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 
 import { tokenStorage } from '../api/client'
 import { REMEMBER_KEY } from '../auth/googleSignIn'
+import { LAST_SIGN_IN_KEY } from '../auth/lastSignIn'
 import { announceSignIn } from '../auth/signInHandoff'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
 import Login from './Login'
@@ -43,6 +44,63 @@ describe('Login', () => {
     renderLogin()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: 'Continue with Google' })).toBeNull()
+  })
+
+  describe('on a browser that signed in before', () => {
+    const remember = (method: string, email: string | null) => {
+      localStorage.setItem(LAST_SIGN_IN_KEY, JSON.stringify({ method, email }))
+      localStorage.setItem(REMEMBER_KEY, '1')
+    }
+
+    it('fills in the email, so one click sends the link', async () => {
+      remember('email', 'me@example.com')
+      const fetchMock = mockFetch({ 'POST /auth/magic-link': SENT })
+      renderLogin()
+
+      expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+      expect(screen.getByRole('checkbox')).toBeChecked()
+      fireEvent.click(screen.getByRole('button', { name: /Email me a sign-in link.*Last used/ }))
+
+      await screen.findByRole('heading', { name: 'Check your email' })
+      expect(JSON.parse(String(linkRequest(fetchMock)?.body))).toEqual({ email: 'me@example.com' })
+    })
+
+    it('puts Google first when that was the last way in', async () => {
+      remember('google', 'me@example.com')
+      mockFetch({ 'GET /auth/methods': { body: { google: true } } })
+      renderLogin()
+
+      const google = screen.getByRole('button', { name: /Continue with Google.*Last used/ })
+      const email = screen.getByLabelText('Email')
+      expect(google.compareDocumentPosition(email)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+
+    it('forgets the address with "Not you?"', () => {
+      remember('email', 'me@example.com')
+      mockFetch({})
+      renderLogin()
+      fireEvent.click(screen.getByRole('button', { name: 'Not you?' }))
+
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+      expect(screen.getByLabelText('Email')).toHaveValue('')
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+      expect(localStorage.getItem(LAST_SIGN_IN_KEY)).toBeNull()
+    })
+
+    it('names no one when only the method was kept', () => {
+      remember('email', null)
+      mockFetch({})
+      renderLogin()
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Not you?' })).toBeNull()
+    })
+
+    it('ignores a damaged note', () => {
+      localStorage.setItem(LAST_SIGN_IN_KEY, '{oops')
+      mockFetch({})
+      renderLogin()
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+    })
   })
 
   it('says so when Google sign-in can’t start', async () => {

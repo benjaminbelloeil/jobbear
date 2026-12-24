@@ -4,7 +4,8 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
 import type { LoginRedirectState } from '../auth/RequireAuth'
-import { saveRemember } from '../auth/googleSignIn'
+import { remembered, saveRemember } from '../auth/googleSignIn'
+import { lastSignIn, useLastSignIn } from '../auth/lastSignIn'
 import { listenForSignIn, sessionReadableSoon } from '../auth/signInHandoff'
 import useToken from '../auth/useToken'
 import { isDemo } from '../mode'
@@ -12,7 +13,7 @@ import type { MagicLinkSent } from '../types'
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import LoginShowcase from '../components/LoginShowcase'
 import BearMark from '../components/BearMark'
-import GoogleButton from '../components/GoogleButton'
+import GoogleButton, { LastUsed } from '../components/GoogleButton'
 import Icon, { type IconName } from '../components/Icon'
 
 // Fixed positions (not random) so the panel looks the same on every visit and in tests.
@@ -80,6 +81,16 @@ function destinationFrom(state: unknown): string {
   return `${from.pathname}${from.search ?? ''}${from.hash ?? ''}`
 }
 
+function OrDivider() {
+  return (
+    <div className="my-5 flex items-center gap-3 text-xs text-bark-500">
+      <span className="h-px flex-1 bg-birch-200" />
+      or
+      <span className="h-px flex-1 bg-birch-200" />
+    </div>
+  )
+}
+
 export default function Login() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -90,8 +101,12 @@ export default function Login() {
   const isNew = new URLSearchParams(location.search).has('new')
 
   // The form's own state (controlled inputs).
-  const [email, setEmail] = useState('')
-  const [remember, setRemember] = useState(false)
+  // Coming back on a browser you've used before: your email is filled in, the way you signed
+  // in last time comes first, and "Keep me signed in" is as you left it.
+  const known = useLastSignIn()
+  const last = isNew || isDemo() ? null : known
+  const [email, setEmail] = useState(last?.email ?? '')
+  const [remember, setRemember] = useState(remembered)
   // Set once the link has been requested: the card then says where to look.
   const [sent, setSent] = useState<{ to: string; delivery: MagicLinkSent['delivery'] } | null>(null)
   // Your email link signed you in in another tab, but this tab can't read that session
@@ -162,6 +177,20 @@ export default function Login() {
 
   // Signed in (just now, or from an earlier visit): go where the user was heading.
   if (token && !isDemo()) return <Navigate to={destination} replace />
+
+  const choosing = !sent && !signedInElsewhere
+  const googleFirst = choosing && last?.method === 'google'
+  const google = (
+    <GoogleButton
+      usedLast={last?.method === 'google'}
+      email={last?.method === 'google' ? last.email : null}
+      onLeave={() => saveRemember(remember)}
+      onError={(failure) => {
+        setError(toSignInError(failure))
+        setShaking(true)
+      }}
+    />
+  )
 
   // While an error shows, both inputs point at it, so a screen reader reads it with the field.
   const describedBy = error ? ERROR_ID : undefined
@@ -277,7 +306,9 @@ export default function Login() {
                       ? 'Check your email'
                       : isNew
                         ? 'Start free'
-                        : 'Sign in'}
+                        : last?.email
+                          ? 'Welcome back'
+                          : 'Sign in'}
                 </h1>
                 {/* One line either way, so the card never moves when the warning appears. */}
                 {/* Screen readers: an always-present live region announces each new error
@@ -303,10 +334,19 @@ export default function Login() {
                     'Your sign-in link is on its way.'
                   ) : isNew ? (
                     'Free to track by hand. No card needed.'
+                  ) : googleFirst ? (
+                    'Use Google, or get a link by email.'
                   ) : (
                     'No password: we email you a link.'
                   )}
                 </p>
+
+                {googleFirst && (
+                  <div className="mt-7">
+                    {google}
+                    <OrDivider />
+                  </div>
+                )}
 
                 {signedInElsewhere ? (
                   <div className="form-in mt-7 space-y-4 text-center" style={order(2)}>
@@ -366,7 +406,7 @@ export default function Login() {
                   </div>
                 ) : (
                   <form
-                    className="form-in mt-7 space-y-5"
+                    className={`form-in space-y-5 ${googleFirst ? '' : 'mt-7'}`}
                     style={order(2)}
                     // preventDefault inside: Enter must never do a native GET with the password in the URL.
                     onSubmit={handleSubmit}
@@ -387,29 +427,46 @@ export default function Login() {
                       if (!event.currentTarget.contains(event.relatedTarget)) setField(null)
                     }}
                   >
-                    <label className="block" style={order(0)}>
-                      <span className="label">Email</span>
-                      <span className="field-group mt-1.5">
-                        <Icon name="mail" size={16} className="field-icon" />
-                        <input
-                          type="email"
-                          name="email"
-                          autoComplete="email"
-                          placeholder="you@example.com"
-                          required
-                          value={email}
-                          onChange={(event) => {
-                            setEmail(event.target.value)
-                            // How far along the email you are, for the bear's eyes.
-                            setLook(Math.min(1, event.target.value.length / 28))
+                    <div className="relative" style={order(0)}>
+                      <label className="block">
+                        <span className="label">Email</span>
+                        <span className="field-group mt-1.5">
+                          <Icon name="mail" size={16} className="field-icon" />
+                          <input
+                            type="email"
+                            name="email"
+                            autoComplete="email"
+                            placeholder="you@example.com"
+                            required
+                            value={email}
+                            onChange={(event) => {
+                              setEmail(event.target.value)
+                              // How far along the email you are, for the bear's eyes.
+                              setLook(Math.min(1, event.target.value.length / 28))
+                            }}
+                            aria-invalid={error === 'email' || undefined}
+                            aria-describedby={describedBy}
+                            className="field"
+                            onFocus={() => setField('email')}
+                          />
+                        </span>
+                      </label>
+                      {last?.email && (
+                        <button
+                          type="button"
+                          className="absolute -top-1 right-0 rounded-control py-1 text-sm text-bark-700 underline underline-offset-4 hover:text-bark"
+                          onClick={() => {
+                            lastSignIn.forget()
+                            setEmail('')
+                            setRemember(false)
+                            saveRemember(false)
+                            setLook(0)
                           }}
-                          aria-invalid={error === 'email' || undefined}
-                          aria-describedby={describedBy}
-                          className="field"
-                          onFocus={() => setField('email')}
-                        />
-                      </span>
-                    </label>
+                        >
+                          Not you?
+                        </button>
+                      )}
+                    </div>
                     {/* Ticked: the session goes in localStorage and survives closing the browser.
                         Unticked: sessionStorage, so closing the browser signs you out. The choice
                         is applied on /auth/verify, when the link is opened. */}
@@ -444,59 +501,20 @@ export default function Login() {
                         : isNew
                           ? 'Email me a link to start'
                           : 'Email me a sign-in link'}
+                      {last?.method === 'email' && !login.isPending && <LastUsed onDark />}
                       <Icon
                         name="arrowRight"
                         size={16}
                         className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
                       />
                     </button>
-                    <p className="text-xs leading-relaxed text-bark-500" style={order(4)}>
-                      By signing in, you agree to the{' '}
-                      <Link to="/terms" className="text-bark underline underline-offset-4">
-                        terms
-                      </Link>
-                      . The{' '}
-                      <Link to="/privacy" className="text-bark underline underline-offset-4">
-                        privacy policy
-                      </Link>{' '}
-                      says what JobBear keeps.{' '}
-                      <span lang="es">
-                        En español:{' '}
-                        <Link to="/terminos" className="text-bark underline underline-offset-4">
-                          términos
-                        </Link>{' '}
-                        y{' '}
-                        <Link to="/privacidad" className="text-bark underline underline-offset-4">
-                          aviso de privacidad
-                        </Link>
-                        .
-                      </span>
-                    </p>
                   </form>
                 )}
 
+                {!googleFirst && <OrDivider />}
+                {choosing && !googleFirst && <div className="mb-3 empty:hidden">{google}</div>}
                 <div
-                  className="my-5 flex items-center gap-3 text-xs text-bark-500"
-                  style={order(3)}
-                >
-                  <span className="h-px flex-1 bg-birch-200" />
-                  or
-                  <span className="h-px flex-1 bg-birch-200" />
-                </div>
-
-                {!sent && !signedInElsewhere && (
-                  <div className="mb-3 empty:hidden" style={order(4)}>
-                    <GoogleButton
-                      onLeave={() => saveRemember(remember)}
-                      onError={(failure) => {
-                        setError(toSignInError(failure))
-                        setShaking(true)
-                      }}
-                    />
-                  </div>
-                )}
-                <div
-                  className={`grid gap-3 ${isDemo() || DEMO_URL ? 'grid-cols-2' : 'grid-cols-1'}`}
+                  className={`grid gap-3 ${googleFirst ? 'mt-5' : ''} ${isDemo() || DEMO_URL ? 'grid-cols-2' : 'grid-cols-1'}`}
                   style={order(4)}
                 >
                   {/* The demo is its own build. Inside it, this opens the app; in a real build it
@@ -527,8 +545,47 @@ export default function Login() {
             </div>
           </div>
 
+          {/* Under the card, so it covers every way in: the link, Google and signing up. */}
+          {choosing && (
+            <div className="mt-5 space-y-1 text-center text-xs leading-relaxed text-bark-500">
+              <p className="text-balance">
+                By continuing, you agree to the{' '}
+                <Link
+                  to="/terms"
+                  className="text-bark-700 underline underline-offset-4 hover:text-bark"
+                >
+                  terms
+                </Link>
+                . See the{' '}
+                <Link
+                  to="/privacy"
+                  className="text-bark-700 underline underline-offset-4 hover:text-bark"
+                >
+                  privacy policy
+                </Link>
+                .
+              </p>
+              <p lang="es">
+                <Link
+                  to="/terminos"
+                  className="text-bark-700 underline underline-offset-4 hover:text-bark"
+                >
+                  Términos
+                </Link>{' '}
+                y{' '}
+                <Link
+                  to="/privacidad"
+                  className="text-bark-700 underline underline-offset-4 hover:text-bark"
+                >
+                  aviso de privacidad
+                </Link>{' '}
+                en español.
+              </p>
+            </div>
+          )}
+
           <footer
-            className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-bark-500"
+            className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-bark-500"
             style={order(1)}
           >
             <a

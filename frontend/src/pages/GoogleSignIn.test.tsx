@@ -1,7 +1,8 @@
 import { screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 
-import { leaveForGoogle, REMEMBER_KEY } from '../auth/googleSignIn'
+import { leaveForGoogle, REMEMBER_KEY, withAccount } from '../auth/googleSignIn'
+import { lastSignIn } from '../auth/lastSignIn'
 import { mockFetch, renderWithProviders } from '../test/utils'
 import GoogleSignIn from './GoogleSignIn'
 
@@ -35,7 +36,21 @@ describe('GoogleSignIn', () => {
       flow: 'signed-note',
     })
     expect(localStorage.getItem('jobbear.token')).toBe('jwt-123')
+    expect(lastSignIn.get()?.method).toBe('google')
     expect(sessionStorage.getItem('jobbear.google-flow')).toBeNull()
+  })
+
+  it('opens Google on the remembered account, without the account list', () => {
+    const url = new URL(
+      withAccount(
+        'https://accounts.google.com/x?state=s&prompt=select_account',
+        'me+a@example.com',
+      ),
+    )
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      state: 's',
+      login_hint: 'me+a@example.com',
+    })
   })
 
   it('says so when you cancel on Google’s page', async () => {

@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { api, ApiError, tokenStorage } from '../api/client'
 import { remembered } from '../auth/googleSignIn'
+import { lastSignIn } from '../auth/lastSignIn'
 import { announceSignIn } from '../auth/signInHandoff'
 import SignInShell, { SignInProblem, SigningIn } from '../components/SignInShell'
 import { isDemo } from '../mode'
@@ -72,6 +73,7 @@ export default function VerifySignIn() {
           setOutcome('storage')
           return
         }
+        void lastSignIn.save('email')
         return announceSignIn().then((pickedUp) => {
           if (pickedUp) setOutcome('handedOff')
           else navigate('/dashboard', { replace: true })
