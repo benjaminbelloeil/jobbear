@@ -42,6 +42,8 @@ describe('ForwardingGuide', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Outlook/ }))
     expect(setup()).toHaveTextContent('Press Add rule')
     expect(setup()).not.toHaveTextContent('Add new rule')
+    openStep('Forward the matches')
+    expect(setup()).toHaveTextContent('Sign in and verify your account')
   })
 
   it('walks through one step at a time and moves the focus along', () => {

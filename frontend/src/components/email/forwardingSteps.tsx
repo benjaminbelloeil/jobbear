@@ -293,6 +293,10 @@ export function stepsFor(
           </>,
           <>Paste the address below and press Enter.</>,
           <>
+            If Outlook says <On>Sign in and verify your account</On>, press <On>Sign in</On> and
+            finish the check in the window that opens. <On>Save</On> stays gray until then.
+          </>,
+          <>
             Press <On>Save</On> at the bottom right. Your own copy stays in your inbox.
           </>,
         ],
