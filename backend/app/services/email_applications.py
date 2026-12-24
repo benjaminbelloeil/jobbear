@@ -67,6 +67,28 @@ POSTING_HOSTS = (
     "jobs.smartrecruiters.com",
     "apply.workable.com",
 )
+# A job's page anywhere else is recognised by its address: a word like these, and an id.
+_JOB_WORDS = frozenset(
+    [
+        "job",
+        "jobs",
+        "career",
+        "careers",
+        "position",
+        "positions",
+        "opening",
+        "openings",
+        "vacancy",
+        "vacancies",
+        "posting",
+        "postings",
+        "requisition",
+        "requisitions",
+    ]
+)
+_JOB_ID = re.compile(r"[0-9]{5,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
+_LINKEDIN_JOBS = "https://www.linkedin.com/jobs/view/"
+_LINKEDIN_JOB = re.compile(r"(?:/comm)?/jobs/view/(?:[^/]*-)?([0-9]+)/?$")
 JOB_BOARDS = frozenset({"indeed.com", "glassdoor.com", "wellfound.com"})
 # Endings that differ between how people and emails write one company's name.
 _LEGAL_ENDINGS = ("inc", "llc", "ltd", "gmbh", "ag", "corp", "corporation")
@@ -166,13 +188,39 @@ def _source(sender: str) -> ApplicationSource:
     return ApplicationSource.COMPANY_SITE
 
 
+def tidy_link(url: str) -> str:
+    """A LinkedIn job link without its tracking codes, which are tied to the user's account."""
+    parts = urlsplit(url)
+    job = _LINKEDIN_JOB.match(parts.path)
+    if job and "linkedin.com" in candidate_domains(parts.hostname or ""):
+        return f"{_LINKEDIN_JOBS}{job[1]}/"
+    return url
+
+
+def on_posting_site(url: str) -> bool:
+    """A job on a site where every link of this shape is one: /<company>/<job>."""
+    parts = urlsplit(url)
+    # The company's own page there is not a posting.
+    return parts.hostname in POSTING_HOSTS and len(parts.path.strip("/").split("/")) >= 2
+
+
+def looks_like_posting(url: str) -> bool:
+    """A job's page on any other site: the address talks about jobs and carries a job's id."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if "linkedin.com" in candidate_domains(host):
+        return _LINKEDIN_JOB.match(parts.path) is not None
+    words = {host.split(".")[0], *parts.path.lower().split("/")}
+    return bool(words & _JOB_WORDS) and _JOB_ID.search(parts.path) is not None
+
+
 def _posting_link(links: list[str]) -> str | None:
-    for link in links:
-        parts = urlsplit(link)
-        # At least /<company>/<job>: the company's own page is not a posting.
-        if parts.hostname in POSTING_HOSTS and len(parts.path.strip("/").split("/")) >= 2:
-            return link if len(link) <= 1000 else None
-    return None
+    """The posting to keep on a new application. An unknown site is only shown as a link."""
+    posting = next((link for link in links if on_posting_site(link)), None)
+    if posting is None:
+        tidied = map(tidy_link, links)
+        posting = next((link for link in tidied if link.startswith(_LINKEDIN_JOBS)), None)
+    return posting if posting and len(posting) <= 1000 else None
 
 
 def add_application(

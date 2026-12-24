@@ -2,7 +2,8 @@
 
 Emails are full of other links (logos, social pages, help pages), so a link is shown when its
 site says what it is. Test and interview invites often use a link of the company's own, so
-those emails also show a few links nobody can name.
+those emails also show a few links nobody can name. A job's page is recognised on any site by
+its address (email_applications.looks_like_posting): an ad often leads to a hiring tool.
 
 The site is matched on the whole domain: calendly.com.evil.example is not Calendly.
 """
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.integrations.matching import ASSESSMENT_SITES, candidate_domains
 from app.models import CalendarEventKind, Email, EmailClassification
 from app.schemas.email import EmailLinkKind, EmailLinkRead
-from app.services.email_applications import POSTING_HOSTS
+from app.services.email_applications import looks_like_posting, on_posting_site, tidy_link
 
 SCHEDULING_SITES = frozenset(
     {
@@ -58,13 +59,15 @@ def _kind(url: str) -> EmailLinkKind | None:
     parts = urlsplit(url)
     host = (parts.hostname or "").removeprefix("www.")
     sites = set(candidate_domains(host))
-    if not _has_page(parts) or sites & SOCIAL_SITES:
+    if not _has_page(parts):
         return None
+    if sites & SOCIAL_SITES:
+        return "POSTING" if looks_like_posting(url) else None
     if sites & ASSESSMENT_SITES:
         return "ASSESSMENT"
     if sites & (SCHEDULING_SITES | MEETING_SITES):
         return "SCHEDULING"
-    if host in POSTING_HOSTS and len(parts.path.strip("/").split("/")) >= 2:
+    if on_posting_site(url) or looks_like_posting(url):
         return "POSTING"
     return "OTHER"
 
@@ -79,10 +82,16 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
     found: dict[str, EmailLinkRead] = {}
     for email in emails:
         others = 0
-        for url in email.links:
+        guessed = False
+        for url in map(tidy_link, email.links):
             kind = _kind(url)
             if kind is None or url in found:
                 continue
+            if kind == "POSTING" and not on_posting_site(url):
+                # The first is the job the email is about; "similar jobs" come after it.
+                if guessed:
+                    continue
+                guessed = True
             if kind == "OTHER":
                 if email.classification not in INVITES or others == MAX_OTHER_PER_EMAIL:
                     continue

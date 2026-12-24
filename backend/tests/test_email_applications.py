@@ -428,6 +428,54 @@ def test_links_from_an_applications_emails(client: TestClient, db_session: Sessi
     assert response.json()[0]["sender"] == invite.sender
 
 
+@pytest.mark.parametrize(
+    ("link", "shown"),
+    [
+        # The hiring tool behind a LinkedIn ad: a site JobBear has never heard of.
+        ("https://jobs.example.ai/post/b1316606-46fb-4c3d-a4f9-5a2368e88d70?utm_source=x", True),
+        ("https://acme.wd3.myworkdayjobs.com/Careers/job/Berlin/Engineer_R-0012345", True),
+        ("https://careers.example.com/openings/884213-backend-engineer", True),
+        ("https://www.linkedin.com/jobs/view/4506172390/", True),
+        ("https://acme.wd3.myworkdayjobs.com/Careers/userHome/", False),
+        ("https://jobs.example.ai/privacy-policy", False),
+        ("https://blog.example.com/post/20261224", False),
+        ("https://www.linkedin.com/jobs/search/?currentJobId=4506172390", False),
+        ("https://www.linkedin.com/company/12345678", False),
+        ("https://linkedin.com.evil.example/in/sam", False),
+    ],
+)
+def test_a_job_page_on_any_site_is_a_posting_link(
+    client: TestClient, db_session: Session, link: str, shown: bool
+) -> None:
+    store(db_session, links=["https://nimbus.example/about", link])
+    run(db_session, says())
+    (application,) = applications(db_session)
+    links = client.get(f"/applications/{application.id}/links").json()
+    assert [(found["kind"], found["url"]) for found in links] == ([("POSTING", link)] * shown)
+
+
+def test_a_linkedin_job_link_is_kept_without_its_tracking(
+    client: TestClient, db_session: Session
+) -> None:
+    """LinkedIn's email links carry codes tied to the account, and more jobs follow the first."""
+    store(
+        db_session,
+        sender="LinkedIn <jobs-noreply@linkedin.com>",
+        links=[
+            "https://www.linkedin.com/comm/jobs/view/4506172390/?midToken=SECRET&trk=eml",
+            "https://www.linkedin.com/comm/jobs/view/999999999/?trk=similar",
+        ],
+    )
+    run(db_session, says())
+    (application,) = applications(db_session)
+    clean = "https://www.linkedin.com/jobs/view/4506172390/"
+    assert application.job_url == clean
+    # The site doesn't let apps read a posting, so the text stays for the user to paste.
+    assert application.posting_text is None
+    links = client.get(f"/applications/{application.id}/links").json()
+    assert [(link["kind"], link["url"]) for link in links] == [("POSTING", clean)]
+
+
 def test_links_of_someone_elses_application_are_not_found(
     client: TestClient, db_session: Session, other_user: User
 ) -> None:
