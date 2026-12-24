@@ -48,9 +48,12 @@ export default function HistoryBand({ appId, events, upNext, onUndone }: History
   const across = events.length + (upNext ? 1 : 0) <= MAX_ACROSS
   const result = useRef<HTMLParagraphElement>(null)
   const failure = useRef<HTMLParagraphElement>(null)
+  // A ref, because the second half of a double click arrives before isPending is rendered.
+  const sending = useRef(false)
 
   const handleUndo = (event: StatusEvent) => {
-    if (undo.isPending) return
+    if (sending.current) return
+    sending.current = true
     undo.mutate(event.id, {
       onSuccess: () => {
         onUndone?.()
@@ -59,6 +62,9 @@ export default function HistoryBand({ appId, events, upNext, onUndone }: History
       },
       // A 409 refreshes the history, which can take the button away too.
       onError: () => failure.current?.focus(),
+      onSettled: () => {
+        sending.current = false
+      },
     })
   }
 

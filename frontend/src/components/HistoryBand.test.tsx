@@ -83,6 +83,19 @@ describe('HistoryBand', () => {
     // The button may be gone after the refresh, so focus goes to the reason.
     expect(screen.getByRole('alert')).toHaveFocus()
   })
+
+  it('sends one undo for a double click', async () => {
+    const fetchMock = mockFetch({
+      'POST /applications/1/events/2/undo': { body: makeApplication({ status: 'APPLIED' }) },
+    })
+    renderWithProviders(<HistoryBand appId={1} events={[applied, rejected]} />)
+    const button = undoButtons()[0]!
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy'))
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+  })
 })
 
 const page = (
