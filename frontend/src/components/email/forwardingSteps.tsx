@@ -10,7 +10,13 @@ export type Scope = 'keywords' | 'all'
 
 export interface Step {
   title: string
-  body: ReactNode
+  body?: ReactNode
+  /** What to press, in order. */
+  actions?: ReactNode[]
+  /** What to do when the screen looks different, or what not to worry about. */
+  stuck?: ReactNode
+  /** Heading for `stuck`; "If it looks different" unless set. */
+  stuckTitle?: string
   sketch?: Sketch
   /** Text this step asks you to paste. */
   paste?: { text: string; label: string }
@@ -52,31 +58,52 @@ export function stepsFor(
     const start: Step[] = [
       {
         title: 'Add your JobBear address to Gmail',
-        body: (
+        actions: [
           <>
-            On a computer, open Gmail and go to <On>Settings</On>, <On>See all settings</On>, then{' '}
-            <On>Forwarding and POP/IMAP</On>. Press <On>Add a forwarding address</On> and paste this
-            in.
+            On a computer, open Gmail. Press the <On>gear</On> at the top right, then{' '}
+            <On>See all settings</On>.
+          </>,
+          <>
+            Open the <On>Forwarding and POP/IMAP</On> tab.
+          </>,
+          <>
+            Press <On>Add a forwarding address</On>, paste the address below and press <On>Next</On>
+            .
+          </>,
+          <>
+            A small window opens. If Google asks to check it’s you, do that. Then press{' '}
+            <On>Proceed</On>, and <On>OK</On>.
+          </>,
+        ],
+        paste: pasteAddress,
+        stuck: (
+          <>
+            See an empty box and no <On>Add a forwarding address</On> button? Don’t type in it: it
+            forwards your whole inbox. Go back to your inbox and open the settings from the gear
+            again, without reloading the page.
           </>
         ),
-        paste: pasteAddress,
         sketch: {
           path: ['Settings', 'Forwarding and POP/IMAP'],
           rows: [
             { kind: 'button', label: 'Add a forwarding address', hot: true },
             { kind: 'field', label: 'Forwarding address', value: address },
+            { kind: 'button', label: 'Next', hot: true },
           ],
         },
       },
       {
         title: 'Confirm it’s yours',
         live: 'confirm',
-        body: (
+        actions: [
+          <>Wait a moment. Gmail emails a confirmation to JobBear, and a button appears below.</>,
           <>
-            Gmail sends that address a confirmation email. JobBear catches it for you, so there is
-            nothing to look for: the button appears right here.
-          </>
-        ),
+            Press <On>Confirm in Gmail</On>. On the Google page that opens, press <On>Confirm</On>.
+          </>,
+          <>
+            When it says <On>Confirmation Success!</On>, close that page and come back here.
+          </>,
+        ],
       },
     ]
     if (scope === 'all')
@@ -84,13 +111,21 @@ export function stepsFor(
         ...start,
         {
           title: 'Turn forwarding on',
-          body: (
+          actions: [
             <>
-              Reload the same Gmail page. Choose <On>Forward a copy of incoming mail to</On> your
-              JobBear address, leave <On>keep Gmail’s copy in the Inbox</On> as it is, and press{' '}
-              <On>Save Changes</On> at the bottom.
-            </>
-          ),
+              Go back to your Gmail inbox. Press the <On>gear</On>, <On>See all settings</On>, then{' '}
+              <On>Forwarding and POP/IMAP</On>. Don’t reload the page.
+            </>,
+            <>
+              Choose <On>Forward a copy of incoming mail to</On> and pick your JobBear address.
+            </>,
+            <>
+              Leave <On>keep Gmail’s copy in the Inbox</On> as it is.
+            </>,
+            <>
+              Press <On>Save Changes</On> at the bottom.
+            </>,
+          ],
           sketch: {
             path: ['Settings', 'Forwarding and POP/IMAP'],
             rows: [
@@ -111,35 +146,62 @@ export function stepsFor(
       ...start,
       {
         title: 'Create a filter',
-        body: (
+        actions: [
           <>
-            Open <On>Filters and Blocked Addresses</On> and press <On>Create a new filter</On>.
-            Paste this into <On>Has the words</On>, then press <On>Create filter</On>. Leave
-            forwarding itself disabled: that would send your whole inbox.
+            In Gmail’s settings, open the <On>Filters and Blocked Addresses</On> tab.
+          </>,
+          <>
+            Press <On>Create a new filter</On>, near the bottom.
+          </>,
+          <>
+            Paste the text below into <On>Has the words</On>. Leave the other boxes empty.
+          </>,
+          <>
+            Press <On>Create filter</On>, not the big <On>Search</On> button next to it.
+          </>,
+        ],
+        paste: { text: gmailFilter(keywords), label: 'Copy filter' },
+        stuck: (
+          <>
+            <On>Create filter</On> stays gray until there is text in <On>Has the words</On>.
           </>
         ),
-        paste: { text: gmailFilter(keywords), label: 'Copy filter' },
         sketch: {
           path: ['Settings', 'Filters and Blocked Addresses'],
           rows: [
             { kind: 'field', label: 'Has the words', value: gmailFilter(keywords), hot: true },
             { kind: 'button', label: 'Create filter', hot: true },
+            { kind: 'button', label: 'Search' },
           ],
         },
       },
       {
         title: 'Send matches to JobBear',
-        body: (
+        actions: [
           <>
-            Tick <On>Forward it to</On>, pick your JobBear address, and press <On>Create filter</On>{' '}
-            again. It applies to new email from now on.
+            Tick the box next to <On>Forward it to</On>.
+          </>,
+          <>
+            Open <On>Choose an address</On> next to it and pick your JobBear address. Check the box
+            is still ticked: picking the address doesn’t tick it.
+          </>,
+          <>
+            Press <On>Create filter</On>. If Google asks to check it’s you, do that.
+          </>,
+        ],
+        stuck: (
+          <>
+            For the next 7 days, Gmail shows a bar saying your filters are forwarding some of your
+            email. That’s normal. Emails you already have aren’t forwarded, only new ones.
           </>
         ),
+        stuckTitle: 'Good to know',
         sketch: {
           path: ['Settings', 'Filters and Blocked Addresses'],
           rows: [
             { kind: 'choice', label: 'Skip the Inbox (Archive it)' },
-            { kind: 'choice', label: `Forward it to: ${address}`, on: true, hot: true },
+            { kind: 'choice', label: 'Forward it to', on: true, hot: true },
+            { kind: 'field', label: 'Choose an address', value: address, hot: true },
             { kind: 'button', label: 'Create filter', hot: true },
           ],
         },
@@ -155,29 +217,37 @@ export function stepsFor(
     return [
       {
         title: 'Add a rule',
-        body: (
+        actions: [
           <>
             On outlook.com or in the Outlook app, open <On>Settings</On>, <On>Mail</On>, then{' '}
-            <On>Rules</On>. Press <On>Add new rule</On> and name it JobBear.
-          </>
-        ),
+            <On>Rules</On>.
+          </>,
+          <>
+            Press <On>Add rule</On>.
+          </>,
+          <>
+            In <On>Name your rule</On>, type JobBear. Outlook won’t save a rule without a name.
+          </>,
+        ],
         sketch: {
           path: ['Settings', 'Mail', 'Rules'],
           rows: [
-            { kind: 'button', label: 'Add new rule', hot: true },
-            { kind: 'field', label: 'Name', value: 'JobBear' },
+            { kind: 'button', label: 'Add rule', hot: true },
+            { kind: 'field', label: 'Name your rule', value: 'JobBear', hot: true },
           ],
         },
       },
       everything
         ? {
             title: 'Choose every message',
-            body: (
+            actions: [
               <>
-                Under <On>Add a condition</On>, choose <On>Apply to all messages</On>. It’s near the
-                end of the list.
-              </>
-            ),
+                Open <On>Add a condition</On>.
+              </>,
+              <>
+                Scroll almost to the end of the list and choose <On>Apply to all messages</On>.
+              </>,
+            ],
             sketch: {
               path: ['Settings', 'Mail', 'Rules'],
               rows: [
@@ -188,13 +258,18 @@ export function stepsFor(
           }
         : {
             title: 'Tell it what to look for',
-            body: (
+            actions: [
               <>
-                Under <On>Add a condition</On>, choose <On>Subject or body includes</On>. Outlook
-                takes one entry at a time: copy one, paste it, press Enter, then do the next. The
-                ones you’ve copied get a tick.
-              </>
-            ),
+                Open <On>Add a condition</On>, scroll down and choose{' '}
+                <On>Subject or body includes</On>. Two others look alike: <On>Subject includes</On>{' '}
+                and <On>Message body includes</On>.
+              </>,
+              <>
+                Press a word below to copy it, paste it into <On>Enter words to look for</On> and
+                press Enter.
+              </>,
+              <>Do the same for each word. The ones you’ve copied get a tick here.</>,
+            ],
             words: keywords,
             sketch: {
               path: ['Settings', 'Mail', 'Rules'],
@@ -211,14 +286,24 @@ export function stepsFor(
           },
       {
         title: everything ? 'Forward to JobBear' : 'Forward the matches',
-        body: (
+        actions: [
           <>
-            Under <On>Add an action</On>, choose <On>Forward to</On>, paste your address and press{' '}
-            <On>Save</On>. Your own copy stays in your inbox. If Outlook refuses, your work or
-            school has blocked forwarding: use a personal address.
+            Open <On>Add an action</On>, scroll down past the delete options and choose{' '}
+            <On>Forward to</On>.
+          </>,
+          <>Paste the address below and press Enter.</>,
+          <>
+            Press <On>Save</On> at the bottom right. Your own copy stays in your inbox.
+          </>,
+        ],
+        paste: pasteAddress,
+        stuck: (
+          <>
+            Outlook may say that email forwarding is on. That’s normal. If it refuses to forward,
+            your work or school has blocked it: use a personal address.
           </>
         ),
-        paste: pasteAddress,
+        stuckTitle: 'Good to know',
         sketch: {
           path: ['Settings', 'Mail', 'Rules'],
           rows: [

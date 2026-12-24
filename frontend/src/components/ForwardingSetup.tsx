@@ -220,13 +220,32 @@ function Stepper({ steps, data }: { steps: Step[]; data: Forwarding }) {
                     }
                   >
                     <div className="min-w-0">
-                      <p className="text-sm leading-relaxed text-bark-700">{step.body}</p>
+                      {step.body && (
+                        <p className="text-sm leading-relaxed text-bark-700">{step.body}</p>
+                      )}
+                      {step.actions && (
+                        <ol className="list-[lower-alpha] space-y-2.5 pl-5 text-sm leading-relaxed text-bark-700 marker:font-semibold marker:text-bark-500">
+                          {step.actions.map((action, position) => (
+                            <li key={position} className="pl-1">
+                              {action}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
                       {step.paste && <PasteBox {...step.paste} />}
                       {step.words && <PasteWords words={step.words} />}
                       {step.live && (
                         <div className="mt-4">
                           <LiveStatus kind={step.live} data={data} />
                         </div>
+                      )}
+                      {step.stuck && (
+                        <p className="mt-4 text-sm leading-relaxed text-bark-700">
+                          <span className="font-semibold text-bark">
+                            {step.stuckTitle ?? 'If it looks different'}:
+                          </span>{' '}
+                          {step.stuck}
+                        </p>
                       )}
                     </div>
                     {step.sketch && (
@@ -380,8 +399,8 @@ export function ForwardingGuide({ data, address }: { data: Forwarding; address: 
           ) : (
             <p className="max-w-[65ch] text-sm leading-relaxed text-bark-700">
               JobBear stores a copy of every email you forward, and its AI reads the subject and
-              first lines to find the ones about jobs. Use your job-hunting address, not one with
-              private mail.
+              text to find the ones about jobs. Use your job-hunting address, not one with private
+              mail.
             </p>
           )}
         </div>
