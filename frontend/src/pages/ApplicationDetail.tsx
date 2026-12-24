@@ -61,6 +61,10 @@ function Detail({ app }: { app: Application }) {
   }
   // The history loads separately; the page shows as soon as the application is here.
   const events = useApplicationEvents(app.id)
+  // An undo changes where the application can go next, so the status form starts over.
+  const [undos, setUndos] = useState(0)
+  // And a new status makes the outcome of an earlier undo old news.
+  const [changes, setChanges] = useState(0)
   const match = useKeywordMatch(app.id)
   const links = useApplicationLinks(app.id)
   const resumes = useResumes()
@@ -147,7 +151,11 @@ function Detail({ app }: { app: Application }) {
         </div>
 
         <div className="flex flex-col gap-6 xl:col-span-4">
-          <StatusChangePanel key={app.id} app={app} />
+          <StatusChangePanel
+            key={`${app.id}-${undos}`}
+            app={app}
+            onChanged={() => setChanges((count) => count + 1)}
+          />
 
           <Panel
             title="Links from your emails"
@@ -194,8 +202,11 @@ function Detail({ app }: { app: Application }) {
           />
         ) : (
           <HistoryBand
+            key={`${app.id}-${changes}`}
+            appId={app.id}
             events={events.data ?? []}
             upNext={app.next_action === 'NONE' ? undefined : NEXT_ACTION_LABELS[app.next_action]}
+            onUndone={() => setUndos((count) => count + 1)}
           />
         )}
       </div>

@@ -238,6 +238,7 @@ export const sampleEvents: StatusEvent[] = [
     source: 'MANUAL',
     occurred_at: '2026-09-12T09:00:00Z',
     note: 'Applied through Lea’s referral link.',
+    undoes_id: null,
   },
   {
     id: 2,
@@ -247,6 +248,7 @@ export const sampleEvents: StatusEvent[] = [
     source: 'EMAIL',
     occurred_at: '2026-09-20T11:05:00Z',
     note: 'Assessment invite from talent@northwind.example.',
+    undoes_id: null,
   },
   {
     id: 3,
@@ -256,6 +258,7 @@ export const sampleEvents: StatusEvent[] = [
     source: 'EMAIL',
     occurred_at: '2026-09-30T14:20:00Z',
     note: 'Recruiter invited you to a 45-minute technical screen.',
+    undoes_id: null,
   },
 ]
 

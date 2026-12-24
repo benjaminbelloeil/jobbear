@@ -73,3 +73,5 @@ class DateDoubt(StrEnum):
     SEVERAL = "SEVERAL"
     PAST = "PAST"
     DIFFERENT_TIME = "DIFFERENT_TIME"
+    # The user undid the status change this email made, so its date is in doubt too.
+    UNDONE = "UNDONE"

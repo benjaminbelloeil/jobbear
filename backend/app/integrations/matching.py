@@ -294,9 +294,8 @@ def _pick(applications: Sequence[Application], subject: str) -> Application | No
 
 def _closed_before(application: Application, received_at: datetime) -> bool:
     """True if the email predates the application's last status change: it is history."""
-    if not application.status_events:
-        return False
-    return received_at < max(event.occurred_at for event in application.status_events)
+    changes = application.standing_events
+    return bool(changes) and received_at < max(event.occurred_at for event in changes)
 
 
 def _application_for_company(

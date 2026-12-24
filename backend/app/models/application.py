@@ -68,3 +68,9 @@ class Application(Base):
         passive_deletes=True,
         order_by="desc(StatusEvent.occurred_at)",
     )
+
+    @property
+    def standing_events(self) -> list["StatusEvent"]:
+        """The changes that count: not undone, and not an undo. In SQL: StatusEvent.stands()."""
+        undone = {e.undoes_id for e in self.status_events if e.undoes_id is not None}
+        return [e for e in self.status_events if e.undoes_id is None and e.id not in undone]

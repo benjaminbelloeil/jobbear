@@ -15,3 +15,5 @@ class StatusEventRead(BaseModel):
     source: EventSource
     occurred_at: datetime
     note: str | None
+    # Set on an undo: the id of the change it takes back.
+    undoes_id: int | None

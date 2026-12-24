@@ -101,6 +101,30 @@ export function useChangeStatus(id: number) {
 }
 
 /**
+ * POST /applications/{id}/events/{eventId}/undo: take back the latest status change. It stays
+ * "pending" until the history is read again, so the button can't be clicked for the old one.
+ */
+export function useUndoChange(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (eventId: number) => api.post<Application>(`/applications/${id}/events/${eventId}/undo`),
+      (eventId) => demoApi.undoChange(id, eventId),
+    ),
+    onSuccess: (app: Application) => {
+      queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
+      // Dates from the email that made the change turn into questions.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+    },
+    // Also after an error: a 409 means the history here is out of date (another tab, the sync).
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.applications.all }),
+  })
+}
+
+/**
  * POST /calendar/{id}/confirm or /dismiss: answer a question about a date, or take an event
  * off. It stays "pending" until the calendar is read again, so the old card never flashes back.
  */

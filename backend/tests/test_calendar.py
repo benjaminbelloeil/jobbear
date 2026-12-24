@@ -480,3 +480,63 @@ def test_a_strangers_new_time_says_it_is_a_stranger(client: TestClient, deliver:
     ((event,), (question,)) = calendar(client)
     assert moment(event["starts_at"]) == SOON
     assert question["doubt"] == "UNKNOWN_SENDER"
+
+
+# --- Undoing the change an email made (services.status_undo) ---
+
+
+def undo_last_change(client: TestClient, application: Application) -> None:
+    events = client.get(f"/applications/{application.id}/events").json()
+    last = max(event["id"] for event in events)
+    response = client.post(f"/applications/{application.id}/events/{last}/undo")
+    assert response.status_code == 200, response.text
+
+
+def test_undoing_an_interview_turns_its_date_into_a_question(
+    client: TestClient, deliver: Deliver, application: Application
+) -> None:
+    deliver(invites=[invite()])
+    (event,), _ = calendar(client)
+
+    undo_last_change(client, application)
+
+    events, (question,) = calendar(client)
+    assert events == []
+    assert (question["id"], question["doubt"]) == (event["id"], "UNDONE")
+
+    # The date was right after all, at another time: it goes back where the user says.
+    later = SOON + timedelta(days=1)
+    client.post(f"/calendar/{event['id']}/confirm", json={"starts_at": later.isoformat()})
+    (event,), questions = calendar(client)
+    assert moment(event["starts_at"]) == later
+    assert questions == []
+
+
+def test_undoing_leaves_dates_from_other_emails_alone(
+    client: TestClient, deliver: Deliver, application: Application
+) -> None:
+    deliver(invites=[invite()])
+    deliver(invites=[invite(SOON + timedelta(days=3), uid="call-2@acme.com")])
+
+    undo_last_change(client, application)
+
+    (event,), (question,) = calendar(client)
+    assert moment(event["starts_at"]) == SOON
+    assert moment(question["starts_at"]) == SOON + timedelta(days=3)
+
+
+def test_undoing_a_rejection_shows_what_was_still_to_come(
+    client: TestClient, deliver: Deliver, application: Application
+) -> None:
+    deliver(invites=[invite()])
+    # Read as a rejection, but it carries an invite: that date is no reason to doubt.
+    deliver(
+        invites=[invite(SOON + timedelta(days=3), uid="call-2@acme.com")],
+        label=EmailClassification.REJECTION,
+    )
+    assert calendar(client) == ([], [])
+
+    undo_last_change(client, application)
+
+    events, questions = calendar(client)
+    assert (len(events), questions) == (2, [])

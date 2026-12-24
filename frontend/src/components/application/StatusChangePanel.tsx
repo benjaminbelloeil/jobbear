@@ -14,7 +14,13 @@ import { STATUS_META } from '../statusStyles'
  * offered; if the server still refuses one (422), its own message is shown, since it says
  * exactly which move was refused.
  */
-export default function StatusChangePanel({ app }: { app: Application }) {
+export default function StatusChangePanel({
+  app,
+  onChanged,
+}: {
+  app: Application
+  onChanged?: () => void
+}) {
   const changeStatus = useChangeStatus(app.id)
   const [toStatus, setToStatus] = useState<ApplicationStatus | ''>('')
   const [note, setNote] = useState('')
@@ -34,6 +40,7 @@ export default function StatusChangePanel({ app }: { app: Application }) {
       {
         onSuccess: (updated) => {
           setMoved(updated.status)
+          onChanged?.()
           setToStatus('')
           setNote('')
         },

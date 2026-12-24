@@ -90,6 +90,8 @@ export interface StatusEvent {
   source: EventSource
   occurred_at: string
   note: string | null
+  /** Set on an undo: the id of the change it takes back. */
+  undoes_id: number | null
 }
 
 export interface StatsSummary {
@@ -452,7 +454,14 @@ export interface CalendarQuestion {
   ends_at: string | null
   /** "14:00:00" as the email wrote it, when it doesn't say in which time zone. */
   local_time: string | null
-  doubt: 'UNKNOWN_SENDER' | 'NO_TIME_ZONE' | 'UNCLEAR_DAY' | 'SEVERAL' | 'PAST' | 'DIFFERENT_TIME'
+  doubt:
+    | 'UNKNOWN_SENDER'
+    | 'NO_TIME_ZONE'
+    | 'UNCLEAR_DAY'
+    | 'SEVERAL'
+    | 'PAST'
+    | 'DIFFERENT_TIME'
+    | 'UNDONE'
   sender: string
   quote: string | null
   /** Set when this would change an event on the calendar: what it says now. */
