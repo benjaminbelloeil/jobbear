@@ -1,19 +1,14 @@
-import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
 import BearCharacter from '../components/BearCharacter'
 import Icon from '../components/Icon'
+import { usePageTitle } from '../hooks/usePageTitle'
 
 /** Any URL that doesn't match a route. The bear is asleep: nothing to find here. */
 export default function NotFound() {
   const { pathname } = useLocation()
 
-  useEffect(() => {
-    document.title = 'Page not found · JobBear'
-    return () => {
-      document.title = 'JobBear'
-    }
-  }, [])
+  usePageTitle('Page not found · JobBear')
 
   return (
     <main className="grid min-h-screen place-items-center bg-bark px-5 py-16 text-birch-50">

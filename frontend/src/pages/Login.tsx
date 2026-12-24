@@ -8,7 +8,9 @@ import { remembered, saveRemember } from '../auth/googleSignIn'
 import { lastSignIn, useLastSignIn } from '../auth/lastSignIn'
 import { listenForSignIn, sessionReadableSoon } from '../auth/signInHandoff'
 import useToken from '../auth/useToken'
+import { usePageTitle } from '../hooks/usePageTitle'
 import { isDemo } from '../mode'
+import { publicPage } from '../seo/pages'
 import type { MagicLinkSent } from '../types'
 import LoginBear, { type LoginBearPose } from '../components/LoginBear'
 import LoginShowcase from '../components/LoginShowcase'
@@ -91,7 +93,10 @@ function OrDivider() {
   )
 }
 
+const TITLE = publicPage('/login')?.title ?? 'JobBear'
+
 export default function Login() {
+  usePageTitle(TITLE)
   const location = useLocation()
   const navigate = useNavigate()
   const token = useToken()

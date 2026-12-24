@@ -12,9 +12,11 @@ import WakeUpBear from '../components/landing/WakeUpBear'
 import LandingDemo from '../components/LandingDemo'
 import { useInView } from '../hooks/useInView'
 import { useCurrency } from '../hooks/useCurrency'
+import { usePageTitle } from '../hooks/usePageTitle'
 import { PRICE_NOTE } from '../lib/currency'
 import { PASS_PRICES, TRIAL_DAYS } from '../lib/passes'
 import { isDemo } from '../mode'
+import { publicPage } from '../seo/pages'
 
 // Where the hosted demo lives (demo.jobbear.org), for a real build's "Try the demo" button.
 const DEMO_URL = import.meta.env.VITE_DEMO_URL
@@ -109,7 +111,10 @@ const H2 =
 
 const delay = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
 
+const TITLE = publicPage('/')?.title ?? 'JobBear'
+
 export default function Landing() {
+  usePageTitle(TITLE)
   const currency = useCurrency()
   // Arriving from another page with a #section (a "no account" email links to #pricing):
   // a single-page app doesn't scroll there by itself, so do it once the page has drawn.
@@ -160,8 +165,9 @@ export default function Landing() {
                 <strong className="font-semibold text-birch-50">
                   Not a job board, and not another spreadsheet.
                 </strong>{' '}
-                JobBear reads your recruiter emails, updates every application’s status on its own,
-                and shows which channels actually get you replies. Open source, on your own AI key.
+                JobBear is a job application tracker that reads your recruiter emails, updates every
+                application’s status on its own, and shows which channels actually get you replies.
+                Open source, on your own AI key.
               </p>
               <div className="mt-8 max-w-xl">
                 <div className="flex items-center justify-between rounded-t-control border border-b-0 border-birch/15 px-4 py-2 text-sm text-birch-300">

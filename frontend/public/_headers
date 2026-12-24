@@ -7,8 +7,8 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 # Don't cache /assets for long, although Vite fingerprints the names. While a release is rolling
-# out, a new file can be missing for a moment, and the single-page fallback answers with
-# index.html instead. Cached for a year, that wrong answer left a browser stuck on the loading
-# screen. Checking each time costs one tiny "not modified" reply per file.
+# out, a new file can be missing for a moment and get the "not found" page instead. Cached for a
+# year, a wrong answer like that left a browser stuck on the loading screen. Checking each time
+# costs one tiny "not modified" reply per file.
 /assets/*
   Cache-Control: public, max-age=0, must-revalidate
