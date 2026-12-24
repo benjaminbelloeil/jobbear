@@ -8,6 +8,9 @@ An email lands in the queue when the pipeline could not act on it alone:
     - it is matched and confident, its label implies a status, but no status event is linked
       to it: the sync tried and the transition was refused, so the user should decide.
 Once the user applies or dismisses it, `reviewed_at` is set and it leaves the queue for good.
+An email whose status change the user undid never comes back either, even when a higher threshold
+would make it unsure. Its `reviewed_at` stays empty: that also vouches for the sender
+(email_applications.known_sender), and an undo says the opposite.
 
 Even then, an email does not need the user when it is settled (see is_settled):
     - the AI is sure it is not about an application (OTHER) and nothing matched it;
@@ -84,9 +87,10 @@ def is_history(email: Email, application: Application) -> bool:
     changes the status (the sync checks this too: REJECTED -> OA is an allowed late reply,
     so without the check an old OA email would reopen a rejected application today).
     """
-    if application.status not in CLOSED_STATUSES or not application.status_events:
+    changes = application.standing_events
+    if application.status not in CLOSED_STATUSES or not changes:
         return False
-    return email.received_at < max(event.occurred_at for event in application.status_events)
+    return email.received_at < max(event.occurred_at for event in changes)
 
 
 class EmailNotFoundError(Exception):
@@ -121,6 +125,10 @@ def list_review_queue(db: Session, user_id: int, threshold: float | None = None)
         .where(
             Email.user_id == user_id,
             Email.reviewed_at.is_(None),
+            # The user undid what this email did: that was their decision about it.
+            ~select(StatusEvent.id)
+            .where(StatusEvent.email_id == Email.id, ~StatusEvent.stands())
+            .exists(),
             or_(
                 Email.application_id.is_(None),
                 Email.confidence.is_(None),

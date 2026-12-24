@@ -23,6 +23,8 @@ Edge cases (decided in 3.1):
       response is the INTERVIEWING event, because the GHOSTED one is SYSTEM.
     - WITHDRAWN is not a response either: it is my own move, not the company's.
     - The creation event (from_status is NULL, to_status APPLIED) is not a reply.
+    - A change the user undid never happened, and the undo is not a reply either: only
+      changes that stand count (StatusEvent.stands).
     - by_status always has all 8 ApplicationStatus keys; missing ones are 0.
 
 Every function takes the user's id and counts only that user's applications (6.8d).
@@ -30,7 +32,7 @@ Every function takes the user's id and counts only that user's applications (6.8
 
 from datetime import date, timedelta
 
-from sqlalchemy import ColumnElement, Date, Select, cast, distinct, func, select
+from sqlalchemy import ColumnElement, Date, Select, and_, cast, distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.models.application import Application
@@ -52,7 +54,7 @@ NOT_A_REPLY = (ApplicationStatus.APPLIED, ApplicationStatus.GHOSTED, Application
 
 
 def _events_of(user_id: int) -> Select[int]:
-    """Count distinct applications among one user's status events (filtered by the caller).
+    """Count distinct applications among one user's standing status events (the caller filters).
 
     Status events have no user_id of their own: they belong to a user through their
     application, so the join is what keeps one user's numbers out of another's.
@@ -60,7 +62,7 @@ def _events_of(user_id: int) -> Select[int]:
     return (
         select(func.count(distinct(StatusEvent.application_id)))
         .join(Application, StatusEvent.application_id == Application.id)
-        .where(Application.user_id == user_id)
+        .where(Application.user_id == user_id, StatusEvent.stands())
     )
 
 
@@ -118,7 +120,7 @@ def _avg_days_to_first_response(db: Session, user_id: int) -> float | None:
             StatusEvent.application_id, func.min(StatusEvent.occurred_at).label("first_reply_at")
         )
         .where(StatusEvent.to_status.not_in(NOT_A_REPLY))
-        .where(StatusEvent.source != EventSource.SYSTEM)
+        .where(StatusEvent.source != EventSource.SYSTEM, StatusEvent.stands())
         .group_by(StatusEvent.application_id)
     )
     first_reply = stmt.subquery()
@@ -198,7 +200,7 @@ def _count_replied_by_source(
     stmt = (
         select(Application.source, func.count(distinct(StatusEvent.application_id)))
         .join(Application, StatusEvent.application_id == Application.id)
-        .where(Application.user_id == user_id, condition)
+        .where(Application.user_id == user_id, condition, StatusEvent.stands())
         .group_by(Application.source)
     )
     return {source: count for source, count in db.execute(stmt).all()}
@@ -251,7 +253,11 @@ def count_by_resume(db: Session, user_id: int) -> dict[int, tuple[int, int, int]
             func.count(application).filter(StatusEvent.to_status.not_in(NOT_A_REPLY)),
             func.count(application).filter(StatusEvent.to_status == ApplicationStatus.INTERVIEWING),
         )
-        .outerjoin(StatusEvent, StatusEvent.application_id == Application.id)
+        # In the join, not the WHERE: an application whose only event was undone still counts
+        # as sent.
+        .outerjoin(
+            StatusEvent, and_(StatusEvent.application_id == Application.id, StatusEvent.stands())
+        )
         .where(Application.user_id == user_id, Application.resume_id.is_not(None))
         .group_by(Application.resume_id)
     )

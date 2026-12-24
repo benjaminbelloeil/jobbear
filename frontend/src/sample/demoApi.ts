@@ -5,7 +5,13 @@
  */
 import { ApiError } from '../api/client'
 import { countOf } from '../lib/evidence'
-import { defaultNextAction, isTransitionAllowed, statusForClassification } from '../lib/statusRules'
+import {
+  defaultNextAction,
+  isTransitionAllowed,
+  SCHEDULING_STATUSES,
+  statusForClassification,
+  undoableEvent,
+} from '../lib/statusRules'
 import type {
   Application,
   ApplicationCreate,
@@ -247,9 +253,43 @@ function moveStatus(
       source,
       occurred_at: nowIso(),
       note,
+      undoes_id: null,
     },
   ]
   return updated
+}
+
+/** Like the backend: the dates from an undone email leave the calendar and become questions. */
+function questionDates(app: Application) {
+  const { events, questions } = db.calendar
+  const doubted = events.flatMap((item): CalendarQuestion[] =>
+    item.application_id === app.id && item.id !== null && item.kind !== 'FOLLOW_UP'
+      ? [
+          {
+            id: item.id,
+            kind: item.kind,
+            title: item.title,
+            application_id: app.id,
+            company: item.company,
+            position: item.position,
+            day: item.day,
+            starts_at: item.starts_at,
+            ends_at: item.ends_at,
+            local_time: null,
+            doubt: 'UNDONE',
+            sender: `jobs@${app.company?.domain ?? 'company.example'}`,
+            quote: null,
+            current: null,
+            cancels: false,
+          },
+        ]
+      : [],
+  )
+  const ids = new Set(doubted.map((question) => question.id))
+  db.calendar = {
+    events: events.filter((item) => item.id === null || !ids.has(item.id)),
+    questions: [...questions, ...doubted],
+  }
 }
 
 export const demoApi = {
@@ -533,6 +573,7 @@ export const demoApi = {
         source: 'MANUAL',
         occurred_at: nowIso(),
         note: null,
+        undoes_id: null,
       },
     ]
     return app
@@ -558,6 +599,49 @@ export const demoApi = {
 
   changeStatus(id: number, body: StatusChangeRequest): Application {
     return moveStatus(demoApi.application(id), body.to_status, 'MANUAL', body.note ?? null)
+  },
+
+  /** Same rules as services/status_undo. */
+  undoChange(id: number, eventId: number): Application {
+    const app = demoApi.application(id)
+    const events = demoApi.events(id)
+    const event = undoableEvent(events)
+    if (!event?.from_status || event.id !== eventId) {
+      throw new ApiError(409, 'Only the latest status change can be undone.')
+    }
+    const undone = new Set([eventId, ...events.map((row) => row.undoes_id)])
+    const standing = events.filter((row) => row.undoes_id === null && !undone.has(row.id))
+    const updated: Application = {
+      ...app,
+      status: event.from_status,
+      next_action: defaultNextAction(event.from_status),
+      last_activity_at:
+        event.to_status === 'GHOSTED'
+          ? nowIso()
+          : (standing
+              .map((row) => row.occurred_at)
+              .sort()
+              .at(-1) ?? app.last_activity_at),
+      updated_at: nowIso(),
+    }
+    db.applications = db.applications.map((row) => (row.id === id ? updated : row))
+    db.events = [
+      ...db.events,
+      {
+        id: nextId(db.events),
+        application_id: id,
+        from_status: event.to_status,
+        to_status: event.from_status,
+        source: 'MANUAL',
+        occurred_at: nowIso(),
+        note: null,
+        undoes_id: eventId,
+      },
+    ]
+    if (event.source === 'EMAIL' && SCHEDULING_STATUSES.includes(event.to_status)) {
+      questionDates(app)
+    }
+    return updated
   },
 
   applyEmail(id: number, body: ReviewApplyRequest): Email {

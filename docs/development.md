@@ -33,6 +33,8 @@ flowchart LR
 - **Routers stay thin.** Business rules live in `services/`.
 - **One way to change a status.** Every change, manual or automatic, goes through one
   function that also writes a `status_events` row. The timeline and the analytics read from it.
+  Undoing the latest change deletes nothing: it adds a row whose `undoes_id` points at the wrong
+  one, and the analytics skip both.
 - **The AI never acts alone when unsure.** Low-confidence results wait in the review queue.
 
 ## Project structure

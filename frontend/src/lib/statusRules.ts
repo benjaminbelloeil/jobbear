@@ -1,4 +1,4 @@
-import type { ApplicationStatus, EmailClassification, NextAction } from '../types'
+import type { ApplicationStatus, EmailClassification, NextAction, StatusEvent } from '../types'
 
 /**
  * Mirror of backend/app/services/status_rules.py ALLOWED_TRANSITIONS: which statuses an
@@ -57,3 +57,20 @@ export function defaultNextAction(status: ApplicationStatus): NextAction {
       return 'NONE'
   }
 }
+
+/**
+ * Mirror of the backend's services/status_undo: the one change that can be undone now, which is
+ * the latest that is neither undone nor an undo itself. By id, the order changes were applied in:
+ * an email's change is dated when the email came, so it may not be the last one in the list.
+ */
+export function undoableEvent(events: StatusEvent[]): StatusEvent | undefined {
+  const undone = new Set(events.map((event) => event.undoes_id))
+  const latest = events
+    .filter((event) => event.undoes_id === null && !undone.has(event.id))
+    .reduce<StatusEvent | undefined>((a, b) => (a && a.id > b.id ? a : b), undefined)
+  // The first event is how the application started: nothing to go back to.
+  return latest?.from_status ? latest : undefined
+}
+
+/** Statuses whose emails can put a date on the calendar (backend: calendar.KIND_BY_STATUS). */
+export const SCHEDULING_STATUSES: readonly ApplicationStatus[] = ['OA', 'INTERVIEWING', 'OFFER']

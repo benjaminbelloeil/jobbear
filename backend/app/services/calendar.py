@@ -19,7 +19,7 @@ until the user agrees. Without that, anyone who can guess an id could cancel you
 import logging
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from app.integrations.invites import Invite
@@ -379,6 +379,25 @@ def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
 
 
 # --- The user's answers ---
+
+
+def question_dates(db: Session, email_id: int, undone: ApplicationStatus) -> None:
+    """The user undid the change to `undone` this email made: ask about its dates again.
+
+    They leave the calendar and wait as questions, so a date that was right after all is one
+    click away. Only for a change that schedules something: a misread rejection says nothing
+    against the interview in the same email. Not committed here.
+    """
+    if undone not in KIND_BY_STATUS:
+        return
+    db.execute(
+        update(CalendarEvent)
+        .where(
+            CalendarEvent.email_id == email_id,
+            CalendarEvent.state == CalendarEventState.ON_CALENDAR,
+        )
+        .values(state=CalendarEventState.ASK, doubt=DateDoubt.UNDONE)
+    )
 
 
 def _get_event(db: Session, user_id: int, event_id: int) -> CalendarEvent:

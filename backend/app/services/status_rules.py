@@ -1,5 +1,7 @@
 """Status transition rules. Every status change in the app goes through here.
 
+The one exception is taking a change back (services.status_undo): that isn't a next step.
+
 Rules to implement:
 
 Default next_action per status:

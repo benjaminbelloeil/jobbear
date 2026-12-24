@@ -22,6 +22,7 @@ const REASONS: Record<CalendarQuestion['doubt'], string> = {
   SEVERAL: 'The email offers several times. Add the one you picked.',
   PAST: 'This date was already over when the email arrived.',
   DIFFERENT_TIME: 'This email gives another time than your calendar.',
+  UNDONE: 'You undid the status change this email made, so its date came off your calendar too.',
 }
 
 // Not `disabled`: that would drop the keyboard focus, and a failed save needs it back.

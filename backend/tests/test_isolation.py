@@ -95,6 +95,7 @@ def alices(db_session: Session, alice: User) -> dict[str, int]:
         ("DELETE", "/applications/{application}", None),
         ("POST", "/applications/{application}/status", {"to_status": "REJECTED"}),
         ("GET", "/applications/{application}/events", None),
+        ("POST", "/applications/{application}/events/1/undo", None),
         ("GET", "/companies/{company}", None),
         ("PATCH", "/companies/{company}", {"name": "Hacked"}),
         ("DELETE", "/companies/{company}", None),
