@@ -34,6 +34,16 @@ describe('ForwardingGuide', () => {
     expect(setup()).not.toHaveTextContent('Nimbus Labs')
   })
 
+  it('names the buttons Gmail and Outlook really show', () => {
+    show()
+    expect(setup()).toHaveTextContent('See an empty box')
+    openStep('Send matches to JobBear')
+    expect(setup()).toHaveTextContent('picking the address doesn’t tick it')
+    fireEvent.click(screen.getByRole('radio', { name: /Outlook/ }))
+    expect(setup()).toHaveTextContent('Press Add rule')
+    expect(setup()).not.toHaveTextContent('Add new rule')
+  })
+
   it('walks through one step at a time and moves the focus along', () => {
     show()
     expect(screen.getByRole('button', { name: /Add your JobBear address/ })).toHaveAttribute(
@@ -69,6 +79,7 @@ describe('ForwardingGuide', () => {
     expect(screen.getByText(/stores a copy of every email you forward/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Create a filter' })).not.toBeInTheDocument()
     openStep('Turn forwarding on')
+    expect(setup()).toHaveTextContent('Don’t reload the page')
     expect(setup()).toHaveTextContent('Forward a copy of incoming mail to')
   })
 

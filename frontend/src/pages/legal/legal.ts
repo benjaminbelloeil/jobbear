@@ -49,7 +49,7 @@ export const LEGAL: {
    * AI_READS_FULL_EMAIL on the server. To change it: set the date below, publish, email
    * everyone, wait `noticeDays`; then set this to true, the date to null, and turn it on.
    */
-  aiReadsWholeEmail: false,
+  aiReadsWholeEmail: true,
   /** The day the whole email starts being read, once announced: { en: 'January 10, 2027', es: '10 de enero de 2027' }. */
   aiReadsWholeEmailFrom: null,
 }

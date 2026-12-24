@@ -54,7 +54,7 @@ const ANSWERS = [
 
 const AI_FACTS: [icon: IconName, text: string][] = [
   ['shield', 'Your key stays on your own server. We never see it.'],
-  ['mail', 'Only an email’s subject and first lines go to the model.'],
+  ['mail', 'Only an email’s subject and text go to the model, never attachments.'],
   ['refresh', 'Switch between them whenever you like. Your history stays put.'],
 ]
 

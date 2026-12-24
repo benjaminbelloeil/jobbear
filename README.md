@@ -173,6 +173,26 @@ How to start:
 Please follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md). Report security problems
 privately, as described in [SECURITY.md](.github/SECURITY.md).
 
+## What I learned
+
+- **A number can be wrong while every test passes.** After I imported my old applications, "days
+  to first reply" said about 70. The imported replies were dated on import day, so I was measuring
+  my import, not the companies. Counting only replies with a real date brought it down to 7.4.
+- **Check who owns the data in the database query.** "Sync now" used to process everyone's email.
+  Filtering by owner in the query means another account's email is never loaded at all.
+- **Payment webhooks can arrive twice, or in the wrong order.** A unique order id makes a repeated
+  event harmless, and a refund that arrives before its payment is refused so it gets sent again.
+- **Save work as you go.** Emails are committed one at a time, so if the AI fails on email 40, the
+  first 39 stay done and aren't paid for twice.
+
+**A decision I'd defend:** every status change is its own row in `status_events` instead of just
+overwriting the status. Response times, the timeline and the charts all come from that history,
+and none of it could be rebuilt from the latest status alone.
+
+**A decision I'd change:** I built direct Gmail access before email forwarding. Offering Gmail
+access to the public needs a yearly security review that costs money, so the hosted version uses
+forwarding, which also works with any email provider. I'd build forwarding first.
+
 ## License
 
 [GNU AGPL-3.0](LICENSE). Use, modify and self-host JobBear freely. If you run a modified
@@ -184,5 +204,3 @@ version as a hosted service, you must publish your changes under the same licens
   <img src="docs/brand/logo/bear-asleep.svg" alt="" width="56"><br>
   <sub>Made for everyone sending out applications. <a href="#readme">Back to top</a></sub>
 </p>
-
-<!-- TODO(me): add a "What I learned" section after v1 ships. -->
