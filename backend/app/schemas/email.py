@@ -40,6 +40,14 @@ class EmailRead(BaseModel):
     processed_at: datetime | None
 
 
+class ReviewEmailRead(EmailRead):
+    """An email in the Inbox. `unfinished`: it says the application was not sent yet;
+    `finish_url` is where to finish it, when the email makes that clear."""
+
+    unfinished: bool = False
+    finish_url: str | None = None
+
+
 class EmailBodyRead(BaseModel):
     """GET /emails/{id}/body: the whole text of one email, to read before deciding.
 
@@ -51,7 +59,8 @@ class EmailBodyRead(BaseModel):
     body_text: str | None
 
 
-EmailLinkKind = Literal["ASSESSMENT", "SCHEDULING", "POSTING", "OTHER"]
+# APPLICATION: where to finish an application the email says was not sent.
+EmailLinkKind = Literal["APPLICATION", "ASSESSMENT", "SCHEDULING", "POSTING", "OTHER"]
 
 
 class EmailLinkRead(BaseModel):

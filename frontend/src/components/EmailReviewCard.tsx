@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import type { Email } from '../types'
 import Icon from './Icon'
+import UnfinishedNotice from './inbox/UnfinishedNotice'
 import WholeEmail from './inbox/WholeEmail'
 import { CLASSIFICATION_LABELS } from './statusStyles'
 
@@ -23,7 +24,9 @@ const received = new Intl.DateTimeFormat(undefined, {
  * it is, and how sure it was. Shows the model's guess; never acts on it.
  */
 export default function EmailReviewCard({ email, actions }: EmailReviewCardProps) {
-  const confidence = email.confidence === null ? null : Math.round(email.confidence * 100)
+  // JobBear's own rule caught an unfinished application, so the model's number says nothing.
+  const confidence =
+    email.confidence === null || email.unfinished ? null : Math.round(email.confidence * 100)
 
   return (
     <article className="grid gap-5 px-5 py-5 sm:grid-cols-[1fr_13rem] sm:px-6">
@@ -40,13 +43,18 @@ export default function EmailReviewCard({ email, actions }: EmailReviewCardProps
           {email.subject}
         </h2>
         <WholeEmail email={email} />
+        {email.unfinished && <UnfinishedNotice email={email} />}
         {actions && <div className="mt-4 flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
 
       <dl className="self-start rounded-control bg-birch px-4 py-3 text-sm">
         <dt className="text-bark-500">Looks like</dt>
         <dd className="mt-0.5 font-medium">
-          {email.classification ? CLASSIFICATION_LABELS[email.classification] : 'Not read yet'}
+          {email.unfinished
+            ? 'Application not finished'
+            : email.classification
+              ? CLASSIFICATION_LABELS[email.classification]
+              : 'Not read yet'}
         </dd>
         {confidence !== null && (
           <>

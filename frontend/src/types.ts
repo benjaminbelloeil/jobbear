@@ -172,6 +172,10 @@ export interface Email {
   location_guess: string | null
   reviewed_at: string | null
   processed_at: string | null
+  /** Inbox only: the email says the application was started but not sent yet. */
+  unfinished?: boolean
+  /** Inbox only: where to finish it, when the email makes that clear. */
+  finish_url?: string | null
 }
 
 /** GET /emails/{id}/body. Null for old emails stored without their text. */
@@ -417,7 +421,7 @@ export interface PassPurchase {
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */
 export interface EmailLink {
-  kind: 'ASSESSMENT' | 'SCHEDULING' | 'POSTING' | 'OTHER'
+  kind: 'APPLICATION' | 'ASSESSMENT' | 'SCHEDULING' | 'POSTING' | 'OTHER'
   url: string
   sender: string
   found_at: string

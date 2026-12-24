@@ -1,8 +1,9 @@
 import Icon, { type IconName } from './Icon'
-import { isWebLink } from '../lib/webLink'
+import { isWebLink, linkHost } from '../lib/webLink'
 import type { EmailLink } from '../types'
 
 const KIND: Record<EmailLink['kind'], { icon: IconName; label: string }> = {
+  APPLICATION: { icon: 'pencil', label: 'Your application' },
   ASSESSMENT: { icon: 'code', label: 'Online assessment' },
   SCHEDULING: { icon: 'calendar', label: 'Booking or meeting link' },
   POSTING: { icon: 'briefcase', label: 'Job posting' },
@@ -10,14 +11,6 @@ const KIND: Record<EmailLink['kind'], { icon: IconName; label: string }> = {
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
-
-const host = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
 
 /** Links found in recruiter emails (assessments, booking pages, guides), newest first. */
 export default function EmailLinks({ links }: { links: EmailLink[] }) {
@@ -39,7 +32,7 @@ export default function EmailLinks({ links }: { links: EmailLink[] }) {
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{KIND[link.kind].label}</span>
                 <span className="block truncate text-sm text-bark-500">
-                  {host(link.url)}, {shortDate.format(new Date(link.found_at))}
+                  {linkHost(link.url)}, {shortDate.format(new Date(link.found_at))}
                 </span>
               </span>
               <Icon

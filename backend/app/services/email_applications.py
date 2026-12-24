@@ -324,6 +324,45 @@ def news_not_read(email: Email, read: str) -> bool:
     )
 
 
+# "Your application is almost complete", in the languages the job emails come in. The gap allows
+# a job title in the middle ("complete your Data Engineer application"), but not another task.
+_YOUR_APPLICATION = (
+    r"(?:your|the)\b(?:(?!\b(?:assessment|test|challenge|interview|profile|survey)\b)[^.!?:]){0,100}?"
+    r"\bapplication\b(?! (?:review|process|status|materials))"
+)
+_UNFINISHED_WORDS = re.compile(
+    rf"\b(?:complete|finish|finali[sz]e|resume|continue) {_YOUR_APPLICATION}"
+    rf"|(?:\bnot|n't) (?:yet )?(?:complete|finish|submit|sen[dt])(?:e?d|ted)? {_YOUR_APPLICATION}"
+    r"|\bapplication\b[^.!?]{0,100}\bis (?:still )?(?:almost (?:complete|done|finished)"
+    r"|incomplete|unfinished|not (?:yet )?(?:complete|finished|submitted))\b"
+    r"|\b(?:completa|termina|finaliza) (?:tu|su) (?:solicitud|candidatura|postulaci[oó]n)\b"
+    r"|\b(?:solicitud|candidatura|postulaci[oó]n) est[aá] (?:casi completa|incompleta)\b"
+    r"|\b(?:compl[eé]te[rz]|terminez|finalise[rz]) votre candidature\b"
+    r"|\bcandidature est (?:presque compl[eè]te|incompl[eè]te)\b"
+    r"|\bschlie(?:ß|ss)en sie ihre bewerbung\b"
+    r"|\bbewerbung ist (?:noch )?(?:un|nicht )vollständig\b",
+    re.IGNORECASE,
+)
+# "Thank you for taking the time to complete your application", "once you complete ...".
+_NOT_A_REQUEST = re.compile(
+    r"\b(?:if|once|when|after|thank(?:s| you)|gracias|merci|danke|si|wenn)\b", re.IGNORECASE
+)
+
+
+def is_unfinished(email: Email) -> bool:
+    """True if the email says the application was started but not sent yet.
+
+    These open like a confirmation ("Thank you for your interest in ..."), and an application
+    marked as sent that the company never got is a job lost. So this reads the whole email here,
+    whatever the AI made of it. A wrong yes only means the Inbox asks.
+    """
+    text = f"{email.subject}\n\n{email.body_text or email.snippet or ''}".replace("\u2019", "'")
+    return any(
+        _UNFINISHED_WORDS.search(sentence) and not _NOT_A_REQUEST.search(sentence)
+        for sentence in map(" ".join, map(str.split, re.split(r"[.!?]\s|\n\s*\n", text)))
+    )
+
+
 def application_for_news(
     db: Session,
     email: Email,
