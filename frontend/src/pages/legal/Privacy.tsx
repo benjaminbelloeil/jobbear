@@ -25,8 +25,8 @@ const COMPANIES = [
   },
   {
     name: 'Cloudflare',
-    does: 'Serves the website, receives forwarded email, stores the waitlist and encrypted backups',
-    sees: 'emails as they pass through, waitlist entries, your IP address',
+    does: 'Serves the website, counts visits, receives forwarded email, stores the waitlist and encrypted backups',
+    sees: 'emails as they pass through, waitlist entries, your IP address, and which pages are opened',
   },
   {
     name: 'Google (Gemini API)',
@@ -285,14 +285,24 @@ const SECTIONS: LegalSection[] = [
   },
   {
     id: 'cookies',
-    title: 'Cookies and browser storage',
+    title: 'Cookies, visit counts and browser storage',
     body: (
-      <p>
-        JobBear sets no cookies and uses no analytics. It keeps a few things in your browser’s own
-        storage: your sign-in, whether to keep you signed in, how you last signed in (with your
-        email address if you chose to stay signed in), layout choices such as a collapsed sidebar,
-        and which notices you closed. Polar’s checkout pages may set their own cookies.
-      </p>
+      <>
+        <p>
+          JobBear sets no cookies. To see how many people visit and which pages they open, it uses
+          Cloudflare Web Analytics, which sets no cookies and keeps nothing in your browser. For
+          each page you open, it sends Cloudflare the page’s address (without anything after a “?”,
+          so never a sign-in code), the site you came from, your country, your type of device,
+          browser and system, and how fast the page loaded. We only see totals, not who you are, for
+          up to six months. A content blocker stops it, and JobBear works the same without it.
+        </p>
+        <p>
+          JobBear also keeps a few things in your browser’s own storage: your sign-in, whether to
+          keep you signed in, how you last signed in (with your email address if you chose to stay
+          signed in), layout choices such as a collapsed sidebar, and which notices you closed.
+          Polar’s checkout pages may set their own cookies.
+        </p>
+      </>
     ),
   },
   {

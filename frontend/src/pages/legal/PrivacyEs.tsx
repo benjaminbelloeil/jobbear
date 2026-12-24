@@ -16,8 +16,8 @@ const COMPANIES = [
   },
   {
     name: 'Cloudflare',
-    does: 'Sirve el sitio web, recibe los correos reenviados y guarda la lista de espera y los respaldos cifrados',
-    sees: 'los correos cuando pasan, los registros de la lista de espera y tu dirección IP',
+    does: 'Sirve el sitio web, cuenta las visitas, recibe los correos reenviados y guarda la lista de espera y los respaldos cifrados',
+    sees: 'los correos cuando pasan, los registros de la lista de espera, tu dirección IP y qué páginas se abren',
   },
   {
     name: 'Google (Gemini API)',
@@ -283,15 +283,25 @@ const SECTIONS: LegalSection[] = [
   },
   {
     id: 'cookies',
-    title: 'Cookies y almacenamiento del navegador',
+    title: 'Cookies, conteo de visitas y almacenamiento del navegador',
     body: (
-      <p>
-        JobBear no usa cookies ni herramientas de analítica. Guarda algunas cosas en el
-        almacenamiento de tu navegador: tu sesión, si quieres mantenerla abierta, cómo entraste la
-        última vez (con tu correo, si elegiste mantener la sesión abierta), preferencias de diseño
-        como la barra lateral contraída y qué avisos cerraste. Las páginas de pago de Polar pueden
-        usar sus propias cookies.
-      </p>
+      <>
+        <p>
+          JobBear no usa cookies. Para saber cuántas personas visitan el sitio y qué páginas abren,
+          usa Cloudflare Web Analytics, que no usa cookies ni guarda nada en tu navegador. Por cada
+          página que abres, le envía a Cloudflare la dirección de la página (sin nada de lo que va
+          después de un “?”, así que nunca un código de acceso), el sitio del que vienes, tu país,
+          tu tipo de dispositivo, navegador y sistema, y qué tan rápido cargó la página. Nosotros
+          solo vemos totales, no quién eres, durante un máximo de seis meses. Un bloqueador de
+          contenido lo detiene, y JobBear funciona igual sin él.
+        </p>
+        <p>
+          JobBear también guarda algunas cosas en el almacenamiento de tu navegador: tu sesión, si
+          quieres mantenerla abierta, cómo entraste la última vez (con tu correo, si elegiste
+          mantener la sesión abierta), preferencias de diseño como la barra lateral contraída y qué
+          avisos cerraste. Las páginas de pago de Polar pueden usar sus propias cookies.
+        </p>
+      </>
     ),
   },
   {
