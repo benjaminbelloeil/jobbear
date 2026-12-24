@@ -17,22 +17,31 @@ const plainDate = new Intl.DateTimeFormat(undefined, {
 })
 const localDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 
-/** One <tr> in the applications table. The company cell links to the detail page. */
+/**
+ * One <tr> in the applications table. The company cell links to the detail page.
+ * Very long names stop at two lines, so the other columns stay in view; the detail page and
+ * the tooltip have the whole name.
+ */
 export default function ApplicationRow({ application }: ApplicationRowProps) {
+  const company = application.company?.name ?? 'Unknown company'
   return (
     <tr className="relative transition-colors hover:bg-birch has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-bark has-focus-visible:outline-solid">
-      <td className="px-4 py-3.5">
+      <td className="max-w-56 min-w-32 px-4 py-3.5">
         <Link
           to={`/applications/${application.id}`}
           className="font-medium after:absolute after:inset-0 focus-visible:outline-hidden"
         >
-          {application.company?.name ?? 'Unknown company'}
+          <span title={company} className="line-clamp-2 wrap-anywhere">
+            {company}
+          </span>
         </Link>
       </td>
-      <td className="px-4 py-3.5 text-bark-700">
-        {application.position}
+      <td className="max-w-80 min-w-44 px-4 py-3.5 text-bark-700">
+        <span title={application.position} className="line-clamp-2 wrap-anywhere">
+          {application.position}
+        </span>
         {application.remote && (
-          <span className="ml-2 rounded-full bg-birch-200 px-2 py-0.5 text-xs text-bark-700">
+          <span className="mt-1 inline-block rounded-full bg-birch-200 px-2 py-0.5 text-xs text-bark-700">
             Remote
           </span>
         )}

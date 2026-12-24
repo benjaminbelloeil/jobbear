@@ -99,7 +99,7 @@ function Detail({ app }: { app: Application }) {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-12">
-        <div className="flex flex-col gap-6 xl:col-span-8">
+        <div className="flex min-w-0 flex-col gap-6 xl:col-span-8">
           {editing ? (
             <EditDetailsForm app={app} onDone={closeEditor} />
           ) : (
