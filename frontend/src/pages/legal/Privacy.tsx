@@ -39,6 +39,11 @@ const COMPANIES = [
     sees: aiReads().en,
   },
   {
+    name: 'Google (sign-in)',
+    does: 'Tells us who you are, only if you choose “Continue with Google”',
+    sees: 'that you signed in to JobBear. It gives us your email address, name and Google account number, and we keep the email and number. We can’t see your Gmail',
+  },
+  {
     name: 'Resend',
     does: 'Sends sign-in emails and renewal reminders',
     sees: 'your email address and what those emails say',
@@ -46,7 +51,7 @@ const COMPANIES = [
   {
     name: 'Polar',
     does: 'Sells passes and handles payment, tax and invoices',
-    sees: 'your email address, account number and payment details',
+    sees: 'your email address, account number and payment details, and your IP address when you open the payment page',
   },
   {
     name: 'Sentry',
