@@ -6,6 +6,9 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
-# Vite fingerprints everything in /assets, so it can be cached for a year.
+# Don't cache /assets for long, although Vite fingerprints the names. While a release is rolling
+# out, a new file can be missing for a moment, and the single-page fallback answers with
+# index.html instead. Cached for a year, that wrong answer left a browser stuck on the loading
+# screen. Checking each time costs one tiny "not modified" reply per file.
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=0, must-revalidate
