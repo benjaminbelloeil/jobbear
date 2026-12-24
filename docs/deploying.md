@@ -412,8 +412,8 @@ products, keys and webhook secret.
    Buyers in Mexico can see and pay pesos, tax included; everyone else pays dollars. The website asks
    Cloudflare for the visitor's country and opens the checkout in the currency it showed. **Run
    the script before deploying a version that sells in a new currency:** Polar refuses a checkout
-   in a currency the product has no price for. Pesos are switched off until `PESOS_ON_SALE` in
-   `frontend/src/lib/currency.ts` is `true`. A change of price also goes in
+   in a currency the product has no price for. `PESOS_ON_SALE` in
+   `frontend/src/lib/currency.ts` switches pesos off for everyone. A change of price also goes in
    `frontend/src/lib/passes.ts`.
 4. **Polar settings:** keep **Prevent trial abuse** off: JobBear uses Polar's trial to delay the
    first charge until the user's paid days run out, and that setting would charge at once. In the
