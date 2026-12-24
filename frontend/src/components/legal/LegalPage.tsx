@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
+import { usePageTitle } from '../../hooks/usePageTitle'
 import { LEGAL } from '../../pages/legal/legal'
 import BearMark from '../BearMark'
 import Icon from '../Icon'
@@ -63,12 +64,7 @@ export default function LegalPage({
   const { pathname, hash } = useLocation()
   const copy = COPY[lang]
 
-  useEffect(() => {
-    document.title = `${title} · JobBear`
-    return () => {
-      document.title = 'JobBear'
-    }
-  }, [title])
+  usePageTitle(`${title} · JobBear`)
 
   // A single-page app keeps the old scroll position and doesn't jump to a #section itself.
   useEffect(() => {

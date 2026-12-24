@@ -128,10 +128,14 @@ build sets `VITE_DEMO=true`: every page runs on the sample data, there is no log
 calls an API, so `VITE_API_URL` isn't needed. Switch the build command back to `npm run build`
 once the backend is live.
 
-Node 24 is pinned by `frontend/.nvmrc`, and CI reads the same file. `not_found_handling =
-"single-page-application"` in `wrangler.toml` serves `index.html` for unknown paths, so React
-Router handles `/dashboard` and so on. `frontend/public/_headers` adds security headers and
-long caching for `/assets/*`.
+Node 24 is pinned by `frontend/.nvmrc`, and CI reads the same file. `frontend/public/_headers`
+adds security headers and the caching rule for `/assets/*`.
+
+**Search engines.** `npm run build` ends with `frontend/scripts/prerender.ts`. It writes one HTML
+file per public page (`/`, `/login`, the legal pages) with its own text, title and description,
+plus `sitemap.xml` and `robots.txt`. The app's own paths (`/dashboard`, …) all get `app.html`
+through the generated `_redirects`; any other path answers with `404.html` and a real 404.
+A new page or route has to be listed in `frontend/src/seo/pages.ts`; a test fails if it isn't.
 
 **Waitlist.** Sign-up is open, so the landing page no longer shows the waitlist form. Its route
 `/api/waitlist`, the only one the Worker runs code for (`frontend/worker/`), still works. Signups

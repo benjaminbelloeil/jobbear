@@ -11,7 +11,15 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Onest:wght@400..700&display=swap"
       rel="stylesheet"
     />
+    <!-- The build swaps this title for each page's own (scripts/prerender.ts). -->
     <title>JobBear</title>
+    <noscript>
+      <style>
+        .ls {
+          display: none !important;
+        }
+      </style>
+    </noscript>
     <style>
       /* The loading screen. index.html paints it from the first byte; React's LoadingScreen
          renders the same markup and takes over without a visible change. A bear-shaped jar
@@ -234,6 +242,7 @@
         </div>
         <div class="ls-bar" aria-hidden="true"></div>
       </div>
+      <!--page-->
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
