@@ -348,6 +348,8 @@ export interface Preferences {
   /** Addresses and domains JobBear drops without reading. */
   blocked_senders: string[]
   onboarding_completed_at: string | null
+  /** IANA name, e.g. "America/Mexico_City". null until a browser has told the server. */
+  time_zone: string | null
 }
 
 export interface PreferencesUpdate {
@@ -359,6 +361,7 @@ export interface PreferencesUpdate {
   blocked_senders?: string[]
   /** true = finished or skipped setup; false = run it again. */
   onboarding_completed?: boolean
+  time_zone?: string
 }
 
 /** GET /account. */
@@ -425,6 +428,8 @@ export interface PassPurchase {
 export interface EmailLink {
   kind: 'APPLICATION' | 'ASSESSMENT' | 'SCHEDULING' | 'POSTING' | 'OTHER'
   url: string
+  /** The words the email put on the link, when there are any. The sender wrote them. */
+  text?: string | null
   sender: string
   found_at: string
 }

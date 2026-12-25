@@ -30,7 +30,9 @@ export default function EmailLinks({ links }: { links: EmailLink[] }) {
                 <Icon name={KIND[link.kind].icon} size={17} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-medium">{KIND[link.kind].label}</span>
+                <span className="block font-medium wrap-break-word">
+                  {(link.kind === 'OTHER' && link.text) || KIND[link.kind].label}
+                </span>
                 <span className="block truncate text-sm text-bark-500">
                   {linkHost(link.url)}, {shortDate.format(new Date(link.found_at))}
                 </span>
