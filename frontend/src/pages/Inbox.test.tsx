@@ -283,6 +283,7 @@ describe('Inbox actions', () => {
       address,
     )
     expect(screen.getByText('Synced. No new email has reached JobBear.')).toBeInTheDocument()
+    expect(screen.getByText(/Moving the email to your inbox doesn’t send it/)).toBeInTheDocument()
   })
 
   it('says so when new mail could not be fetched, even if nothing was sorted', async () => {
