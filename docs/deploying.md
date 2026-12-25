@@ -306,6 +306,7 @@ three places, so a bug or a flood of mail can't run up a bill:
   **Billing → Budgets & alerts** for Gemini). This is the hard backstop.
 - **In JobBear:** `AI_REQUESTS_PER_MINUTE` spaces out classifier calls. Keep the cheapest model
   that sorts well (`ANTHROPIC_MODEL=claude-haiku-5-5` or `GEMINI_MODEL=gemini-3.1-flash-lite`).
+  To compare models, see [Measure the AI](development.md#measure-the-ai).
 - **Per account:** `AI_DAILY_LIMIT_PER_USER` caps how many emails the AI sorts for one account in
   24 hours, so one flooded inbox can't use up everyone's budget. Emails over the limit aren't
   lost: they wait in that person's inbox, and a later sync sorts them.
