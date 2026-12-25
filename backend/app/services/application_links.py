@@ -1,4 +1,6 @@
-"""Every link of an application in one list: the posting, the user's own, and the emails'."""
+"""The links kept with an application: the user's own, and the emails'.
+
+The job posting is not one of them: the page shows it with the job's details."""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,11 +30,9 @@ def _read(link: ApplicationLink) -> LinkRead:
 
 
 def all_links(db: Session, application: Application) -> list[LinkRead]:
-    """The posting first, then the user's own links, then the emails'. Each address once."""
-    # The second is where the description was found, when that is another page.
-    postings = [application.job_url, application.posting_source_url]
+    """The user's own links, then the emails'. Each address once, and not the posting's."""
+    postings = {tidy_link(application.job_url)} if application.job_url else set()
     links = [
-        *(LinkRead(kind="POSTING", url=url) for url in postings if url),
         *map(_read, _added(db, application.id)),
         *email_links.application_links(db, application.id),
     ]
@@ -40,7 +40,8 @@ def all_links(db: Session, application: Application) -> list[LinkRead]:
     for link in links:
         # The user's own always shows: they need to see it to remove it.
         key = f"added {link.id}" if link.id is not None else tidy_link(link.url)
-        once.setdefault(key, link)
+        if key not in postings:
+            once.setdefault(key, link)
     return list(once.values())
 
 

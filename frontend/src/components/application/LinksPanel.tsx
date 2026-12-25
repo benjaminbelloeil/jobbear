@@ -24,7 +24,7 @@ export default function LinksPanel({ appId }: { appId: number }) {
   return (
     <Panel
       title="Links"
-      description="The posting, links from your emails, and your own."
+      description="Links from your emails, and your own."
       actions={
         !adding && (
           <button

@@ -419,14 +419,13 @@ def test_links_from_an_applications_emails(client: TestClient, db_session: Sessi
     response = client.get(f"/applications/{application.id}/links")
     assert response.status_code == 200
     assert [(link["kind"], link["url"]) for link in response.json()] == [
-        # The application's own posting, so it comes first.
-        ("POSTING", "https://job-boards.greenhouse.io/nimbus/jobs/4412"),
+        # Not the posting: the page shows it with the job's details.
         ("SCHEDULING", "https://calendly.com/nimbus/screen"),
         ("OTHER", "https://calendly.com.evil.example/x"),
         ("OTHER", "https://nimbus.example/interview-guide"),
         ("ASSESSMENT", "https://www.hackerrank.com/tests/abc"),
     ]
-    assert response.json()[1]["sender"] == invite.sender
+    assert response.json()[0]["sender"] == invite.sender
 
 
 @pytest.mark.parametrize(
@@ -451,6 +450,8 @@ def test_a_job_page_on_any_site_is_a_posting_link(
     store(db_session, links=["https://nimbus.example/about", link])
     run(db_session, says())
     (application,) = applications(db_session)
+    application.job_url = None  # else the page shows it with the job's details, not here
+    db_session.commit()
     links = client.get(f"/applications/{application.id}/links").json()
     assert [(found["kind"], found["url"]) for found in links] == ([("POSTING", link)] * shown)
 
@@ -473,8 +474,8 @@ def test_a_linkedin_job_link_is_kept_without_its_tracking(
     assert application.job_url == clean
     # The site doesn't let apps read a posting, so the text stays for the user to paste.
     assert application.posting_text is None
-    links = client.get(f"/applications/{application.id}/links").json()
-    assert [(link["kind"], link["url"]) for link in links] == [("POSTING", clean)]
+    # Shown with the job's details, so not among the links. Nor are the similar jobs.
+    assert client.get(f"/applications/{application.id}/links").json() == []
 
 
 def test_links_of_someone_elses_application_are_not_found(

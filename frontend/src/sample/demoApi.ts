@@ -331,12 +331,7 @@ export const demoApi = {
   },
 
   links(id: number): ApplicationLink[] {
-    const { job_url } = demoApi.application(id)
-    return [
-      ...(job_url ? [{ kind: 'POSTING' as const, url: job_url }] : []),
-      ...(addedLinks.get(id) ?? []),
-      ...(sampleEmailLinks[id] ?? []),
-    ]
+    return [...(addedLinks.get(id) ?? []), ...(sampleEmailLinks[id] ?? [])]
   },
 
   addLink(id: number, { url, label }: { url: string; label: string | null }): ApplicationLink {

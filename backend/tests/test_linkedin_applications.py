@@ -104,8 +104,8 @@ def test_easy_apply_adds_the_application(client: TestClient, db_session: Session
     assert application.remote
     assert application.source == ApplicationSource.LINKEDIN
     assert application.job_url == "https://www.linkedin.com/jobs/view/4506172390/"
-    links = client.get(f"/applications/{application.id}/links").json()
-    assert [link["url"] for link in links] == [application.job_url]  # not the similar jobs
+    # The posting is shown with the job's details, and the similar jobs nowhere.
+    assert client.get(f"/applications/{application.id}/links").json() == []
     assert client.get("/emails/review").json() == []
 
 
