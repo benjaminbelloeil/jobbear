@@ -63,7 +63,7 @@ export default function SiteFooter({
             </li>
             <li>
               <Link to="/login" className="hover:text-birch-50">
-                Open the app
+                Sign in
               </Link>
             </li>
           </ul>

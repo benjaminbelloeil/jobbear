@@ -24,6 +24,8 @@ const DEMO_URL = import.meta.env.VITE_DEMO_URL
 // The preview carries the chart library; loading it on demand keeps the first paint light.
 const ProductPreview = lazy(() => import('../components/landing/ProductPreview'))
 
+const SELF_HOSTING_URL = `${REPO_URL}/blob/main/docs/self-hosting.md`
+
 const INSTALL = `git clone ${REPO_URL}\ncd jobbear && docker compose up -d`
 
 // Each row answers a complaint theme in docs/replica/feedback.md (paraphrased, not quoted).
@@ -167,44 +169,24 @@ export default function Landing() {
                 </strong>{' '}
                 JobBear is a job application tracker that reads your recruiter emails, updates every
                 application’s status on its own, and shows which channels actually get you replies.
-                Open source, on your own AI key.
               </p>
-              <div className="mt-8 max-w-xl">
-                <div className="flex items-center justify-between rounded-t-control border border-b-0 border-birch/15 px-4 py-2 text-sm text-birch-300">
-                  Run it yourself, free
-                  <button
-                    type="button"
-                    onClick={copyInstall}
-                    className="rounded-control px-2 py-1 text-birch-50 hover:bg-birch/10"
-                  >
-                    {copied ? 'Copied' : 'Copy'}
-                  </button>
-                  <span role="status" className="sr-only">
-                    {copied ? 'Install commands copied' : ''}
-                  </span>
-                </div>
-                <pre
-                  tabIndex={0}
-                  aria-label="Install commands"
-                  className="overflow-x-auto rounded-b-control border border-birch/15 bg-black/25 px-4 py-3 font-mono text-[0.8125rem] leading-relaxed text-birch-50"
-                >
-                  <code>{INSTALL}</code>
-                </pre>
-              </div>
               <div className="mt-8 flex flex-wrap gap-3">
-                <a href={REPO_URL} className="group btn-honey btn-lift btn-lg">
-                  <Icon name="github" size={20} />
-                  Get the code
+                <Link to="/login?new" className="group btn-honey btn-lift btn-lg">
+                  Start free
                   <Icon
                     name="arrowRight"
                     size={18}
                     className="transition-transform duration-200 group-hover:translate-x-1"
                   />
-                </a>
+                </Link>
                 <a href="#how" className="btn-outline-light btn-lg">
                   See how it works
                 </a>
               </div>
+              <p className="mt-4 max-w-xl leading-relaxed text-birch-300">
+                No card needed. Track by hand for free, and try email reading free for {TRIAL_DAYS}{' '}
+                days.
+              </p>
             </div>
 
             <LandingDemo />
@@ -223,7 +205,7 @@ export default function Landing() {
               </p>
             </div>
             <div className="mt-14">
-              <Comparison repoUrl={REPO_URL} />
+              <Comparison />
             </div>
           </div>
         </section>
@@ -261,8 +243,8 @@ export default function Landing() {
                   and the applications going quiet.
                 </p>
               </div>
-              <Link to="/login" className="group btn-honey btn-lift btn-lg justify-self-start">
-                Open the app
+              <Link to="/login?new" className="group btn-honey btn-lift btn-lg justify-self-start">
+                Start free
                 <Icon
                   name="arrowRight"
                   size={18}
@@ -395,32 +377,6 @@ export default function Landing() {
             ref={plansRef}
             className={`mt-14 grid gap-6 lg:grid-cols-3 ${plansInView ? 'revealed' : 'reveal-armed'}`}
           >
-            {/* Self-hosted */}
-            <article className="reveal-item flex flex-col rounded-[1.75rem] border border-birch-300 bg-birch-50 p-7 sm:p-9">
-              <h3 className="font-display text-2xl font-bold">Self-hosted</h3>
-              <p className="mt-4 flex items-baseline gap-2">
-                <span className="font-display text-6xl font-extrabold tracking-tight">$0</span>
-                <span className="text-bark-500">free, forever</span>
-              </p>
-              <p className="mt-3 text-bark-700 lg:min-h-12">
-                Run it on your own machine or server with Docker.
-              </p>
-              <ul className="mt-8 space-y-3.5 border-t border-birch-300 pt-8">
-                {SELF_HOSTED.map((item) => (
-                  <li key={item} className="flex items-start gap-3">
-                    <Icon name="check" size={18} className="mt-0.5 shrink-0 text-pine" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-auto pt-10">
-                <a href={`${REPO_URL}#self-hosting`} className="btn-outline-dark w-full btn-lg">
-                  <Icon name="github" size={20} />
-                  Self-hosting guide
-                </a>
-              </div>
-            </article>
-
             {/* Passes: same features, different length. Season is the one to pick. */}
             {PASSES.map((pass, index) => {
               const dark = pass.featured
@@ -433,7 +389,7 @@ export default function Landing() {
                       ? 'bg-bark text-birch-50 shadow-[0_40px_80px_-40px_rgba(42,31,25,0.8)]'
                       : 'border border-birch-300 bg-birch-50'
                   }`}
-                  style={delay((index + 1) * 120)}
+                  style={delay(index * 120)}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h3 className="font-display text-2xl font-bold">{pass.name}</h3>
@@ -489,11 +445,84 @@ export default function Landing() {
                 </article>
               )
             })}
+
+            {/* Self-hosted, after the passes: most visitors want nothing to install */}
+            <article
+              className="reveal-item flex flex-col rounded-[1.75rem] border border-birch-300 bg-birch-50 p-7 sm:p-9"
+              style={delay(PASSES.length * 120)}
+            >
+              <h3 className="font-display text-2xl font-bold">Self-hosted</h3>
+              <p className="mt-4 flex items-baseline gap-2">
+                <span className="font-display text-6xl font-extrabold tracking-tight">$0</span>
+                <span className="text-bark-500">free, forever</span>
+              </p>
+              <p className="mt-3 text-bark-700 lg:min-h-12">
+                Run it on your own machine or server with Docker.
+              </p>
+              <ul className="mt-8 space-y-3.5 border-t border-birch-300 pt-8">
+                {SELF_HOSTED.map((item) => (
+                  <li key={item} className="flex items-start gap-3">
+                    <Icon name="check" size={18} className="mt-0.5 shrink-0 text-pine" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-auto pt-10">
+                <a href={SELF_HOSTING_URL} className="btn-outline-dark w-full btn-lg">
+                  <Icon name="github" size={20} />
+                  Self-hosting guide
+                </a>
+              </div>
+            </article>
           </div>
           <p className="mt-5 text-sm text-bark-700">
             The founding price is for the first 50 buyers, on their first pass.{' '}
             {PRICE_NOTE[currency]}
           </p>
+
+          {/* For developers: the same app from the command line */}
+          <div
+            id="self-host"
+            className="mt-16 grid scroll-mt-24 items-center gap-8 border-t border-birch-300 pt-12 lg:grid-cols-2 lg:gap-16"
+          >
+            <div>
+              <h3 className="font-display text-3xl font-bold tracking-tight">
+                Rather run it yourself?
+              </h3>
+              <p className="mt-3 max-w-lg text-lg leading-relaxed text-bark-700">
+                JobBear is open source. Run the whole app with Docker and your own AI key. The{' '}
+                <a
+                  href={SELF_HOSTING_URL}
+                  className="font-semibold text-bark underline underline-offset-4"
+                >
+                  self-hosting guide
+                </a>{' '}
+                covers the settings.
+              </p>
+            </div>
+            <div className="min-w-0 rounded-control bg-bark text-birch-50">
+              <div className="flex items-center justify-between border-b border-birch/15 px-4 py-2 text-sm text-birch-300">
+                Install commands
+                <button
+                  type="button"
+                  onClick={copyInstall}
+                  className="rounded-control px-2 py-1 text-birch-50 hover:bg-birch/10"
+                >
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+                <span role="status" className="sr-only">
+                  {copied ? 'Install commands copied' : ''}
+                </span>
+              </div>
+              <pre
+                tabIndex={0}
+                aria-label="Install commands"
+                className="overflow-x-auto px-4 py-3 font-mono text-[0.8125rem] leading-relaxed"
+              >
+                <code>{INSTALL}</code>
+              </pre>
+            </div>
+          </div>
         </section>
 
         {/* Final call to action: a honey band, and the bear wakes up when you get here */}
@@ -507,21 +536,21 @@ export default function Landing() {
                 Stop guessing where your applications went.
               </h2>
               <p className="mt-5 text-lg leading-relaxed text-bark-700 sm:text-xl">
-                Clone it, run it, and let the bear read the inbox.
+                Track by hand for free, or forward your job emails and let the bear read them, free
+                for {TRIAL_DAYS} days.
               </p>
               <div className="mt-9 flex flex-wrap justify-center gap-3 lg:justify-start">
-                <a href={REPO_URL} className="group btn-primary btn-lift btn-lg">
-                  <Icon name="github" size={20} />
-                  Get the code
+                <Link to="/login?new" className="group btn-primary btn-lift btn-lg">
+                  Start free
                   <Icon
                     name="arrowRight"
                     size={18}
                     className="transition-transform duration-200 group-hover:translate-x-1"
                   />
-                </a>
-                <Link to="/login" className="btn-outline-dark btn-lg">
-                  Open the app
                 </Link>
+                <a href="#self-host" className="btn-outline-dark btn-lg">
+                  Run it yourself
+                </a>
               </div>
             </div>
           </div>

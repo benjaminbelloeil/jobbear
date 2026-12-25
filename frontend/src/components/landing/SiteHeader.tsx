@@ -38,7 +38,7 @@ function useActiveSection(ids: string[]) {
 
 /**
  * Landing header: logo left, section tabs centred in a pill (the current section is
- * highlighted), GitHub and the app on the right. On small screens the tabs move into a
+ * highlighted), GitHub, sign in and "Start free" on the right. On small screens the tabs move into a
  * menu. Links are plain #anchors; `scroll-behavior: smooth` makes them glide.
  */
 export default function SiteHeader({ links, repoUrl }: { links: NavLink[]; repoUrl: string }) {
@@ -114,9 +114,15 @@ export default function SiteHeader({ links, repoUrl }: { links: NavLink[]; repoU
           </a>
           <Link
             to="/login"
+            className="hidden rounded-control px-3 py-2 text-sm font-medium whitespace-nowrap text-birch-300 hover:text-birch-50 sm:block"
+          >
+            Sign in
+          </Link>
+          <Link
+            to="/login?new"
             className="btn-honey btn-lift px-5 py-2.5 font-semibold whitespace-nowrap"
           >
-            Open the app
+            Start free
           </Link>
           <button
             type="button"
@@ -146,6 +152,11 @@ export default function SiteHeader({ links, repoUrl }: { links: NavLink[]; repoU
                 </a>
               </li>
             ))}
+            <li>
+              <Link to="/login" className="block py-4 font-display text-xl font-semibold">
+                Sign in
+              </Link>
+            </li>
             <li>
               <a
                 href={repoUrl}
