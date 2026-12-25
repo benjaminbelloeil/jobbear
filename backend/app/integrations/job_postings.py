@@ -168,6 +168,18 @@ def get_json(link: PostingLink, client: httpx.Client | None) -> Any:
             own.close()
 
 
+_LIST_ITEM = re.compile(r"<li\b[^>]*>", re.IGNORECASE)
+
+
+def _html_text(html: str) -> str:
+    """html_to_text, with "- " before each list item so the page can show the list again."""
+    text = html_to_text(_LIST_ITEM.sub(lambda tag: tag[0] + "- ", html))
+    # <li><p>Python</p></li> leaves the dash on a line of its own, above its text.
+    text = re.sub(r"^-\n+(?!-)", "- ", text, flags=re.MULTILINE)
+    # Items written on separate lines of HTML come out with a blank line between them.
+    return re.sub(r"^(- .*)\n\n(?=- )", r"\1\n", text, flags=re.MULTILINE)
+
+
 def _name_from_board(board: str) -> str:
     """Lever and Ashby don't send the company's name: "acme-labs" becomes "Acme Labs"."""
     words = re.split(r"[-_ ]+", board)
@@ -186,7 +198,7 @@ def _read_greenhouse(link: PostingLink, job: Any) -> Posting:
         position=job["title"].strip(),
         location=location,
         remote=_is_remote(location),
-        text=html_to_text(unescape(job.get("content") or "")),  # HTML, escaped once more
+        text=_html_text(unescape(job.get("content") or "")),  # HTML, escaped once more
     )
 
 
@@ -195,7 +207,7 @@ def _read_lever(link: PostingLink, job: Any) -> Posting:
     # The requirements are in `lists`, apart from the description.
     sections = [job.get("descriptionPlain") or ""]
     for section in job.get("lists") or []:
-        sections.append(f"{section['text']}\n{html_to_text(section['content'])}")
+        sections.append(f"{section['text']}\n{_html_text(section['content'])}")
     sections.append(job.get("additionalPlain") or "")
     return Posting(
         site=link.site,
@@ -235,7 +247,7 @@ def _read_workable(link: PostingLink, board: Any) -> Posting:
         position=job["title"].strip(),
         location=location or None,
         remote=bool(job.get("telecommuting")),
-        text=html_to_text(job.get("description") or ""),
+        text=_html_text(job.get("description") or ""),
     )
 
 

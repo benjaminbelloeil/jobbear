@@ -310,6 +310,14 @@ const SECTIONS: LegalSection[] = [
           until you close the tab, which of our links brought you. Polar’s checkout pages may set
           their own cookies.
         </p>
+        <p>
+          If you use the JobBear browser extension, it reads a page only when you click it, and only
+          that page: the job’s link, title, company, location and description. On LinkedIn and
+          Indeed it takes only the link and the tab’s title. It puts them in the New application
+          form in your browser, and JobBear receives them when you save (or, to look up a missing
+          description, the link alone). The extension itself sends us nothing and keeps only one
+          setting: your JobBear address.
+        </p>
       </>
     ),
   },

@@ -146,6 +146,7 @@ JobBear sends a sign-in link, and with the default `EMAIL_PROVIDER=log` the link
 - [x] Default resume, recorded on every new application
 - [x] Fill in the job posting from Greenhouse, Lever, Ashby and Workable links
 - [x] Keyword match: which skills in the posting your resume covers, with the evidence
+- [x] [Browser extension](extension/README.md): add the job you're looking at in one click
 - [ ] More AI providers: OpenAI, Grok, Ollama (Gemini and Claude work today)
 - [ ] Production compose file for VPS hosting
 - [ ] Sign in with Google

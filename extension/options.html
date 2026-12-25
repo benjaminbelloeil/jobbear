@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>JobBear extension</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 20px;
+        width: 380px;
+        box-sizing: border-box;
+        background: #fafaf7;
+        color: #2a1f19;
+        font:
+          14px/1.5 ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      label {
+        font-weight: 600;
+      }
+      p {
+        margin: 6px 0 0;
+        color: #76695f;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 6px;
+        padding: 9px 12px;
+        border: 1px solid #d3d4c9;
+        border-radius: 10px;
+        background: #fff;
+        color: inherit;
+        font: inherit;
+      }
+      button {
+        margin-top: 14px;
+        padding: 8px 16px;
+        border: 0;
+        border-radius: 10px;
+        background: #2a1f19;
+        color: #fafaf7;
+        font: inherit;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #4a3a30;
+      }
+      :focus-visible {
+        outline: 2px solid #c98a0e;
+        outline-offset: 2px;
+      }
+      #status {
+        display: inline-block;
+        margin-left: 10px;
+        color: #2a1f19;
+      }
+    </style>
+  </head>
+  <body>
+    <form novalidate>
+      <label for="address">Your JobBear address</label>
+      <input id="address" type="url" aria-describedby="help status" />
+      <p id="help">Change it only if you host JobBear yourself.</p>
+      <button>Save address</button>
+      <span id="status" role="status"></span>
+    </form>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

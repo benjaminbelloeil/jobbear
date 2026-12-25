@@ -52,6 +52,7 @@ backend/
     scripts/        One-off commands (Notion CSV import)
   alembic/          Database migrations
   tests/            pytest
+extension/          Browser extension that fills in the New application form (no build step)
 frontend/
   src/
     pages/          One file per route
