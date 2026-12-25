@@ -11,6 +11,8 @@ from app.db import Base
 _TOKEN_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"
 INBOUND_TOKEN_LENGTH = 12
 
+SIGNUP_SOURCE_LENGTH = 40
+
 
 def new_inbound_token() -> str:
     """A fresh random token for a user's private forwarding address (6.8e)."""
@@ -40,6 +42,9 @@ class User(Base):
     name: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The tag of the JobBear link they came from, such as "reddit" (jobbear.org/?from=reddit).
+    # Set once, when the account is made. NULL = no tag, or an account from before this.
+    signup_source: Mapped[str | None] = mapped_column(String(SIGNUP_SOURCE_LENGTH))
 
     # The private part of this user's forwarding address, `u-<token>@<INBOUND_EMAIL_DOMAIN>`
     # (services.forwarding). Random, not derived from the id or email: anyone who knows the
@@ -88,6 +93,9 @@ class LoginToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Becomes User.signup_source if using this link makes an account. Kept with the link
+    # because the email is often opened in another browser, which never saw the tag.
+    signup_source: Mapped[str | None] = mapped_column(String(SIGNUP_SOURCE_LENGTH))
 
 
 class NoAccountNotice(Base):

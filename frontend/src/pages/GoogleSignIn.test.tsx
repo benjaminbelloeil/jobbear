@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 
 import { leaveForGoogle, REMEMBER_KEY, withAccount } from '../auth/googleSignIn'
 import { lastSignIn } from '../auth/lastSignIn'
+import { rememberSignupSource } from '../auth/signupSource'
 import { mockFetch, renderWithProviders } from '../test/utils'
 import GoogleSignIn from './GoogleSignIn'
 
@@ -38,6 +39,17 @@ describe('GoogleSignIn', () => {
     expect(localStorage.getItem('jobbear.token')).toBe('jwt-123')
     expect(lastSignIn.get()?.method).toBe('google')
     expect(sessionStorage.getItem('jobbear.google-flow')).toBeNull()
+  })
+
+  it('sends the tag of the link they came from', async () => {
+    rememberSignupSource('?from=reddit')
+    const fetchMock = mockFetch({ [FINISH]: { body: TOKEN } })
+    comeBack('?code=abc&state=xyz')
+    await screen.findByRole('heading', { name: 'Dashboard page' })
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      source: 'reddit',
+    })
+    sessionStorage.clear()
   })
 
   it('opens Google on the remembered account, without the account list', () => {

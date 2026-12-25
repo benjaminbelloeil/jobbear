@@ -7,6 +7,7 @@ import type { LoginRedirectState } from '../auth/RequireAuth'
 import { remembered, saveRemember } from '../auth/googleSignIn'
 import { lastSignIn, useLastSignIn } from '../auth/lastSignIn'
 import { listenForSignIn, sessionReadableSoon } from '../auth/signInHandoff'
+import { signupSource } from '../auth/signupSource'
 import useToken from '../auth/useToken'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { isDemo } from '../mode'
@@ -150,7 +151,7 @@ export default function Login() {
     mutationFn: (address: string) =>
       api.post<MagicLinkSent>(
         '/auth/magic-link',
-        { email: address },
+        { email: address, source: signupSource() },
         { signal: AbortSignal.timeout(15_000) },
       ),
     onSuccess: (result, address) => {

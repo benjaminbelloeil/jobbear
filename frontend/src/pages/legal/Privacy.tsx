@@ -109,8 +109,9 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>
             <strong>Your account:</strong> your email address, your name if you add it, when you
-            signed up and last signed in, your settings, your time zone (as your browser reports
-            it), and your private forwarding address.
+            signed up and last signed in, which of our links brought you (such as “reddit”), your
+            settings, your time zone (as your browser reports it), and your private forwarding
+            address.
           </li>
           <li>
             <strong>Your job search:</strong> the companies, applications, notes and status history
@@ -181,12 +182,17 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           These are the reasons we use your data, each with its legal basis. Only the waitlist needs
-          a separate consent; the rest is needed to run JobBear for you.
+          a separate consent. The rest is needed to run JobBear for you, except knowing which of our
+          links brought you: write to us and we’ll erase it.
         </p>
         <ul>
           <li>
             <strong>To run the service you signed up for:</strong> your account, applications,
             forwarded emails, AI sorting, passes and renewal reminders (contract).
+          </li>
+          <li>
+            <strong>To know which of our links bring people:</strong> the link you signed up from
+            (legitimate interest).
           </li>
           <li>
             <strong>To keep it working and safe:</strong> logs, crash reports and sign-in limits
@@ -300,8 +306,9 @@ const SECTIONS: LegalSection[] = [
         <p>
           JobBear also keeps a few things in your browser’s own storage: your sign-in, whether to
           keep you signed in, how you last signed in (with your email address if you chose to stay
-          signed in), layout choices such as a collapsed sidebar, and which notices you closed.
-          Polar’s checkout pages may set their own cookies.
+          signed in), layout choices such as a collapsed sidebar, which notices you closed, and,
+          until you close the tab, which of our links brought you. Polar’s checkout pages may set
+          their own cookies.
         </p>
       </>
     ),

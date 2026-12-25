@@ -101,8 +101,9 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>
             <strong>Tu cuenta:</strong> tu correo electrónico, tu nombre si lo agregas, cuándo te
-            registraste y cuándo entraste por última vez, tus ajustes, tu zona horaria (la que
-            indica tu navegador) y tu dirección privada de reenvío.
+            registraste y cuándo entraste por última vez, cuál de nuestros enlaces te trajo (por
+            ejemplo, “reddit”), tus ajustes, tu zona horaria (la que indica tu navegador) y tu
+            dirección privada de reenvío.
           </li>
           <li>
             <strong>Tu búsqueda de empleo:</strong> las empresas, postulaciones, notas e historial
@@ -179,12 +180,17 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Estas son las finalidades. Solo la lista de espera requiere tu consentimiento por
-          separado; las demás son necesarias para darte el servicio.
+          separado. Las demás son necesarias para darte el servicio, excepto saber cuál de nuestros
+          enlaces te trajo: si no quieres, escríbenos y lo borramos.
         </p>
         <ul>
           <li>
             <strong>Darte el servicio que contrataste:</strong> tu cuenta, postulaciones, correos
             reenviados, clasificación con IA, pases y avisos de renovación.
+          </li>
+          <li>
+            <strong>Saber qué enlaces nuestros traen gente:</strong> el enlace desde el que te
+            registraste.
           </li>
           <li>
             <strong>Mantenerlo seguro y funcionando:</strong> registros, informes de errores y
@@ -298,8 +304,9 @@ const SECTIONS: LegalSection[] = [
         <p>
           JobBear también guarda algunas cosas en el almacenamiento de tu navegador: tu sesión, si
           quieres mantenerla abierta, cómo entraste la última vez (con tu correo, si elegiste
-          mantener la sesión abierta), preferencias de diseño como la barra lateral contraída y qué
-          avisos cerraste. Las páginas de pago de Polar pueden usar sus propias cookies.
+          mantener la sesión abierta), preferencias de diseño como la barra lateral contraída, qué
+          avisos cerraste y, hasta que cierres la pestaña, cuál de nuestros enlaces te trajo. Las
+          páginas de pago de Polar pueden usar sus propias cookies.
         </p>
       </>
     ),
