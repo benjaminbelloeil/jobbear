@@ -22,7 +22,8 @@ export default function MissingEmail() {
       </h2>
       <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-bark-700">
         JobBear only sees email forwarded to it. Your mailbox doesn’t forward spam, so look there
-        first. Open the email, press Forward and send it to your JobBear address:
+        first. Moving the email to your inbox doesn’t send it: open it, press Forward and send it to
+        your JobBear address.
       </p>
       <p className="mt-3 font-mono text-sm break-all text-bark select-all">{address}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
