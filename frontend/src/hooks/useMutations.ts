@@ -82,6 +82,22 @@ export function useUpdateApplication(id: number) {
   })
 }
 
+/** POST /applications/{id}/posting/find: look for the description on the company's job board. */
+export function useFindPosting(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      () => api.post<Application>(`/applications/${id}/posting/find`),
+      () => demoApi.findPosting(),
+    ),
+    onSuccess: (app: Application) => {
+      queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      // The posting may have filled in "remote", which the lists show.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+    },
+  })
+}
+
 /** POST /applications/{id}/status. A transition the rules refuse comes back as 422. */
 export function useChangeStatus(id: number) {
   const queryClient = useQueryClient()

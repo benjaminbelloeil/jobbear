@@ -61,7 +61,7 @@ from app.services.email_applications import (
     news_not_read,
 )
 from app.services.email_intake import ai_text
-from app.services.postings import save_posting_from_link
+from app.services.postings import save_posting
 from app.services.review_queue import is_history, is_settled
 from app.services.same_application import application_by_link
 from app.services.status_rules import InvalidTransitionError, change_status
@@ -165,7 +165,7 @@ def process_email(
         application, created = find_or_add(db, email, matched, result, threshold)
 
     if created and application is not None:
-        save_posting_from_link(application, now)
+        save_posting(application, now)
 
     email.application = application
     email.classification = result.classification

@@ -82,6 +82,8 @@ class ApplicationDetail(ApplicationRead):
 
     posting_text: str | None
     posting_saved_at: datetime | None
+    # Set when JobBear found the text on the company's own job board.
+    posting_source_url: str | None
 
 
 class StatusChangeRequest(BaseModel):

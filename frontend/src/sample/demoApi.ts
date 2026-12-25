@@ -520,6 +520,10 @@ export const demoApi = {
     }
   },
 
+  findPosting(): Application {
+    throw new ApiError(404, 'The demo doesn’t look on job sites. Copy the page and paste it here.')
+  },
+
   createCompany(body: { name: string }): Company {
     const name = body.name.trim()
     if (db.companies.some((company) => company.name.toLowerCase() === name.toLowerCase())) {
@@ -593,6 +597,7 @@ export const demoApi = {
     const updated: Application = { ...app, ...sent, company, updated_at: nowIso() }
     if ('posting_text' in sent && sent.posting_text !== app.posting_text) {
       updated.posting_saved_at = sent.posting_text ? nowIso() : null
+      updated.posting_source_url = null
     }
     db.applications = db.applications.map((row) => (row.id === id ? updated : row))
     return updated

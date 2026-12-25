@@ -52,6 +52,8 @@ export interface Application {
   /** The job description. Only on one application (GET /applications/{id}), not in lists. */
   posting_text?: string | null
   posting_saved_at?: string | null
+  /** The job on the company's own job board that JobBear took the description from. */
+  posting_source_url?: string | null
   created_at: string
   updated_at: string
 }

@@ -49,7 +49,7 @@ from app.models import (
 )
 from app.services.calendar import add_dates
 from app.services.email_applications import add_application
-from app.services.postings import save_posting_from_link
+from app.services.postings import save_posting
 from app.services.status_rules import change_status
 from app.services.user_settings import effective_threshold
 
@@ -231,7 +231,7 @@ def add_from_review(
         location=location or None,
         applied_at=applied_at,
     )
-    save_posting_from_link(application, datetime.now(UTC))
+    save_posting(application, datetime.now(UTC))
     implied = status_for_classification(email.classification) if email.classification else None
     if implied is not None:
         event = change_status(
