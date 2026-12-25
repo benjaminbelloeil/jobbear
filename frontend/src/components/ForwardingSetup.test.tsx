@@ -46,6 +46,16 @@ describe('ForwardingGuide', () => {
     expect(setup()).toHaveTextContent('Sign in and verify your account')
   })
 
+  it('keeps job email out of spam, which is never forwarded', () => {
+    show()
+    openStep('Send matches to JobBear')
+    expect(setup()).toHaveTextContent('Tick Never send it to Spam too')
+    fireEvent.click(screen.getByRole('radio', { name: /Outlook/ }))
+    openStep('Keep job email out of junk')
+    expect(setup()).toHaveTextContent('Safe senders and domains')
+    expect(screen.getByRole('button', { name: 'Copy greenhouse.io' })).toBeInTheDocument()
+  })
+
   it('walks through one step at a time and moves the focus along', () => {
     show()
     expect(screen.getByRole('button', { name: /Add your JobBear address/ })).toHaveAttribute(

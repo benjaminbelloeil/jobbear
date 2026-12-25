@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { gmailFilter } from '../../lib/forwardingFilter'
+import { gmailFilter, HIRING_SENDERS } from '../../lib/forwardingFilter'
 import On from './On'
 import type { Sketch } from './ScreenSketch'
 
@@ -126,6 +126,13 @@ export function stepsFor(
               Press <On>Save Changes</On> at the bottom.
             </>,
           ],
+          stuck: (
+            <>
+              Gmail doesn’t forward spam. If a job email lands there, open it, press{' '}
+              <On>Not spam</On> and forward it to your JobBear address yourself.
+            </>
+          ),
+          stuckTitle: 'Good to know',
           sketch: {
             path: ['Settings', 'Forwarding and POP/IMAP'],
             rows: [
@@ -186,13 +193,18 @@ export function stepsFor(
             is still ticked: picking the address doesn’t tick it.
           </>,
           <>
+            Tick <On>Never send it to Spam</On> too. Gmail doesn’t forward spam, so JobBear would
+            miss those emails.
+          </>,
+          <>
             Press <On>Create filter</On>. If Google asks to check it’s you, do that.
           </>,
         ],
         stuck: (
           <>
             For the next 7 days, Gmail shows a bar saying your filters are forwarding some of your
-            email. That’s normal. Emails you already have aren’t forwarded, only new ones.
+            email. That’s normal. Emails you already have aren’t forwarded, only new ones. A fake
+            job offer that uses these words can now reach your inbox too, so check who sent it.
           </>
         ),
         stuckTitle: 'Good to know',
@@ -202,6 +214,7 @@ export function stepsFor(
             { kind: 'choice', label: 'Skip the Inbox (Archive it)' },
             { kind: 'choice', label: 'Forward it to', on: true, hot: true },
             { kind: 'field', label: 'Choose an address', value: address, hot: true },
+            { kind: 'choice', label: 'Never send it to Spam', on: true, hot: true },
             { kind: 'button', label: 'Create filter', hot: true },
           ],
         },
@@ -317,6 +330,36 @@ export function stepsFor(
           ],
         },
       },
+      {
+        title: 'Keep job email out of junk',
+        actions: [
+          <>
+            Outlook doesn’t forward junk. In <On>Settings</On>, <On>Mail</On>, open{' '}
+            <On>Junk email</On>, then <On>Safe senders and domains</On>.
+          </>,
+          <>
+            Press <On>Add safe sender</On>, paste a hiring site below and press <On>OK</On>. Do the
+            same for each one.
+          </>,
+          <>Add the domain of any company you’re waiting to hear from, like company.com.</>,
+        ],
+        words: HIRING_SENDERS,
+        stuck: (
+          <>
+            If a job email still lands in junk, forward it to your JobBear address yourself. Moving
+            it to your inbox doesn’t send it.
+          </>
+        ),
+        stuckTitle: 'Good to know',
+        sketch: {
+          path: ['Settings', 'Mail', 'Junk email'],
+          rows: [
+            { kind: 'text', label: 'Safe senders and domains' },
+            { kind: 'button', label: 'Add safe sender', hot: true },
+            { kind: 'field', label: 'Safe sender', value: HIRING_SENDERS[0], hot: true },
+          ],
+        },
+      },
       test,
     ]
   }
@@ -351,7 +394,10 @@ export function stepsFor(
     {
       title: 'Forward to JobBear',
       body: (
-        <>Set it to forward to this address, and choose to keep a copy in your inbox if it asks.</>
+        <>
+          Set it to forward to this address, and choose to keep a copy in your inbox if it asks.
+          Spam usually isn’t forwarded: if a job email lands there, forward it yourself.
+        </>
       ),
       paste: pasteAddress,
     },
