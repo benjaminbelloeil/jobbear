@@ -1,4 +1,5 @@
-import { addresses, ask, forgetKey } from './jobbear.js'
+import { addresses, ask, disconnect, offerNewKey } from './jobbear.js'
+import { JOBBEAR } from './job.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -30,8 +31,22 @@ $('address').form.addEventListener('submit', async (event) => {
     $(wrong).focus()
     return
   }
+  // site.js connects the browser from JobBear's own pages, so it has to run on this address too.
+  const pages = [`${new URL(chosen.address).origin}/*`]
+  if (chosen.address !== JOBBEAR) {
+    if (!(await chrome.permissions.request({ origins: pages }))) {
+      $('status').textContent = 'Not saved: Chrome needs your OK for that address'
+      return
+    }
+  }
+  await chrome.scripting.unregisterContentScripts({ ids: ['site'] }).catch(() => {})
+  if (chosen.address !== JOBBEAR) {
+    await chrome.scripting.registerContentScripts([
+      { id: 'site', matches: pages, js: ['site.js'], runAt: 'document_start' },
+    ])
+  }
   // The key belongs to one JobBear: it must never be sent to another.
-  if (chosen.api !== before.api) await forgetKey()
+  if (chosen.api !== before.api) await offerNewKey()
   await chrome.storage.sync.set(chosen)
   Object.assign($('address'), { value: chosen.address })
   Object.assign($('api'), { value: chosen.api })
@@ -40,9 +55,7 @@ $('address').form.addEventListener('submit', async (event) => {
 })
 
 $('disconnect').addEventListener('click', async () => {
-  // Without an answer the key is still gone from here, and nobody else ever had it.
-  await ask('DELETE', '/me').catch(() => {})
-  await forgetKey()
+  await disconnect()
   await showAccount()
 })
 

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.db import Base
 from app.models import (
     Application,
+    ApplicationLink,
     CalendarEvent,
     Company,
     Email,
@@ -67,6 +68,12 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
         .where(Application.user_id == mine)
         .order_by(StatusEvent.occurred_at, StatusEvent.id)
     )
+    links = (
+        select(ApplicationLink)
+        .join(Application, Application.id == ApplicationLink.application_id)
+        .where(Application.user_id == mine)
+        .order_by(ApplicationLink.id)
+    )
     return {
         "version": EXPORT_VERSION,
         "exported_at": now,
@@ -89,6 +96,7 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
             {**_row(row), "data": b64encode(row.data).decode("ascii")}
             for row in db.scalars(select(Resume).where(Resume.user_id == mine).order_by(Resume.id))
         ],
+        "application_links": [_row(row) for row in db.scalars(links)],
         "status_events": [_row(row) for row in db.scalars(events)],
         "emails": [
             _row(row)

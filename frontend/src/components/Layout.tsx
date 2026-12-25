@@ -5,6 +5,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { tokenStorage } from '../api/client'
 import { isDemo } from '../mode'
 import { useWeeklyGoals } from '../hooks/useDashboard'
+import { useThisBrowser } from '../hooks/useExtension'
 import { useTimeZoneSync } from '../hooks/usePreferences'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
@@ -15,6 +16,7 @@ import {
   ApplicationsSkeleton,
   CalendarSkeleton,
   DashboardSkeleton,
+  ExtensionSkeleton,
   InboxSkeleton,
   NewApplicationSkeleton,
   ProfileSkeleton,
@@ -34,6 +36,8 @@ export default function Layout() {
   // Once the first page is up, quietly load the others so tab switches are instant.
   useEffect(() => prefetchPages(), [])
   useTimeZoneSync()
+  // Connects the browser extension by itself, right after it is installed.
+  useThisBrowser()
 
   // Dropping the token is the whole logout: the route guard (RequireAuth) sees it go and
   // sends you to /login, the same path a 401 takes, and signing in again brings you back to
@@ -52,6 +56,13 @@ export default function Layout() {
     { to: '/calendar', label: 'Calendar', icon: 'calendar' as const, mobileTopBar: true },
     { to: '/resumes', label: 'Resumes', icon: 'resume' as const },
     { to: '/inbox', label: 'Inbox', icon: 'inbox' as const, count: waiting },
+    {
+      to: '/extension',
+      label: 'Browser extension',
+      icon: 'extension' as const,
+      footer: true,
+      desktopOnly: true,
+    },
     {
       to: '/profile',
       label: 'Profile',
@@ -137,6 +148,7 @@ function RouteSkeleton({ pathname, search }: { pathname: string; search: string 
     if (pathname.startsWith('/calendar')) return <CalendarSkeleton />
     if (pathname.startsWith('/resumes')) return <ResumesSkeleton />
     if (pathname.startsWith('/report')) return <ReportSkeleton />
+    if (pathname.startsWith('/extension')) return <ExtensionSkeleton />
     if (pathname.startsWith('/inbox')) return <InboxSkeleton />
     if (pathname.startsWith('/profile')) return <ProfileSkeleton />
     if (pathname.startsWith('/settings')) {

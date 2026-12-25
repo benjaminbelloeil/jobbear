@@ -62,18 +62,24 @@ class EmailBodyRead(BaseModel):
 
 
 # APPLICATION: where to finish an application the email says was not sent.
-EmailLinkKind = Literal["APPLICATION", "ASSESSMENT", "SCHEDULING", "POSTING", "OTHER"]
+# ADDED: one the user put there.
+LinkKind = Literal["APPLICATION", "ASSESSMENT", "SCHEDULING", "POSTING", "OTHER", "ADDED"]
 
 
-class EmailLinkRead(BaseModel):
-    """A link found in one of an application's emails."""
+class LinkRead(BaseModel):
+    """One of an application's links: found in an email, its job posting, or the user's own."""
 
-    kind: EmailLinkKind
+    kind: LinkKind
     url: str
-    # The words the email put on the link. Written by the sender, so never proof of where it goes.
+    # The user's name for it, or the words the email put on it. The sender wrote those, so they
+    # are never proof of where it goes.
     text: str | None = None
-    sender: str
-    found_at: datetime
+    # Only on a link from an email.
+    sender: str | None = None
+    # When the email arrived or the user added it. The posting has none.
+    found_at: datetime | None = None
+    # Only on the user's own, which they can remove.
+    id: int | None = None
 
 
 class EmailSyncResult(BaseModel):

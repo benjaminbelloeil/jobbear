@@ -3,12 +3,11 @@ import { Link, useParams } from 'react-router-dom'
 
 import EditDetailsForm from '../components/application/EditDetailsForm'
 import KeywordPanel from '../components/application/KeywordPanel'
+import LinksPanel from '../components/application/LinksPanel'
 import NotesPanel from '../components/application/NotesPanel'
 import PostingPanel from '../components/application/PostingPanel'
 import StatusChangePanel from '../components/application/StatusChangePanel'
 import DetailList from '../components/DetailList'
-import EmailLinks from '../components/EmailLinks'
-import EmptyState from '../components/EmptyState'
 import HistoryBand from '../components/HistoryBand'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
@@ -20,7 +19,7 @@ import { ApplicationNotFound } from '../components/states/empties'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { ApplicationDetailSkeleton } from '../components/states/skeletons'
-import { useApplication, useApplicationEvents, useApplicationLinks } from '../hooks/useApplications'
+import { useApplication, useApplicationEvents } from '../hooks/useApplications'
 import { useResumes } from '../hooks/useResumes'
 import type { Application } from '../types'
 
@@ -64,7 +63,6 @@ function Detail({ app }: { app: Application }) {
   const [undos, setUndos] = useState(0)
   // And a new status makes the outcome of an earlier undo old news.
   const [changes, setChanges] = useState(0)
-  const links = useApplicationLinks(app.id)
   const resumes = useResumes()
   const resume = resumes.data?.find((row) => row.id === app.resume_id)
 
@@ -105,22 +103,7 @@ function Detail({ app }: { app: Application }) {
           {editing ? (
             <EditDetailsForm app={app} onDone={closeEditor} />
           ) : (
-            <Panel
-              title="Details"
-              actions={
-                app.job_url && (
-                  <a
-                    href={app.job_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 text-sm text-bark-500 hover:text-bark"
-                  >
-                    Job posting
-                    <Icon name="external" size={14} />
-                  </a>
-                )
-              }
-            >
+            <Panel title="Details">
               <DetailList
                 items={[
                   { label: 'Company', value: app.company?.name },
@@ -155,20 +138,7 @@ function Detail({ app }: { app: Application }) {
             onChanged={() => setChanges((count) => count + 1)}
           />
 
-          <Panel
-            title="Links from your emails"
-            description="Assessments, booking pages and guides."
-          >
-            {links.isPending ? null : links.isError ? (
-              <p className="text-sm text-bark-700">Couldn’t load the links. Reload to try again.</p>
-            ) : links.data.length > 0 ? (
-              <EmailLinks links={links.data} />
-            ) : (
-              <EmptyState compact title="No links yet">
-                Links in recruiter emails, like an assessment or a booking page, appear here.
-              </EmptyState>
-            )}
-          </Panel>
+          <LinksPanel key={`links-${app.id}`} appId={app.id} />
 
           <KeywordPanel app={app} />
         </div>

@@ -2,6 +2,7 @@
 
 from app.models.ai_usage import AiUsage
 from app.models.application import Application
+from app.models.application_link import ApplicationLink
 from app.models.calendar_event import CalendarEvent
 from app.models.company import Company
 from app.models.email import Email
@@ -28,6 +29,7 @@ from app.models.user import LoginToken, NoAccountNotice, User
 __all__ = [
     "AiUsage",
     "Application",
+    "ApplicationLink",
     "ApplicationSource",
     "ApplicationStatus",
     "CalendarEvent",

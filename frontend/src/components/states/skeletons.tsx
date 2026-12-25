@@ -427,6 +427,15 @@ export function ReportSkeleton() {
   )
 }
 
+export function ExtensionSkeleton() {
+  return (
+    <>
+      <Header title="w-72" />
+      <Skeleton className="h-104 w-full" />
+    </>
+  )
+}
+
 export function ResumesSkeleton() {
   return (
     <>

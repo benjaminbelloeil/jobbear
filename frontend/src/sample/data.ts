@@ -9,7 +9,7 @@ import type {
   ApplicationStatus,
   CalendarItem,
   Email,
-  EmailLink,
+  ApplicationLink,
   StatusEvent,
   WeeklyStats,
 } from '../types'
@@ -365,7 +365,7 @@ What we're looking for
 }
 
 /** Links found in recruiter emails, newest first, by application id. */
-export const sampleEmailLinks: Record<number, EmailLink[]> = {
+export const sampleEmailLinks: Record<number, ApplicationLink[]> = {
   1: [
     {
       kind: 'SCHEDULING',

@@ -55,6 +55,8 @@ export const queryKeys = {
   },
   extension: {
     all: ['extension'] as const,
+    connections: () => [...queryKeys.extension.all, 'connections'] as const,
+    here: () => [...queryKeys.extension.all, 'here'] as const,
   },
   billing: {
     all: ['billing'] as const,

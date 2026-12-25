@@ -5,7 +5,7 @@ export const JOBBEAR = 'https://jobbear.org'
 const LINKEDIN = /(^|\.)linkedin\.com$/
 const INDEED = /(^|\.)indeed\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/
 
-/** LinkedIn and Indeed don't allow tools to read their pages: only what you highlight is taken. */
+/** LinkedIn and Indeed don't allow tools to read their pages, so the extension never does. */
 export function isOffLimits(url) {
   const { hostname } = new URL(url)
   return LINKEDIN.test(hostname) || INDEED.test(hostname)
@@ -59,4 +59,18 @@ export function fromAddress(address, title) {
 
 export function formAddress(jobbear, job) {
   return `${jobbear}/applications/new#job=${encodeURIComponent(JSON.stringify(job))}`
+}
+
+const words = (text) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .match(/[\p{L}\p{N}+#]+/gu) ?? []
+
+/** Could these be the same role? The company's page often words it a little differently. */
+export function similarRole(a, b) {
+  const [one, other] = [new Set(words(a)), new Set(words(b))]
+  if (one.size === 0 || other.size === 0) return true // nothing to compare
+  const shared = [...one].filter((word) => other.has(word)).length
+  return shared / Math.min(one.size, other.size) > 0.5
 }

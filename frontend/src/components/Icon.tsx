@@ -45,6 +45,7 @@ import {
   Pencil,
   Minus,
   Plus,
+  Puzzle,
   RefreshCw,
   Search,
   Send,
@@ -103,6 +104,7 @@ const ICONS = {
   inbox: Inbox,
   profile: CircleUserRound,
   settings: Settings,
+  extension: Puzzle,
   // Things
   mail: Mail,
   list: List,

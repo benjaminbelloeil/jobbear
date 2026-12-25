@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.integrations.matching import ASSESSMENT_SITES, candidate_domains, is_ats
 from app.models import CalendarEventKind, Email, EmailClassification
-from app.schemas.email import EmailLinkKind, EmailLinkRead
+from app.schemas.email import LinkKind, LinkRead
 from app.services.email_applications import (
     is_unfinished,
     looks_like_posting,
@@ -95,7 +95,7 @@ def _link_text(words: str) -> str | None:
     return words
 
 
-def _kind(url: str) -> EmailLinkKind | None:
+def _kind(url: str) -> LinkKind | None:
     """What the link is for, OTHER if its site doesn't say, None if it is never useful."""
     parts = urlsplit(url)
     host = (parts.hostname or "").removeprefix("www.")
@@ -132,14 +132,14 @@ def finish_link(email: Email) -> str | None:
     return next(iter(jobs or apply or hiring or only), None)
 
 
-def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
+def application_links(db: Session, application_id: int) -> list[LinkRead]:
     """Newest email first, each link once. The caller checks whose application it is."""
     emails = db.scalars(
         select(Email)
         .where(Email.application_id == application_id)
         .order_by(Email.received_at.desc(), Email.id.desc())
     )
-    found: dict[str, EmailLinkRead] = {}
+    found: dict[str, LinkRead] = {}
     for email in emails:
         others = 0
         names: set[tuple[str | None, str]] = set()
@@ -148,7 +148,7 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
         if finish is not None:
             found.setdefault(
                 finish,
-                EmailLinkRead(
+                LinkRead(
                     kind="APPLICATION",
                     url=finish,
                     sender=email.sender,
@@ -181,7 +181,7 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
                     continue
                 names.add(name)
                 others += 1
-            found[url] = EmailLinkRead(
+            found[url] = LinkRead(
                 kind=kind, url=url, text=text, sender=email.sender, found_at=email.received_at
             )
     return list(found.values())[:MAX_LINKS_SHOWN]

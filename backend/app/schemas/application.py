@@ -2,7 +2,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.enums import ApplicationSource, ApplicationStatus, NextAction
 from app.schemas.company import CompanyRead
@@ -28,6 +28,21 @@ def _web_link(value: str | None) -> str | None:
 
 
 JobLink = Annotated[str | None, Field(max_length=1000), AfterValidator(_web_link)]
+
+
+class LinkCreate(BaseModel):
+    """A link the user adds to an application."""
+
+    url: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
+        AfterValidator(_web_link),
+    ]
+    label: Annotated[
+        str | None,
+        Field(max_length=120),
+        AfterValidator(_blank_is_none),
+    ] = None
 
 
 class ApplicationBase(BaseModel):

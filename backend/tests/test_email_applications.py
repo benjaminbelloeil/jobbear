@@ -419,13 +419,14 @@ def test_links_from_an_applications_emails(client: TestClient, db_session: Sessi
     response = client.get(f"/applications/{application.id}/links")
     assert response.status_code == 200
     assert [(link["kind"], link["url"]) for link in response.json()] == [
+        # The application's own posting, so it comes first.
+        ("POSTING", "https://job-boards.greenhouse.io/nimbus/jobs/4412"),
         ("SCHEDULING", "https://calendly.com/nimbus/screen"),
         ("OTHER", "https://calendly.com.evil.example/x"),
         ("OTHER", "https://nimbus.example/interview-guide"),
         ("ASSESSMENT", "https://www.hackerrank.com/tests/abc"),
-        ("POSTING", "https://job-boards.greenhouse.io/nimbus/jobs/4412"),
     ]
-    assert response.json()[0]["sender"] == invite.sender
+    assert response.json()[1]["sender"] == invite.sender
 
 
 @pytest.mark.parametrize(

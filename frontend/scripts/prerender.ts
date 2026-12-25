@@ -8,8 +8,12 @@
  *   404.html                     sent with a real 404 status (wrangler.toml)
  *   _redirects                   which addresses get app.html
  *   sitemap.xml, robots.txt      for search engines
+ *   jobbear-extension.zip        the browser extension, to download from /extension
  */
 import { readFile, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+
+import { zipFolder } from './zip.ts'
 
 const dist = new URL('../dist/', import.meta.url)
 const {
@@ -59,5 +63,9 @@ await write('404.html', html(hiddenHead('Page not found · JobBear')))
 await write('_redirects', APP_PATHS.map((path) => `${path} /app 200\n`).join(''))
 await write('sitemap.xml', sitemap())
 await write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`)
+
+// The browser extension, for /extension to offer as a download.
+const extension = fileURLToPath(new URL('../../extension/', import.meta.url))
+await writeFile(new URL('jobbear-extension.zip', dist), zipFolder(extension, 'jobbear-extension'))
 
 console.log(`Wrote ${PUBLIC_PAGES.length} public pages, app.html and 404.html.`)
