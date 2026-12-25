@@ -154,14 +154,15 @@ JobBear sends a sign-in link, and with the default `EMAIL_PROVIDER=log` the link
 
 ## Contributing
 
-Contributions are welcome. JobBear is also a learning project: the maintainer writes the core
-backend (models, endpoints, services, integrations) himself, so **backend core changes start as
-an issue**, not a pull request. Everything else is open to you:
+Contributions are welcome, to every part of JobBear:
 
 - **Report a bug** with steps to reproduce
 - **Improve the frontend**: components, styling, accessibility, responsive fixes
+- **Work on the backend**: comment on the issue with a short plan first, and start once it's agreed
 - **Improve the docs**: typos, guides, diagrams
 - **Tooling and CI**: GitHub Actions, Docker, lint config
+
+New here? Pick a [good first issue](https://github.com/benjaminbelloeil/jobbear/labels/good%20first%20issue).
 
 How to start:
 

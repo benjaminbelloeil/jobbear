@@ -10,9 +10,9 @@
   <a href="docs/brand/README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/readme/nav/brand-dark.svg"><img src="docs/brand/readme/nav/brand-light.svg" alt="Brand kit" height="38"></picture></a>
 </p>
 
-Thanks for your interest! JobBear is an open-source job application tracker, and it is also
-a **learning project**: the maintainer writes the core backend (models, endpoints, services,
-integrations, migrations and their tests) himself to learn Python backend development.
+Thanks for your interest! JobBear is an open-source job application tracker, and
+contributions to every part of it are welcome. For backend work, agree on the approach in an
+issue before you write the code.
 
 ## What's welcome
 
@@ -22,7 +22,20 @@ integrations, migrations and their tests) himself to learn Python backend develo
 | Frontend presentation | Components, styling, accessibility, responsive fixes (`frontend/src/components`, `frontend/src/pages`) |
 | Docs | README, guides in `docs/`, typos, diagrams |
 | Tooling / CI | GitHub Actions, Docker, lint config |
-| Backend core | **Please open an issue to discuss first.** Until v1 ships, backend logic is written by the maintainer; suggestions and reviews are very welcome, finished implementations usually won't be merged |
+| Backend | Models, endpoints, services, integrations and migrations, with their tests. **Comment on the issue first** (see below) |
+
+## Before you start on the backend
+
+1. Find the issue, or open one that describes the problem.
+2. Comment with a short plan: what you would change, and any new table, setting or dependency.
+3. Wait for the maintainer to agree, then open the pull request.
+
+This is so nobody spends a weekend on something that doesn't fit. Backend pull requests without an
+agreed issue may be closed, however good the code is. Small fixes, such as a typo or a clear
+bug with a test, don't need a plan.
+
+New here? Start with a
+[good first issue](https://github.com/benjaminbelloeil/jobbear/labels/good%20first%20issue).
 
 ## Getting set up
 
