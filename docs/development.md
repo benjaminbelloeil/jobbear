@@ -49,8 +49,9 @@ backend/
     services/       Business rules: status changes, stats, ghosting
     integrations/   Gmail and Claude clients
     jobs/           APScheduler jobs (email sync, ghosting)
-    scripts/        One-off commands (Notion CSV import)
+    scripts/        One-off commands (Notion CSV import, measuring the AI)
   alembic/          Database migrations
+  evals/            Invented emails to measure the AI with
   tests/            pytest
 extension/          Browser extension: a panel that saves the job on the page (no build step)
 frontend/
@@ -110,6 +111,35 @@ cd frontend && npm run format:check && npm run lint && npm run typecheck && npm 
 
 The backend tests use a separate `jobbear_test` database. Docker Compose creates it the first
 time the `db` volume starts (`infra/postgres/init.sql`).
+
+## Measure the AI
+
+The tests use a stand-in for the AI, so they can't say whether a new prompt or model sorts
+emails better. This command can. It asks a real model about 134 invented emails in English,
+Spanish and German, and compares its answers with the right ones:
+
+```bash
+cd backend && uv run python -m app.scripts.measure_ai gemini-3.1-flash-lite claude-haiku-5-5
+```
+
+Name one model or several; each needs its provider's key in `.env`. A run costs a few cents and
+never happens in CI. `--full` gives the AI the whole email and `--snippet` the first 500
+characters.
+
+The command keeps the pace in `AI_REQUESTS_PER_MINUTE`, so 14 a minute takes about ten minutes
+per model. On a paid plan, `--per-minute 200` takes about a minute.
+
+| Column | Meaning |
+|---|---|
+| correct | The label is right |
+| review | The AI was unsure, so the email waits in the inbox. Costs a click |
+| wrong change | Sure, wrong, and it changes a status without asking. The one to keep at zero |
+| missed news | Sure that nothing happened, when there was a rejection, test, interview or offer |
+
+Answers vary a little between runs, so one email more or less proves nothing. Run it before and
+after changing the prompt in `integrations/classifier.py`. To add an email, add a line to
+`backend/evals/job_emails.jsonl`. **Invent it: never paste a real person's email**, not even
+with the names changed. Decide the label before you see what a model says.
 
 ## Design
 
