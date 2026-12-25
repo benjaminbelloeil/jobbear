@@ -11,6 +11,7 @@ import { useEmailActivity } from '../../hooks/useEmailActivity'
 import { plural } from '../../lib/time'
 import type { EmailActivity, EmailRecord } from '../../types'
 import { LEGAL } from '../legal/legal'
+import ExtensionPanel from './ExtensionPanel'
 
 const REPO_URL = 'https://github.com/benjaminbelloeil/jobbear'
 
@@ -139,6 +140,7 @@ export default function PrivacySettings() {
           </p>
         </Panel>
       </div>
+      <ExtensionPanel />
     </div>
   )
 }

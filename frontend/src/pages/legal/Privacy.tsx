@@ -313,10 +313,12 @@ const SECTIONS: LegalSection[] = [
         <p>
           If you use the JobBear browser extension, it reads a page only when you click it, and only
           that page: the job’s link, title, company, location and description. On LinkedIn and
-          Indeed it takes only the link and the tab’s title. It puts them in the New application
-          form in your browser, and JobBear receives them when you save (or, to look up a missing
-          description, the link alone). The extension itself sends us nothing and keeps only one
-          setting: your JobBear address.
+          Indeed it takes only the link, the tab’s title and the text you highlight. Once you
+          connect it to your account, it sends us the job’s link, title, company and location to
+          check whether you already saved it and to look for a missing description on the company’s
+          job board. The rest is sent when you press Save. It keeps your JobBear address and a key
+          that can only add jobs and check for saved ones; we store a scrambled copy (a hash) of the
+          key, never the key itself. You can disconnect it in its settings or in yours.
         </p>
       </>
     ),

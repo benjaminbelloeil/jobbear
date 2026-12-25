@@ -13,6 +13,7 @@ import {
   ApplicationDetail,
   Applications,
   Calendar,
+  ConnectExtension,
   Dashboard,
   EmailTracker,
   Inbox,
@@ -71,6 +72,7 @@ function AppRoutes() {
           <Route element={<RequireAuth />}>
             {/* Full-screen setup, outside the app shell. */}
             <Route path="/welcome" element={<Welcome />} />
+            <Route path="/connect-extension" element={<ConnectExtension />} />
             <Route element={<Layout />}>
               <Route
                 path="/dashboard"

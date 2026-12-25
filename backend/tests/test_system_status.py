@@ -79,6 +79,8 @@ def test_ai_without_key_is_an_error_with_a_fix() -> None:
 def test_ai_with_key_is_ok_and_never_shows_the_key() -> None:
     check = check_ai(cfg(gemini_api_key="sk-very-secret"))
     assert check.state == "ok"
+    # Nothing to fix, so no talk of keys or providers.
+    assert check.message == "Ready to sort your email."
     assert "sk-very-secret" not in check.model_dump_json()
 
 

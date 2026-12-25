@@ -8,11 +8,13 @@ import { rememberSignupSource } from './auth/signupSource'
 import { initErrorTracking } from './errorTracking'
 import './index.css'
 import { keepClippedJob } from './lib/clippedJob'
+import { keepExtensionKey } from './lib/extensionLink'
 import { isDemo } from './mode'
 import { watchForMissingFiles } from './staleBuild'
 
-// First, so a job sent by the extension is never part of an address anything else reads.
+// First, so what the extension sends is never part of an address anything else reads.
 keepClippedJob()
+keepExtensionKey()
 // Crash reports, only when this build has a Sentry DSN; it never delays the first render.
 void initErrorTracking()
 watchForMissingFiles()

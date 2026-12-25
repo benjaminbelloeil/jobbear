@@ -58,7 +58,7 @@ describe('Settings › Status', () => {
   it('shows the AI test result in the AI row', async () => {
     mockFetch({
       'GET /system/status': status([
-        check({ id: 'ai', label: 'AI model', state: 'ok', message: 'Gemini key is set.' }),
+        check({ id: 'ai', label: 'AI model', state: 'ok', message: 'Ready to sort your email.' }),
       ]),
       'POST /system/ai-test': {
         body: check({
@@ -93,7 +93,7 @@ describe('Settings › Status › Check again', () => {
   it('replaces an earlier AI test result with the fresh check', async () => {
     mockFetch({
       'GET /system/status': status([
-        check({ id: 'ai', label: 'AI model', state: 'ok', message: 'Gemini key is set.' }),
+        check({ id: 'ai', label: 'AI model', state: 'ok', message: 'Ready to sort your email.' }),
       ]),
       'POST /system/ai-test': {
         body: check({ id: 'ai', label: 'AI model', state: 'ok', message: 'Test call worked.' }),
@@ -106,6 +106,6 @@ describe('Settings › Status › Check again', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
 
-    expect(await screen.findByText('Gemini key is set.')).toBeInTheDocument()
+    expect(await screen.findByText('Ready to sort your email.')).toBeInTheDocument()
   })
 })

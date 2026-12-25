@@ -8,13 +8,16 @@ const folder = join(import.meta.dirname, '../../extension')
 const readPage = readFileSync(join(folder, 'read-page.js'), 'utf8')
 
 type Job = Record<string, unknown>
-const { formAddress, fromAddress, isOffLimits } = (await import(
-  /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(readFileSync(join(folder, 'job.js'), 'utf8'))}`
-)) as {
+const load = (file: string): Promise<unknown> =>
+  import(
+    /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(readFileSync(join(folder, file), 'utf8'))}`
+  )
+const { formAddress, fromAddress, isOffLimits } = (await load('job.js')) as {
   formAddress: (jobbear: string, job: Job) => string
   fromAddress: (address: string, title: string) => Job
   isOffLimits: (url: string) => boolean
 }
+const { fromHighlight } = (await load('highlight.js')) as { fromHighlight: (text: string) => Job }
 
 /** What the script hands back when it runs in a page with this content. */
 function read(body: string, ...data: unknown[]): Job {
@@ -82,6 +85,16 @@ describe('reading a page', () => {
     expect(read('<h1> Data \n Engineer </h1>')).toEqual({
       position: 'Data Engineer',
       company: 'Acme',
+    })
+  })
+
+  it('prefers the text you highlighted', () => {
+    document.body.innerHTML = '<h1>Dev</h1><p id="mine">Only this part.</p>'
+    window.getSelection()!.selectAllChildren(document.querySelector('#mine')!)
+    expect((0, eval)(readPage)).toEqual({
+      position: 'Dev',
+      description: 'Only this part.',
+      highlighted: true,
     })
   })
 
@@ -158,5 +171,34 @@ describe('reading the address and title', () => {
     const url = new URL(formAddress('https://jobbear.org', job))
     expect(url.search).toBe('')
     expect(JSON.parse(decodeURIComponent(url.hash.slice('#job='.length)))).toEqual(job)
+  })
+})
+
+describe('reading a highlight', () => {
+  const DESCRIPTION = 'We build APIs in Python and SQL.\n\nYou have three years of experience.'
+
+  it('takes the description alone', () => {
+    expect(fromHighlight(DESCRIPTION)).toEqual({ description: DESCRIPTION })
+  })
+
+  it('takes the role, company and place above it, and stops where LinkedIn goes on', () => {
+    const page = `Acme logo\nAcme\nShare\nShow more options\nData Engineer (Verified)\nZürich, Switzerland · 2 weeks ago · Over 100 applicants\nEasy Apply\nSave\nAbout the job\n${DESCRIPTION}\n… more\nSimilar jobs`
+    expect(fromHighlight(page)).toEqual({
+      company: 'Acme',
+      position: 'Data Engineer (Verified)',
+      location: 'Zürich, Switzerland',
+      description: DESCRIPTION,
+    })
+  })
+
+  it('works in Spanish, and with only the top highlighted', () => {
+    expect(
+      fromHighlight('Acme\nIngeniero de datos\nMéxico · hace 2 días · 30 solicitudes'),
+    ).toEqual({ company: 'Acme', position: 'Ingeniero de datos', location: 'México' })
+  })
+
+  it('ignores a stray word', () => {
+    expect(fromHighlight('')).toEqual({})
+    expect(fromHighlight('Python')).toEqual({})
   })
 })

@@ -88,6 +88,7 @@
   const posting = all.length === 1 ? all[0] : all.find((one) => clean(one.title) === heading)
   const organization = posting?.hiringOrganization
 
+  const highlighted = tidy(String(window.getSelection() ?? ''))
   const job = {
     position: clean(posting?.title) || heading,
     company:
@@ -95,7 +96,8 @@
       clean(document.querySelector('meta[property="og:site_name"]')?.content),
     location: posting ? place(posting) : '',
     remote: list(posting?.jobLocationType).includes('TELECOMMUTE'),
-    description: tidy(String(window.getSelection() ?? '')) || description(posting?.description),
+    description: highlighted || description(posting?.description),
+    highlighted: Boolean(highlighted),
   }
   // The value of the last expression is what the extension receives.
   return Object.fromEntries(Object.entries(job).filter(([, value]) => value))

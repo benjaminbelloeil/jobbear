@@ -53,6 +53,9 @@ export const queryKeys = {
   forwarding: {
     all: ['forwarding'] as const,
   },
+  extension: {
+    all: ['extension'] as const,
+  },
   billing: {
     all: ['billing'] as const,
   },

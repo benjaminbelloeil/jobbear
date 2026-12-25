@@ -21,6 +21,7 @@ from app.api import (
     companies,
     emails,
     events,
+    extension,
     forwarding,
     imports,
     postings,
@@ -70,6 +71,9 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        # The browser extension. Its id differs between a store install and a local one. Letting
+        # any extension ask is safe: there are no cookies here, so without a key it gets a 401.
+        allow_origin_regex=r"chrome-extension://[a-p]{32}",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -101,6 +105,9 @@ def create_app() -> FastAPI:
     app.include_router(emails.inbound_router)  # POST /emails/inbound: X-Inbound-Secret
     app.include_router(billing.webhook_router)  # POST /billing/webhooks/polar: signed by Polar
 
+    # Not public: checks the extension's own key, on the router itself (api/extension.py).
+    app.include_router(extension.router)
+
     # Everything else needs a valid JWT. The check sits here, on include_router, rather than
     # on each APIRouter: one place to read, and a new route added to any of these routers
     # is protected without anyone remembering to add it.
@@ -117,6 +124,7 @@ def create_app() -> FastAPI:
         system.router,
         imports.router,
         forwarding.router,
+        extension.connections_router,
         preferences.router,
         account.router,
         auth.me_router,

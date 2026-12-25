@@ -311,11 +311,13 @@ const SECTIONS: LegalSection[] = [
         <p>
           Si usas la extensión de JobBear para el navegador, lee una página solo cuando haces clic
           en ella, y solo esa página: el enlace, el título, la empresa, la ubicación y la
-          descripción del empleo. En LinkedIn e Indeed toma solo el enlace y el título de la
-          pestaña. Los pone en el formulario de nueva postulación en tu navegador, y JobBear los
-          recibe cuando guardas (o, para buscar una descripción que falta, solo el enlace). La
-          extensión no nos envía nada por su cuenta y guarda un solo ajuste: la dirección de tu
-          JobBear.
+          descripción del empleo. En LinkedIn e Indeed toma solo el enlace, el título de la pestaña
+          y el texto que selecciones. Cuando la conectas a tu cuenta, nos envía el enlace, el
+          título, la empresa y la ubicación del empleo para saber si ya lo guardaste y para buscar
+          una descripción que falte en la bolsa de trabajo de la empresa. Lo demás se envía cuando
+          pulsas Guardar. Conserva la dirección de tu JobBear y una clave que solo permite agregar
+          empleos y comprobar los guardados; nosotros guardamos una copia cifrada de un solo sentido
+          (hash), nunca la clave. Puedes desconectarla en sus ajustes o en los tuyos.
         </p>
       </>
     ),
