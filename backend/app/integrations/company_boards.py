@@ -2,7 +2,8 @@
 
 Many companies post the same job on a hiring site that publishes it for apps
 (integrations.job_postings). Their boards are named after the company, so "Sur Labs" is looked
-for at .../surlabs and .../sur-labs on each site.
+for at .../surlabs and .../sur-labs on each site. When the application's emails say which site or
+board it is (integrations.posting_clues), only that one is asked.
 
 A wrong job description is worse than none: it would end up in the user's interview notes. So a
 job counts only if its title is the same, its place agrees, and it is the only one like that.
@@ -16,6 +17,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -27,6 +29,7 @@ from app.integrations.job_postings import (
     fetch_posting,
     get_json,
 )
+from app.integrations.posting_clues import NO_CLUES, Clues
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +47,9 @@ _PLACE_FILLER = _WORK_MODES | {
     *("new", "san", "santa", "st", "saint", "united", "north", "south", "east", "west"),
     *("the", "of", "de", "la", "los", "las", "el", "and", "or", "in", "anywhere"),
 }
+
+# "Remote - US" and "United States (Remote)" are one place.
+_SHORT_PLACES = {"us": "states", "usa": "states", "uk": "kingdom"}
 
 
 @dataclass(frozen=True)
@@ -75,8 +81,12 @@ def _same_title(a: str, b: str) -> bool:
     return bool(first) and first == second
 
 
+def _place_words(place: str) -> set[str]:
+    return {_SHORT_PLACES.get(word, word) for word in _words(place)}
+
+
 def _same_place(wanted: str, job: _Job) -> bool:
-    wanted_words, places = set(_words(wanted)), set(_words(job.places))
+    wanted_words, places = _place_words(wanted), _place_words(job.places)
     named = places - _PLACE_FILLER
     if not named:  # "Remote", without saying from where
         return bool(wanted_words & {"remote", "remoto"}) and (job.remote or "remote" in places)
@@ -143,13 +153,47 @@ def _workable(board: str, data: Any) -> list[_Job]:
     ]
 
 
+def _smartrecruiters(board: str, data: Any) -> list[_Job]:
+    return [
+        _Job(
+            job["name"],
+            (job.get("location") or {}).get("fullLocation") or "",
+            bool((job.get("location") or {}).get("remote")),
+            f"https://jobs.smartrecruiters.com/{board}/{job['id']}",
+        )
+        for job in data["content"]
+    ]
+
+
+# {board}, and {title} for the site that sends 100 jobs at most and has to be searched.
 _BOARDS: tuple[tuple[str, str, Callable[[str, Any], list[_Job]]], ...] = (
-    ("Greenhouse", "https://boards-api.greenhouse.io/v1/boards/{}/jobs", _greenhouse),
-    ("Lever", "https://api.lever.co/v0/postings/{}?mode=json", _lever("jobs.lever.co")),
-    ("Lever", "https://api.eu.lever.co/v0/postings/{}?mode=json", _lever("jobs.eu.lever.co")),
-    ("Ashby", "https://api.ashbyhq.com/posting-api/job-board/{}", _ashby),
-    ("Workable", "https://apply.workable.com/api/v1/widget/accounts/{}", _workable),
+    ("Greenhouse", "https://boards-api.greenhouse.io/v1/boards/{board}/jobs", _greenhouse),
+    ("Lever", "https://api.lever.co/v0/postings/{board}?mode=json", _lever("jobs.lever.co")),
+    ("Lever", "https://api.eu.lever.co/v0/postings/{board}?mode=json", _lever("jobs.eu.lever.co")),
+    ("Ashby", "https://api.ashbyhq.com/posting-api/job-board/{board}", _ashby),
+    ("Workable", "https://apply.workable.com/api/v1/widget/accounts/{board}", _workable),
+    (
+        "SmartRecruiters",
+        "https://api.smartrecruiters.com/v1/companies/{board}/postings?limit=100&q={title}",
+        _smartrecruiters,
+    ),
 )
+
+
+def _places(
+    company: str, clues: Clues
+) -> list[tuple[str, str, Callable[[str, Any], list[_Job]], str]]:
+    """Where to look: (site, API address, reader, board). Narrower the more the emails say.
+
+    Fewer requests, too: Workable stops answering a server that asks for many unknown companies.
+    """
+    if clues.boards:
+        return [(*at, board) for site, board in clues.boards for at in _BOARDS if at[0] == site]
+    names = board_names(company)
+    if not names or not clues.sites:
+        return [(*at, name) for at in _BOARDS for name in names]
+    names = list(dict.fromkeys([*names, *clues.names]))
+    return [(*at, name) for at in _BOARDS if at[0] in clues.sites for name in names]
 
 
 def find_posting(
@@ -159,21 +203,24 @@ def find_posting(
     client: httpx.Client | None = None,
     *,
     any_place: bool = False,
+    clues: Clues = NO_CLUES,
 ) -> tuple[Posting, str] | None:
     """The job on the company's own board, and its link. None unless it is surely this one.
 
-    `any_place` accepts the only job with that title wherever it is. Only for when the user
-    looks at the result before it is saved.
+    `any_place` accepts the only job with that title wherever it is, for when nobody said where:
+    3 of 4 jobs are the only one with their title on their company's board.
     """
-    names = board_names(company)
-    if not names or not (location or any_place):
+    places = _places(company, clues)
+    if not places or not (location or any_place):
         return None
     own = client or httpx.Client(timeout=TIMEOUT_SECONDS)
 
     def jobs_at(place: tuple[str, str, Callable[[str, Any], list[_Job]], str]) -> list[_Job]:
         site, api, read, board = place
         try:
-            return read(board, get_json(PostingLink(site, api.format(board), "", board), own))
+            slug = quote(board, safe="")
+            url = api.format(board=slug, title=quote(position, safe=""))
+            return read(slug, get_json(PostingLink(site, url, "", board), own))
         except (PostingNotFoundError, PostingUnavailableError):
             return []
         except (KeyError, TypeError, AttributeError) as e:
@@ -181,7 +228,6 @@ def find_posting(
             return []
 
     try:
-        places = [(*board, name) for board in _BOARDS for name in names]
         with ThreadPoolExecutor(len(places)) as pool:
             jobs = [job for found in pool.map(jobs_at, places) for job in found]
         links = {

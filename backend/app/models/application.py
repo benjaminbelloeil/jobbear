@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, String, Text, func
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, SmallInteger, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -56,6 +56,9 @@ class Application(Base):
     # Where the text was found, when JobBear looked for it (services.postings.find_and_save).
     # NULL = pasted, or read from job_url.
     posting_source_url: Mapped[str | None] = mapped_column(String(1000))
+    # Times services.postings.find_missing looked for the text. At its limit when the user removed
+    # a wrong one, so it doesn't come back.
+    posting_tries: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

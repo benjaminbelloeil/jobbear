@@ -74,9 +74,9 @@ const COMPANIES = [
     sees: 'what you write to support, with your name and email address',
   },
   {
-    name: 'Greenhouse, Lever, Ashby and Workable',
+    name: 'Greenhouse, Lever, Ashby, Workable and SmartRecruiters',
     does: 'Job sites where JobBear looks for the description of a job you applied to',
-    sees: 'the company or the posting asked for, from our server, with nothing about you',
+    sees: 'the company and the job title, or the posting asked for, from our server, with nothing about you',
   },
 ]
 

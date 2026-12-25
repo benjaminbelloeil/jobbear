@@ -6,6 +6,8 @@ Jobs:
       services.email_sync. When settings.gmail_enabled, new emails are first fetched from
       Gmail (read-only, services.gmail_sync); forwarded emails are already stored.
     - ghosting: once a day. Calls services.ghosting.mark_ghosted.
+    - missing_postings: every 6 hours. Looks again for the job descriptions that were not found
+      when the email arrived (services.postings.find_missing).
     - renewal_reminders: every hour, only with BILLING_ENABLED. Emails people a week before
       automatic renewal charges them (services.renewal_reminders).
     - backup: every hour, only with the BACKUP_* settings. Stores one encrypted copy of the
@@ -51,6 +53,7 @@ from app.services.email_sync import sync_emails
 from app.services.ghosting import mark_ghosted
 from app.services.gmail_sync import default_gmail_query, fetch_gmail
 from app.services.magic_link import get_owner, owner_email
+from app.services.postings import find_missing
 from app.services.renewal_reminders import send_renewal_reminders
 
 logger = logging.getLogger(__name__)
@@ -59,6 +62,7 @@ logger = logging.getLogger(__name__)
 # instead of adding a second copy if create_scheduler's jobs are ever added again.
 EMAIL_SYNC_JOB_ID = "email_sync"
 GHOSTING_JOB_ID = "ghosting"
+MISSING_POSTINGS_JOB_ID = "missing_postings"
 RENEWAL_REMINDERS_JOB_ID = "renewal_reminders"
 BACKUP_JOB_ID = "backup"
 NEW_EMAIL_JOB_ID = "new_email"
@@ -72,11 +76,13 @@ GHOSTING_HOUR_UTC = 6
 # late. A daily job gets a wide window: missing a day's ghosting is worse than running late.
 EMAIL_SYNC_MISFIRE_GRACE_SECONDS = 5 * 60
 GHOSTING_MISFIRE_GRACE_SECONDS = 6 * 60 * 60
+MISSING_POSTINGS_MISFIRE_GRACE_SECONDS = 60 * 60
 RENEWAL_REMINDERS_MISFIRE_GRACE_SECONDS = 30 * 60
 BACKUP_MISFIRE_GRACE_SECONDS = 30 * 60
 
 # A clock time, not "an hour after start": a server redeployed often would never get there.
 BACKUP_MINUTE = 17
+MISSING_POSTINGS_MINUTE = 40
 
 # How long the scheduled sync waits for a running "Sync now" before giving up its turn. A
 # click covers one account, so skipping at once would leave everyone else's email waiting
@@ -274,6 +280,17 @@ def scheduled_ghosting() -> None:
     logger.info("Ghosting: %d application(s) marked ghosted", ghosted)
 
 
+def scheduled_missing_postings() -> None:
+    """The scheduler's job description job, with every error logged and swallowed."""
+    try:
+        with SessionLocal() as db:
+            found = find_missing(db, datetime.now(UTC))
+    except Exception:
+        logger.exception("Looking for missing postings failed; the next run will retry")
+        return
+    logger.info("Missing postings: %d found", found)
+
+
 def scheduled_renewal_reminders() -> None:
     """The scheduler's reminder job, with every error logged and swallowed."""
     try:
@@ -337,6 +354,17 @@ def create_scheduler() -> BackgroundScheduler:
         max_instances=1,
         coalesce=True,
         misfire_grace_time=GHOSTING_MISFIRE_GRACE_SECONDS,
+    )
+    scheduler.add_job(
+        scheduled_missing_postings,
+        # Clock times, like the backup: a server redeployed often would never get there.
+        trigger=CronTrigger(hour="*/6", minute=MISSING_POSTINGS_MINUTE, timezone=UTC),
+        id=MISSING_POSTINGS_JOB_ID,
+        name="Missing postings",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=MISSING_POSTINGS_MISFIRE_GRACE_SECONDS,
     )
     if settings.billing_enabled:
         scheduler.add_job(

@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from app.integrations.classifier import ClassificationResult, status_for_classification
 from app.integrations.email_parsing import email_address
+from app.integrations.job_postings import UnsupportedLinkError, parse_link
 from app.integrations.matching import (
     ASSESSMENT_SITES,
     FREE_MAIL,
@@ -201,8 +202,24 @@ def tidy_link(url: str) -> str:
 def on_posting_site(url: str) -> bool:
     """A job on a site where every link of this shape is one: /<company>/<job>."""
     parts = urlsplit(url)
-    # The company's own page there is not a posting.
-    return parts.hostname in POSTING_HOSTS and len(parts.path.strip("/").split("/")) >= 2
+    path = parts.path.strip("/").split("/")
+    # The company's own page there is not a posting, nor are the pages about your application:
+    # smartrecruiters.com/my-applications/..., lever.co/<company>/m/...
+    return (
+        parts.hostname in POSTING_HOSTS
+        and len(path) >= 2
+        and path[0] != "my-applications"
+        and path[1] != "m"
+    )
+
+
+def _carries_job_id(url: str) -> bool:
+    """A company's own page that shows a job from a site we can read: ?gh_jid=123."""
+    try:
+        parse_link(url)
+    except UnsupportedLinkError:
+        return False
+    return True
 
 
 def looks_like_posting(url: str) -> bool:
@@ -215,9 +232,11 @@ def looks_like_posting(url: str) -> bool:
     return bool(words & _JOB_WORDS) and _JOB_ID.search(parts.path) is not None
 
 
-def _posting_link(links: list[str]) -> str | None:
+def posting_link(links: list[str]) -> str | None:
     """The posting to keep on a new application. An unknown site is only shown as a link."""
-    posting = next((link for link in links if on_posting_site(link)), None)
+    posting = next((link for link in links if on_posting_site(link)), None) or next(
+        (link for link in links if _carries_job_id(link)), None
+    )
     if posting is None:
         tidied = map(tidy_link, links)
         posting = next((link for link in tidied if link.startswith(_LINKEDIN_JOBS)), None)
@@ -252,7 +271,7 @@ def add_application(
         position=position,
         location=location,
         remote=location is not None and "remote" in _words(location),
-        job_url=_posting_link(email.links),
+        job_url=posting_link(email.links),
         source=_source(email.sender),
         status=ApplicationStatus.APPLIED,
         next_action=default_next_action(ApplicationStatus.APPLIED),

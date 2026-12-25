@@ -283,7 +283,7 @@ def test_create_scheduler_registers_both_jobs(monkeypatch: pytest.MonkeyPatch) -
     assert not sched.running  # main.py's lifespan starts it
     assert sched.timezone == UTC
     jobs = {job.id: job for job in sched.get_jobs()}
-    assert set(jobs) == {"email_sync", "ghosting"}
+    assert set(jobs) == {"email_sync", "ghosting", "missing_postings"}
 
     sync = jobs["email_sync"]
     assert sync.func is scheduler.scheduled_email_sync
@@ -309,7 +309,7 @@ def test_create_scheduler_starts_and_stops() -> None:
     sched = scheduler.create_scheduler()
     sched.start(paused=True)  # paused: no job may actually fire during the test
     try:
-        assert len(sched.get_jobs()) == 2
+        assert len(sched.get_jobs()) == 3
     finally:
         sched.shutdown(wait=False)
     assert not sched.running

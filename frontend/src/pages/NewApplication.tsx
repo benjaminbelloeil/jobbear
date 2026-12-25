@@ -314,7 +314,7 @@ export default function NewApplication() {
                             )
                           : start.clipped
                             ? 'Filled in from the page you were on. Check it before you save.'
-                            : 'Paste a Greenhouse, Lever, Ashby or Workable link and JobBear fills in the rest.'}
+                            : 'Paste a Greenhouse, Lever, Ashby, Workable or SmartRecruiters link and JobBear fills in the rest.'}
                   </p>
                   {canReadPosting(values.job_url) && !lookup.isPending && !lookup.data && (
                     <button

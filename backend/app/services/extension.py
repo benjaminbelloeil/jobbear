@@ -40,6 +40,7 @@ from app.services.email_applications import (
     same_role,
     tidy_link,
 )
+from app.services.postings import forget_posting
 from app.services.resumes import default_resume_id
 from app.services.status_rules import default_next_action
 
@@ -206,7 +207,5 @@ def can_undo(application: Application, now: datetime) -> bool:
 
 def remove_posting(db: Session, application: Application) -> None:
     """The description found for it was another job's."""
-    application.posting_text = None
-    application.posting_saved_at = None
-    application.posting_source_url = None
+    forget_posting(application)
     db.commit()
