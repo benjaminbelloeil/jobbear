@@ -308,6 +308,15 @@ const SECTIONS: LegalSection[] = [
           avisos cerraste y, hasta que cierres la pestaña, cuál de nuestros enlaces te trajo. Las
           páginas de pago de Polar pueden usar sus propias cookies.
         </p>
+        <p>
+          Si usas la extensión de JobBear para el navegador, lee una página solo cuando haces clic
+          en ella, y solo esa página: el enlace, el título, la empresa, la ubicación y la
+          descripción del empleo. En LinkedIn e Indeed toma solo el enlace y el título de la
+          pestaña. Los pone en el formulario de nueva postulación en tu navegador, y JobBear los
+          recibe cuando guardas (o, para buscar una descripción que falta, solo el enlace). La
+          extensión no nos envía nada por su cuenta y guarda un solo ajuste: la dirección de tu
+          JobBear.
+        </p>
       </>
     ),
   },

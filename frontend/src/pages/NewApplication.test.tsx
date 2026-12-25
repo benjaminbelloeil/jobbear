@@ -280,4 +280,60 @@ describe('New application', () => {
     expect(await screen.findByText('Greenhouse no longer has it.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
+
+  describe('opened by the browser extension', () => {
+    const clip = (job: object) => sessionStorage.setItem('jobbear.clipped-job', JSON.stringify(job))
+
+    it('is filled in, and uses the company you already have', async () => {
+      let body: unknown
+      mockFetch({
+        'GET /companies': companies,
+        'POST /applications': (sent) => {
+          body = sent
+          return { status: 201, body: makeApplication({ id: 42 }) }
+        },
+      })
+      clip({
+        url: 'https://www.linkedin.com/jobs/view/42/',
+        position: 'Data Engineer',
+        company: 'ACME Corp.',
+        description: 'Build APIs',
+      })
+      renderForm()
+      expect(await screen.findByText('Acme Corp')).toBeInTheDocument()
+      expect(screen.getByText(/Filled in from the page you were on/)).toBeInTheDocument()
+      save()
+      await screen.findByRole('heading', { name: 'Detail page' })
+      expect(body).toMatchObject({
+        company_id: 3,
+        position: 'Data Engineer',
+        job_url: 'https://www.linkedin.com/jobs/view/42/',
+        source: 'LINKEDIN',
+        posting_text: 'Build APIs',
+      })
+      expect(sessionStorage.getItem('jobbear.clipped-job')).toBeNull()
+    })
+
+    it('reads the link when the page gave no description', async () => {
+      mockFetch({
+        'GET /companies': companies,
+        'POST /postings/lookup': {
+          body: {
+            site: 'Greenhouse',
+            company: 'Northwind',
+            company_id: null,
+            position: 'Data Engineer',
+            location: 'Zürich',
+            remote: false,
+            posting_text: 'Build pipelines',
+          },
+        },
+      })
+      clip({ url: 'https://job-boards.greenhouse.io/northwind/jobs/1', position: 'Job details' })
+      renderForm()
+      await waitFor(() => expect(screen.getByLabelText('Position')).toHaveValue('Data Engineer'))
+      expect(screen.getByLabelText(/Job description/)).toHaveValue('Build pipelines')
+      expect(screen.getByText('Northwind')).toBeInTheDocument()
+    })
+  })
 })

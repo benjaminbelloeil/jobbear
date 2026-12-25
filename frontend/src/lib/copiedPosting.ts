@@ -18,7 +18,8 @@ export function linkedInDescription(page: string): string | null {
   return text.replace(/\n{3,}/g, '\n\n').trim() || null
 }
 
-const plain = (text: string) =>
+/** For comparing names: no accents, punctuation or capitals. */
+export const plain = (text: string) =>
   text
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')

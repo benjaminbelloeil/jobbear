@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import BearMark from '../components/BearMark'
@@ -23,8 +23,10 @@ import {
   validateApplication,
 } from '../lib/applicationForm'
 import { errorMessage, fieldErrors, hasStatus } from '../lib/apiErrors'
-import { linkedInDescription } from '../lib/copiedPosting'
+import { clearClippedJob, clippedJob } from '../lib/clippedJob'
+import { linkedInDescription, plain } from '../lib/copiedPosting'
 import { canReadPosting } from '../lib/postingLink'
+import { linkHost } from '../lib/webLink'
 import { APPLICATION_SOURCES, type ApplicationSource } from '../types'
 
 // What happens to an application after it's saved, in order. Shown beside the form so the
@@ -64,6 +66,24 @@ const FIELD_ORDER: (keyof ApplicationFormValues)[] = [
   'notes',
 ]
 
+/** The form's first values: empty, or filled in by the browser extension. */
+function startingValues(): { values: ApplicationFormValues; company: string; clipped: boolean } {
+  const values = emptyApplicationForm()
+  const job = clippedJob()
+  if (!job) return { values, company: '', clipped: false }
+  const { company, ...fields } = job
+  return {
+    values: {
+      ...values,
+      ...fields,
+      company_id: company ? NEW_COMPANY : '',
+      source: /(^|\.)linkedin\.com$/.test(linkHost(job.job_url)) ? 'LINKEDIN' : values.source,
+    },
+    company,
+    clipped: true,
+  }
+}
+
 /** The error under a text field, linked to it for screen readers. */
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null
@@ -83,10 +103,11 @@ export default function NewApplication() {
   const lookup = usePostingLookup()
   const resumes = useResumes()
 
-  const [values, setValues] = useState<ApplicationFormValues>(emptyApplicationForm)
-  const [newCompany, setNewCompany] = useState('')
+  const [start] = useState(startingValues)
+  const [values, setValues] = useState(start.values)
+  const [newCompany, setNewCompany] = useState(start.company)
   // What the last link filled in. A second link may replace that, never what you typed.
-  const filled = useRef<Partial<ApplicationFormValues>>({})
+  const filled = useRef<Partial<ApplicationFormValues>>(start.clipped ? start.values : {})
   const pasting = useRef(false)
   const [errors, setErrors] = useState<ApplicationFormErrors>({})
   const [addingCompany, setAddingCompany] = useState(false)
@@ -133,6 +154,21 @@ export default function NewApplication() {
     })
   }
 
+  // The extension read the page; a link JobBear can read itself fills in what that missed.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || !start.clipped) return
+    started.current = true
+    clearClippedJob()
+    const { job_url, posting_text } = start.values
+    if (!posting_text && canReadPosting(job_url)) fillFrom(job_url)
+  })
+
+  // The extension only knows the company's name; it may be one you already have.
+  const known = companies.data?.find((company) => plain(company.name) === plain(newCompany))
+  const companyId =
+    values.company_id === NEW_COMPANY && known ? String(known.id) : values.company_id
+
   // Until you pick one, the form shows your default. While the list loads it stays null, and
   // the server records the default by itself.
   const defaultResume = resumes.data?.find((resume) => resume.is_default)
@@ -140,7 +176,7 @@ export default function NewApplication() {
     values.resume_id ?? (resumes.data ? String(defaultResume?.id ?? '') : values.resume_id)
 
   const saving =
-    createApplication.isPending || (values.company_id === NEW_COMPANY && createCompany.isPending)
+    createApplication.isPending || (companyId === NEW_COMPANY && createCompany.isPending)
 
   const create = (company_id: string) =>
     createApplication.mutate(toCreateBody({ ...values, company_id, resume_id: resumeId }), {
@@ -155,7 +191,7 @@ export default function NewApplication() {
     if (saving) return
     const found = validateApplication(values)
     if (Object.values(found).some(Boolean)) return showErrors(found)
-    if (values.company_id !== NEW_COMPANY) return create(values.company_id)
+    if (companyId !== NEW_COMPANY) return create(companyId)
     createCompany.mutate(
       { name: newCompany },
       {
@@ -276,7 +312,9 @@ export default function NewApplication() {
                               lookup.error,
                               'The posting didn’t load. Try again, or paste the description.',
                             )
-                          : 'Paste a Greenhouse, Lever, Ashby or Workable link and JobBear fills in the rest.'}
+                          : start.clipped
+                            ? 'Filled in from the page you were on. Check it before you save.'
+                            : 'Paste a Greenhouse, Lever, Ashby or Workable link and JobBear fills in the rest.'}
                   </p>
                   {canReadPosting(values.job_url) && !lookup.isPending && !lookup.data && (
                     <button
@@ -298,10 +336,10 @@ export default function NewApplication() {
                   icon="building"
                   placeholder={companies.isPending ? 'Loading companies…' : 'Choose a company'}
                   emptyText="No companies yet. Add one to get started."
-                  value={values.company_id}
+                  value={companyId}
                   onChange={(value) => set('company_id', value)}
                   options={[
-                    ...(newCompany
+                    ...(newCompany && !known
                       ? [
                           {
                             value: NEW_COMPANY,
@@ -317,7 +355,7 @@ export default function NewApplication() {
                   ]}
                   error={
                     errors.company_id ??
-                    (values.company_id === NEW_COMPANY && !addingCompany ? companyError : undefined)
+                    (companyId === NEW_COMPANY && !addingCompany ? companyError : undefined)
                   }
                   className="flex-1"
                 />

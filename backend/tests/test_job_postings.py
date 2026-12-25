@@ -98,6 +98,13 @@ def test_reads_greenhouse() -> None:
     )
 
 
+def test_keeps_the_bullets_of_a_list() -> None:
+    items = "<ul>\n<li><p>Python</p></li>\n<li class='x'>SQL</li>\n</ul>"
+    job = {"title": "Dev", "content": f"<p>You have:</p>\n{items}<p>Bye</p>"}
+    posting = fetch_posting("https://job-boards.greenhouse.io/acme/jobs/1", answers(job))
+    assert posting.text == "You have:\n\n- Python\n- SQL\n\nBye"
+
+
 def test_reads_lever_with_its_requirements() -> None:
     job = {
         "text": "Backend Engineer",
@@ -109,7 +116,7 @@ def test_reads_lever_with_its_requirements() -> None:
     }
     posting = fetch_posting(f"https://jobs.lever.co/acme-labs/{JOB}", answers(job))
     assert (posting.company, posting.location, posting.remote) == ("Acme Labs", "Zurich", False)
-    assert posting.text == "The role\n\nYou have\nPython\n\nSQL\n\nBenefits"
+    assert posting.text == "The role\n\nYou have\n- Python\n- SQL\n\nBenefits"
 
 
 def test_reads_the_right_job_from_an_ashby_board() -> None:

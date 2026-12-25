@@ -7,6 +7,7 @@ import { remembered, takeFlow } from '../auth/googleSignIn'
 import { lastSignIn } from '../auth/lastSignIn'
 import { signupSource } from '../auth/signupSource'
 import SignInShell, { SignInProblem, SigningIn } from '../components/SignInShell'
+import { clippedJob } from '../lib/clippedJob'
 import type { TokenResponse } from '../types'
 
 const PROBLEMS = {
@@ -95,7 +96,8 @@ export default function GoogleSignIn() {
         queryClient.clear() // a fresh session never sees the last one's cached data
         if (tokenStorage.set(access_token, { remember: remembered() })) {
           void lastSignIn.save('google')
-          navigate('/dashboard', { replace: true })
+          // Google's page took this tab away, so /login no longer knows where you were going.
+          navigate(clippedJob() ? '/applications/new' : '/dashboard', { replace: true })
         } else setProblem('storage')
       })
       .catch((failure: unknown) => setProblem(toProblem(failure)))

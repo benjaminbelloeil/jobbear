@@ -114,4 +114,21 @@ describe('PostingPanel', () => {
     )
     expect(screen.getByRole('link', { name: 'Check it’s your job' })).toHaveAttribute('href', url)
   })
+
+  it('lays out a saved posting, and folds a long one', () => {
+    const text = `Requirements\n- Python\n- SQL\n\n${'We build things. '.repeat(100)}`
+    renderWithProviders(<PostingPanel app={makeApplication({ posting_text: text })} />)
+    expect(screen.getByRole('heading', { name: 'Requirements' })).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Python',
+      'SQL',
+    ])
+    const more = screen.getByRole('button', { name: 'Show the whole description' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  })
 })

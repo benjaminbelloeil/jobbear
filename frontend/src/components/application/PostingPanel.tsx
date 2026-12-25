@@ -11,6 +11,7 @@ import EmptyState from '../EmptyState'
 import AutoTextarea from '../form/AutoTextarea'
 import Icon from '../Icon'
 import Panel from '../Panel'
+import PostingText from './PostingText'
 
 const savedOn = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -137,14 +138,7 @@ export default function PostingPanel({ app }: { app: Application }) {
         </form>
       ) : saved ? (
         <>
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Saved job posting"
-            className="max-h-80 overflow-y-auto rounded-control border border-birch-200 bg-birch px-4 py-3.5 text-sm leading-relaxed wrap-break-word whitespace-pre-line text-bark-700"
-          >
-            {saved}
-          </div>
+          <PostingText text={saved} />
           {app.posting_source_url && (
             <p className="mt-3 text-sm text-bark-500">
               Found on the company’s own job board.{' '}
