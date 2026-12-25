@@ -1,7 +1,7 @@
 /*
  * Talking to JobBear. The extension makes up a random key and keeps it in this browser. JobBear
- * only ever gets its hash, from the page where you click Connect. The key can save jobs and check
- * for ones you saved; it can't read your emails, notes or resumes.
+ * only ever gets its hash, from its own website while you are signed in (site.js). The key can
+ * save jobs and check for ones you saved; it can't read your emails, notes or resumes.
  */
 import { JOBBEAR } from './job.js'
 
@@ -24,10 +24,27 @@ export async function keyHash() {
 
 const hex = (bytes) => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 
-/** Shown here and on the Connect page, so you can see that they belong together. */
-export const codeOf = (hash) => `${hash.slice(0, 3)}-${hash.slice(3, 6)}`.toUpperCase()
+/*
+ * `offer`: may the website connect this browser by itself? Yes when it was just installed or you
+ * pressed Connect. No once it is connected, so a Disconnect lasts until you connect it again.
+ */
+export const readOffer = async () => (await chrome.storage.local.get({ offer: true })).offer
 
-export const forgetKey = () => chrome.storage.local.remove('key')
+/** Start over with a new key: the old one may belong to another account. */
+export async function offerNewKey() {
+  await ask('DELETE', '/me').catch(() => {})
+  await chrome.storage.local.remove('key')
+  await chrome.storage.local.set({ offer: true })
+}
+
+export const connectionMade = () => chrome.storage.local.set({ offer: false })
+
+/** Without an answer the key is still gone from here, and nobody else ever had it. */
+export async function disconnect() {
+  await ask('DELETE', '/me').catch(() => {})
+  await chrome.storage.local.set({ offer: false })
+  await chrome.storage.local.remove('key')
+}
 
 /** status 0: no answer. 401: not connected. */
 export class JobBearError extends Error {

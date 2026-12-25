@@ -33,6 +33,7 @@ a little sleepy. It reads your recruiter email so you don't have to.
 | [`logo/bear-asleep.svg`](logo/bear-asleep.svg) | Empty and quiet states ("nothing new") |
 | [`logo/bear-mono.svg`](logo/bear-mono.svg) | One color that inherits `currentColor`, for inline icons |
 | [`logo/bear-mono-bark.svg`](logo/bear-mono-bark.svg), [`bear-mono-birch.svg`](logo/bear-mono-birch.svg) | One-color print, stamps, photos, dark backgrounds |
+| [`logo/bear-toolbar.svg`](logo/bear-toolbar.svg) | The browser extension's icon: a honey bear without a background, so it shows on light and dark toolbars |
 | [`logo/icon.svg`](logo/icon.svg), [`icon-honey.svg`](logo/icon-honey.svg) | Square app icons and avatars (GitHub, social, PWA) |
 
 **Lockups** (bear + wordmark): [`lockup.svg`](logo/lockup.svg) for light backgrounds,

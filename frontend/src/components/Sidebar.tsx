@@ -14,6 +14,8 @@ interface NavItem {
   mobileTopBar?: boolean
   /** On desktop, list this at the foot of the sidebar (e.g. settings), not in the main nav. */
   footer?: boolean
+  /** Leave it out on phones: browser extensions don't run there. */
+  desktopOnly?: boolean
 }
 
 export interface WeeklyGoal {
@@ -157,7 +159,7 @@ export default function Sidebar({
   // (settings) sit in the top bar instead, so the tab bar keeps four thumb-sized tabs.
   const mainItems = items.filter((item) => !item.footer)
   const footerItems = items.filter((item) => item.footer)
-  const tabs = items.filter((item) => !item.mobileTopBar)
+  const tabs = items.filter((item) => !item.mobileTopBar && !item.desktopOnly)
   const topBarItems = items.filter((item) => item.mobileTopBar)
   const leading = tabs.slice(0, 2)
   const trailing = tabs.slice(2)

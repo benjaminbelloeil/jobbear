@@ -309,15 +309,19 @@ const SECTIONS: LegalSection[] = [
           páginas de pago de Polar pueden usar sus propias cookies.
         </p>
         <p>
-          Si usas la extensión de JobBear para el navegador, lee una página solo cuando haces clic
-          en ella, y solo esa página: el enlace, el título, la empresa, la ubicación y la
-          descripción del empleo. En LinkedIn e Indeed toma solo el enlace, el título de la pestaña
-          y el texto que selecciones. Cuando la conectas a tu cuenta, nos envía el enlace, el
-          título, la empresa y la ubicación del empleo para saber si ya lo guardaste y para buscar
-          una descripción que falte en la bolsa de trabajo de la empresa. Lo demás se envía cuando
-          pulsas Guardar. Conserva la dirección de tu JobBear y una clave que solo permite agregar
-          empleos y comprobar los guardados; nosotros guardamos una copia cifrada de un solo sentido
-          (hash), nunca la clave. Puedes desconectarla en sus ajustes o en los tuyos.
+          Si usas la extensión de JobBear para el navegador, lee una página cuando haces clic en
+          ella: el enlace, el título, la empresa, la ubicación y la descripción del empleo. En
+          LinkedIn e Indeed toma solo el enlace, el título de la pestaña y el texto que tú mismo
+          hayas seleccionado, también cuando abres otro empleo en la misma pestaña. Si lo activas,
+          lee además la página de la empresa que se abre al postularte; Chrome te pide permitirlo
+          para todos los sitios web, pero solo lee las páginas abiertas desde la pestaña del empleo.
+          Se conecta a tu cuenta cuando has iniciado sesión en JobBear en el mismo navegador.
+          Entonces nos envía el enlace, el título, la empresa y la ubicación del empleo para saber
+          si ya lo guardaste y para buscar una descripción que falte en la bolsa de trabajo de la
+          empresa. Lo demás se envía cuando pulsas Guardar. Conserva la dirección de tu JobBear y
+          una clave que solo permite agregar empleos y comprobar los guardados; nosotros guardamos
+          una copia cifrada de un solo sentido (hash), nunca la clave. Puedes desconectarla en sus
+          ajustes o en los tuyos.
         </p>
       </>
     ),

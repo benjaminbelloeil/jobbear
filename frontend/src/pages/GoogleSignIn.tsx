@@ -8,7 +8,6 @@ import { lastSignIn } from '../auth/lastSignIn'
 import { signupSource } from '../auth/signupSource'
 import SignInShell, { SignInProblem, SigningIn } from '../components/SignInShell'
 import { clippedJob } from '../lib/clippedJob'
-import { CONNECT_PATH, extensionKey } from '../lib/extensionLink'
 import type { TokenResponse } from '../types'
 
 const PROBLEMS = {
@@ -98,12 +97,7 @@ export default function GoogleSignIn() {
         if (tokenStorage.set(access_token, { remember: remembered() })) {
           void lastSignIn.save('google')
           // Google's page took this tab away, so /login no longer knows where you were going.
-          const next = extensionKey()
-            ? CONNECT_PATH
-            : clippedJob()
-              ? '/applications/new'
-              : '/dashboard'
-          navigate(next, { replace: true })
+          navigate(clippedJob() ? '/applications/new' : '/dashboard', { replace: true })
         } else setProblem('storage')
       })
       .catch((failure: unknown) => setProblem(toProblem(failure)))

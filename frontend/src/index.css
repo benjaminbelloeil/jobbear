@@ -386,6 +386,26 @@
 }
 
 /* Panels answer the pointer with a slightly deeper shadow, nothing more. */
+/* /extension: the fields of the pictured panel fill in, one after the other. */
+.extension-fill {
+  animation: extension-fill 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes extension-fill {
+  from {
+    clip-path: inset(0 100% 0 0);
+    filter: blur(3px);
+  }
+  to {
+    clip-path: inset(0);
+    filter: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .extension-fill {
+    animation: none;
+  }
+}
+
 .panel-hover {
   transition: box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }

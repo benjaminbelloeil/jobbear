@@ -427,13 +427,17 @@ export interface PassPurchase {
 }
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */
-export interface EmailLink {
-  kind: 'APPLICATION' | 'ASSESSMENT' | 'SCHEDULING' | 'POSTING' | 'OTHER'
+export interface ApplicationLink {
+  /** ADDED: one the user put there. The others come from emails, or are the job posting. */
+  kind: 'APPLICATION' | 'ASSESSMENT' | 'SCHEDULING' | 'POSTING' | 'OTHER' | 'ADDED'
   url: string
-  /** The words the email put on the link, when there are any. The sender wrote them. */
+  /** The user's name for it, or the words the email put on it (the sender wrote those). */
   text?: string | null
-  sender: string
-  found_at: string
+  /** Only on a link from an email. */
+  sender?: string | null
+  found_at?: string | null
+  /** Only on the user's own links, which they can remove. */
+  id?: number | null
 }
 
 /** Something on the calendar. `starts_at` when the time is known, else only `day`. */

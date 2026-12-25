@@ -13,9 +13,9 @@ import {
   ApplicationDetail,
   Applications,
   Calendar,
-  ConnectExtension,
   Dashboard,
   EmailTracker,
+  Extension,
   Inbox,
   GoogleSignIn,
   Login,
@@ -72,7 +72,6 @@ function AppRoutes() {
           <Route element={<RequireAuth />}>
             {/* Full-screen setup, outside the app shell. */}
             <Route path="/welcome" element={<Welcome />} />
-            <Route path="/connect-extension" element={<ConnectExtension />} />
             <Route element={<Layout />}>
               <Route
                 path="/dashboard"
@@ -89,6 +88,7 @@ function AppRoutes() {
               <Route path="/profile" element={<Profile />} />
               <Route path="/resumes" element={<Resumes />} />
               <Route path="/report" element={<SearchReport />} />
+              <Route path="/extension" element={<Extension />} />
               <Route path="/inbox" element={<Inbox />} />
               <Route path="/settings" element={<Settings />} />
               {Styleguide && <Route path="/styleguide" element={<Styleguide />} />}

@@ -49,7 +49,7 @@ import type {
   WeeklyStats,
   Forwarding,
   Account,
-  EmailLink,
+  ApplicationLink,
 } from '../types'
 import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
 import {
@@ -293,6 +293,9 @@ function questionDates(app: Application) {
   }
 }
 
+/** Links added in the demo, by application id. */
+const addedLinks = new Map<number, ApplicationLink[]>()
+
 export const demoApi = {
   applications(filters: ApplicationFilters): ApplicationPage {
     let rows = db.applications
@@ -327,9 +330,27 @@ export const demoApi = {
     return db.events.filter((event) => event.application_id === id)
   },
 
-  links(id: number): EmailLink[] {
-    demoApi.application(id)
-    return sampleEmailLinks[id] ?? []
+  links(id: number): ApplicationLink[] {
+    const { job_url } = demoApi.application(id)
+    return [
+      ...(job_url ? [{ kind: 'POSTING' as const, url: job_url }] : []),
+      ...(addedLinks.get(id) ?? []),
+      ...(sampleEmailLinks[id] ?? []),
+    ]
+  },
+
+  addLink(id: number, { url, label }: { url: string; label: string | null }): ApplicationLink {
+    const others = (addedLinks.get(id) ?? []).filter((link) => link.url !== url)
+    const link = { id: Date.now(), kind: 'ADDED' as const, url, text: label, found_at: nowIso() }
+    addedLinks.set(id, [link, ...others])
+    return link
+  },
+
+  removeLink(id: number, linkId: number): void {
+    addedLinks.set(
+      id,
+      (addedLinks.get(id) ?? []).filter((link) => link.id !== linkId),
+    )
   },
 
   companies(): Company[] {

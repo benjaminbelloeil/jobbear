@@ -8,7 +8,7 @@
   </head>
   <body>
     <header>
-      <img src="icons/48.png" alt="" width="28" height="28" />
+      <img src="icons/128.png" alt="" width="36" height="36" />
       <h1 id="title">Save this job</h1>
       <button type="button" id="settings" class="quiet">Settings</button>
     </header>
@@ -20,12 +20,11 @@
 
       <section id="connect" class="note" hidden>
         <p id="connect-text">
-          Connect this browser to your JobBear account once. After that you save jobs from here. It
-          can add jobs, but not read your emails, notes or resumes.
+          Sign in to JobBear once and this browser is connected. The extension can add jobs, but not
+          read your emails, notes or resumes.
         </p>
         <p id="waiting" role="status" hidden>
-          Waiting for you to press Connect on the page that opened. It shows the code
-          <strong id="code"></strong>.
+          Connecting. If JobBear asks you to sign in, do that in the tab that opened.
         </p>
       </section>
 
@@ -50,11 +49,16 @@
         <label class="check"><input id="remote" type="checkbox" /> Remote</label>
         <label for="applied">Applied on</label>
         <input id="applied" type="date" required />
-        <div class="row">
-          <label for="description">Job description</label>
-          <button type="button" id="highlight" class="link">Use highlighted text</button>
-        </div>
+        <label for="description">Job description</label>
         <p id="description-status" class="hint" role="status"></p>
+        <div id="follow" class="note" hidden>
+          <p>
+            <strong>Let JobBear fill this in.</strong> When you press Apply and the company’s own
+            page opens, it reads the description there. Chrome asks you once, for all websites.
+            JobBear only reads pages opened from this job.
+          </p>
+          <button type="button" id="allow">Turn it on</button>
+        </div>
         <textarea
           id="description"
           rows="10"

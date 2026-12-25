@@ -33,6 +33,10 @@ done
 png -w 1280 -h 640 social/social-preview.svg -o social/social-preview.png
 png -w 1200 colors/palette.svg -o colors/palette.png
 
+for s in 16 32 48 128; do
+  png -w "$s" -h "$s" logo/bear-toolbar.svg -o "../../extension/icons/$s.png"
+done
+
 # favicon.ico holds 16, 32 and 48 px, the sizes browsers and Windows ask for.
 magick png/bear/bear-16.png png/bear/bear-32.png png/bear/bear-48.png favicon.ico
 

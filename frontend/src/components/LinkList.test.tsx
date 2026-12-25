@@ -1,11 +1,11 @@
 import { render, screen } from '@testing-library/react'
 
-import EmailLinks from './EmailLinks'
+import LinkList from './LinkList'
 
 it('names each link by what it is for, and only makes web links clickable', () => {
   const found = { sender: 'Nimbus <jobs@nimbus.example>', found_at: '2026-12-20T10:00:00Z' }
   render(
-    <EmailLinks
+    <LinkList
       links={[
         { kind: 'SCHEDULING', url: 'https://calendly.com/nimbus/screen', ...found },
         { kind: 'OTHER', url: 'https://t.example/1', text: 'Start the interview', ...found },

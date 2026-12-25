@@ -311,14 +311,17 @@ const SECTIONS: LegalSection[] = [
           their own cookies.
         </p>
         <p>
-          If you use the JobBear browser extension, it reads a page only when you click it, and only
-          that page: the job’s link, title, company, location and description. On LinkedIn and
-          Indeed it takes only the link, the tab’s title and the text you highlight. Once you
-          connect it to your account, it sends us the job’s link, title, company and location to
-          check whether you already saved it and to look for a missing description on the company’s
-          job board. The rest is sent when you press Save. It keeps your JobBear address and a key
-          that can only add jobs and check for saved ones; we store a scrambled copy (a hash) of the
-          key, never the key itself. You can disconnect it in its settings or in yours.
+          If you use the JobBear browser extension, it reads a page when you click it: the job’s
+          link, title, company, location and description. On LinkedIn and Indeed it takes only the
+          link, the tab’s title and text you highlighted yourself, also when you open another job in
+          the same tab. If you turn it on, it also reads the company’s page that opens when you
+          press Apply; Chrome asks you to allow this for all websites, but it reads only pages
+          opened from the job’s tab. It connects to your account when you are signed in to JobBear
+          in the same browser. Then it sends us the job’s link, title, company and location to check
+          whether you already saved it and to look for a missing description on the company’s job
+          board. The rest is sent when you press Save. It keeps your JobBear address and a key that
+          can only add jobs and check for saved ones; we store a scrambled copy (a hash) of the key,
+          never the key itself. You can disconnect it in its settings or in yours.
         </p>
       </>
     ),

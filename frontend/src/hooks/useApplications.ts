@@ -8,7 +8,7 @@ import type {
   ApplicationFilters,
   ApplicationPage,
   Company,
-  EmailLink,
+  ApplicationLink,
   StatusEvent,
 } from '../types'
 import { fromApiOrDemo } from './demoQuery'
@@ -52,12 +52,12 @@ export function useApplicationEvents(id: number) {
   })
 }
 
-/** GET /applications/{id}/links: useful links from its emails, newest first. */
+/** GET /applications/{id}/links: the posting, the user's own links and its emails'. */
 export function useApplicationLinks(id: number) {
   return useQuery({
     queryKey: queryKeys.applications.links(id),
     ...fromApiOrDemo(
-      (signal) => api.get<EmailLink[]>(`/applications/${id}/links`, { signal }),
+      (signal) => api.get<ApplicationLink[]>(`/applications/${id}/links`, { signal }),
       () => demoApi.links(id),
     ),
     enabled: Number.isInteger(id) && id > 0,

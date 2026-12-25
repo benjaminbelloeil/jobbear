@@ -7,6 +7,7 @@ import { demoApi } from '../sample/demoApi'
 import type {
   Application,
   ApplicationCreate,
+  ApplicationLink,
   CalendarAnswer,
   Company,
   Email,
@@ -74,11 +75,41 @@ export function useUpdateApplication(id: number) {
     ),
     onSuccess: (app: Application) => {
       queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      // The job posting is one of the links.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       // The source or the date may have changed, and both feed the stats.
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
+  })
+}
+
+/** POST /applications/{id}/links: keep a link of the user's own with the application. */
+export function useAddLink(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (body: { url: string; label: string | null }) =>
+        api.post<ApplicationLink>(`/applications/${id}/links`, body),
+      (body) => demoApi.addLink(id, body),
+    ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) }),
+  })
+}
+
+/** DELETE /applications/{id}/links/{linkId}. */
+export function useRemoveLink(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      async (linkId: number) => {
+        await api.delete(`/applications/${id}/links/${linkId}`)
+      },
+      (linkId) => demoApi.removeLink(id, linkId),
+    ),
+    // Also when it was already gone: the list shows what is left.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) }),
   })
 }
 
@@ -92,6 +123,8 @@ export function useFindPosting(id: number) {
     ),
     onSuccess: (app: Application) => {
       queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      // The job posting is one of the links.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) })
       // The posting may have filled in "remote", which the lists show.
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
     },

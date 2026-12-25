@@ -1,8 +1,11 @@
 /** Tests the browser extension's own files (extension/), exactly as they ship. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { inflateRawSync } from 'node:zlib'
 
 import { afterEach, describe, expect, it } from 'vitest'
+
+import { zipFolder } from './zip.ts'
 
 const folder = join(import.meta.dirname, '../../extension')
 const readPage = readFileSync(join(folder, 'read-page.js'), 'utf8')
@@ -12,10 +15,11 @@ const load = (file: string): Promise<unknown> =>
   import(
     /* @vite-ignore */ `data:text/javascript,${encodeURIComponent(readFileSync(join(folder, file), 'utf8'))}`
   )
-const { formAddress, fromAddress, isOffLimits } = (await load('job.js')) as {
+const { formAddress, fromAddress, isOffLimits, similarRole } = (await load('job.js')) as {
   formAddress: (jobbear: string, job: Job) => string
   fromAddress: (address: string, title: string) => Job
   isOffLimits: (url: string) => boolean
+  similarRole: (a: string, b: string) => boolean
 }
 const { fromHighlight } = (await load('highlight.js')) as { fromHighlight: (text: string) => Job }
 
@@ -166,6 +170,14 @@ describe('reading the address and title', () => {
       expect(isOffLimits(url)).toBe(false)
   })
 
+  it('tells the same role in other words from another role', () => {
+    expect(similarRole('Backend Engineer (m/f/d)', 'Senior Backend Engineer')).toBe(true)
+    expect(similarRole('Ingeniero de Datos', 'INGENIERO DE DATOS - México')).toBe(true)
+    expect(similarRole('', 'Backend Engineer')).toBe(true)
+    expect(similarRole('Backend Engineer', 'Careers at Acme')).toBe(false)
+    expect(similarRole('Backend Engineer', 'Sales Engineer')).toBe(false)
+  })
+
   it('puts the job after the #, whatever it contains', () => {
     const job = { position: 'R&D #1 – 100%', url: 'https://a.co/?b=1#c' }
     const url = new URL(formAddress('https://jobbear.org', job))
@@ -200,5 +212,24 @@ describe('reading a highlight', () => {
   it('ignores a stray word', () => {
     expect(fromHighlight('')).toEqual({})
     expect(fromHighlight('Python')).toEqual({})
+  })
+})
+
+describe('the download', () => {
+  it('holds every file the manifest names, unchanged', () => {
+    const zip = zipFolder(`${folder}/`, 'jobbear-extension')
+    const files = new Map<string, Buffer>()
+    // Each file: a 30-byte header with the sizes, its name, then its data.
+    for (let at = 0; zip.toString('latin1', at, at + 4) === 'PK\x03\x04';) {
+      const packed = zip.readUInt32LE(at + 18)
+      const start = at + 30 + zip.readUInt16LE(at + 26)
+      const data = inflateRawSync(zip.subarray(start, start + packed))
+      files.set(zip.toString('utf8', at + 30, start), data)
+      at = start + packed
+    }
+    const manifest = files.get('jobbear-extension/manifest.json')!
+    expect(manifest.equals(readFileSync(join(folder, 'manifest.json')))).toBe(true)
+    for (const [, name] of manifest.toString().matchAll(/"([\w/-]+\.(?:js|html|png))"/g))
+      expect(files.has(`jobbear-extension/${name}`), name).toBe(true)
   })
 })

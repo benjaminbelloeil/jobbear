@@ -19,11 +19,11 @@ from app.schemas.application import (
     ApplicationRead,
     ApplicationSort,
     ApplicationUpdate,
+    LinkCreate,
     StatusChangeRequest,
 )
-from app.schemas.email import EmailLinkRead
-from app.services import status_rules
-from app.services.email_links import application_links
+from app.schemas.email import LinkRead
+from app.services import application_links, status_rules
 from app.services.ownership import get_owned
 from app.services.postings import find_and_save
 from app.services.resumes import default_resume_id
@@ -142,16 +142,45 @@ def get_application(application_id: int, db: DbSession, user: CurrentUser) -> Ap
     return ApplicationDetail.model_validate(db_application)
 
 
-@router.get("/{application_id}/links", response_model=list[EmailLinkRead])
-def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[EmailLinkRead]:
-    """The useful links in this application's emails, newest email first."""
+@router.get("/{application_id}/links", response_model=list[LinkRead])
+def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[LinkRead]:
+    """The job posting, the user's own links, and the useful ones in the emails."""
     db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
         raise HTTPException(
             status_code=404,
             detail=f"Application with id '{application_id}' not found.",
         )
-    return application_links(db, application_id)
+    return application_links.all_links(db, db_application)
+
+
+@router.post(
+    "/{application_id}/links", response_model=LinkRead, status_code=status.HTTP_201_CREATED
+)
+def add_link(
+    application_id: int, payload: LinkCreate, db: DbSession, user: CurrentUser
+) -> LinkRead:
+    """Keep a link of the user's own with this application."""
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    try:
+        return application_links.add_link(db, db_application, payload)
+    except application_links.TooManyLinksError:
+        raise HTTPException(
+            status_code=409,
+            detail=f"You can add {application_links.MAX_ADDED} links. Remove one first.",
+        ) from None
+
+
+@router.delete("/{application_id}/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_link(application_id: int, link_id: int, db: DbSession, user: CurrentUser) -> None:
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None or not application_links.remove_link(db, db_application, link_id):
+        raise HTTPException(status_code=404, detail="That link is already gone.")
 
 
 @router.post(

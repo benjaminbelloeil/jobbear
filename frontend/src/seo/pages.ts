@@ -89,7 +89,6 @@ export const APP_PATHS: readonly string[] = [
   '/auth/verify',
   '/auth/google',
   '/welcome',
-  '/connect-extension',
   '/dashboard',
   '/applications',
   '/applications/*',
@@ -97,6 +96,7 @@ export const APP_PATHS: readonly string[] = [
   '/profile',
   '/resumes',
   '/report',
+  '/extension',
   '/inbox',
   '/settings',
 ]
