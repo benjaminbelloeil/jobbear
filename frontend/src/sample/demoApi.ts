@@ -1042,11 +1042,11 @@ function compareBy(sort: NonNullable<ApplicationFilters['sort']>) {
       case 'applied_at':
         return a.applied_at.localeCompare(b.applied_at) || a.id - b.id
       case '-last_activity_at':
-        return (b.last_activity_at ?? '').localeCompare(a.last_activity_at ?? '') || a.id - b.id
+        return (b.last_activity_at ?? '').localeCompare(a.last_activity_at ?? '') || b.id - a.id
       case 'company':
-        return (a.company?.name ?? '').localeCompare(b.company?.name ?? '') || a.id - b.id
+        return (a.company?.name ?? '').localeCompare(b.company?.name ?? '') || b.id - a.id
       default:
-        return b.applied_at.localeCompare(a.applied_at) || a.id - b.id
+        return b.applied_at.localeCompare(a.applied_at) || b.id - a.id
     }
   }
 }

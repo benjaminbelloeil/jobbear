@@ -77,7 +77,10 @@ def list_applications(
         db_query = db_query.order_by(Application.last_activity_at.desc())
     elif sort == ApplicationSort.COMPANY_ASC:
         db_query = db_query.join(Company).order_by(Company.name)
-    db_query = db_query.order_by(Application.id)
+    # applied_at is a day with no time, so ties are common: the one added last goes on top.
+    # Oldest first is the exception, where it goes at the bottom.
+    oldest_first = sort == ApplicationSort.APPLIED_AT_ASC
+    db_query = db_query.order_by(Application.id if oldest_first else Application.id.desc())
     rows = db.scalars(
         db_query.offset((page - 1) * page_size)
         .options(selectinload(Application.company))
