@@ -19,6 +19,14 @@ LOOKUPS_PER_HOUR = 60
 _limiter = RateLimiter(timedelta(hours=1))
 
 
+def check_lookup_limit(user_id: int) -> None:
+    if not _limiter.allow(str(user_id), LOOKUPS_PER_HOUR, datetime.now(UTC)):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "That's a lot of links in one hour. Paste the description, or try again later.",
+        )
+
+
 @router.post(
     "/lookup",
     response_model=PostingRead,
@@ -30,18 +38,15 @@ _limiter = RateLimiter(timedelta(hours=1))
     },
 )
 def lookup_posting(payload: PostingLookup, db: DbSession, user: CurrentUser) -> PostingRead:
-    """Read a Greenhouse, Lever or Ashby posting. Saves nothing: the form does that."""
-    if not _limiter.allow(str(user.id), LOOKUPS_PER_HOUR, datetime.now(UTC)):
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "That's a lot of links in one hour. Paste the description, or try again later.",
-        )
+    """Read a Greenhouse, Lever, Ashby or Workable posting. Saves nothing: the form does that."""
+    check_lookup_limit(user.id)
     try:
         return look_up(db, user.id, payload.url)
     except UnsupportedLinkError as e:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "JobBear can read links from Greenhouse, Lever and Ashby. Paste the description.",
+            "JobBear can read links from Greenhouse, Lever, Ashby and Workable. "
+            "Paste the description.",
         ) from e
     except PostingNotFoundError as e:
         raise HTTPException(

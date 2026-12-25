@@ -5,7 +5,7 @@ import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
 import type { PostingRead } from '../types'
 
-/** POST /postings/lookup: what a Greenhouse, Lever or Ashby link says. Saves nothing. */
+/** POST /postings/lookup: what a Greenhouse, Lever, Ashby or Workable link says. Saves nothing. */
 export function usePostingLookup() {
   return useMutation({
     mutationFn: async (url: string) =>

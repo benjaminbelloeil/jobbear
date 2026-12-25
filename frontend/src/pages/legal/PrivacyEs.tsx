@@ -65,9 +65,9 @@ const COMPANIES = [
     sees: 'lo que escribes a soporte, con tu nombre y tu correo electrónico',
   },
   {
-    name: 'Greenhouse, Lever y Ashby',
-    does: 'Sitios de empleo de los que JobBear lee una vacante, cuando agregas un enlace a una',
-    sees: 'qué vacante se pidió, desde nuestro servidor, sin ningún dato tuyo',
+    name: 'Greenhouse, Lever, Ashby y Workable',
+    does: 'Sitios de empleo donde JobBear busca la descripción de un empleo al que postulaste',
+    sees: 'la empresa o la vacante que se pidió, desde nuestro servidor, sin ningún dato tuyo',
   },
 ]
 

@@ -1,10 +1,11 @@
-"""Use what a posting link says: to fill in a form, or an application added from email."""
+"""Job descriptions: read from a posting link, or found on the company's own job board."""
 
 import logging
 from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.integrations.company_boards import find_posting
 from app.integrations.job_postings import (
     Posting,
     PostingNotFoundError,
@@ -39,19 +40,42 @@ def look_up(db: Session, user_id: int, url: str) -> PostingRead:
     )
 
 
-def save_posting_from_link(application: Application, now: datetime) -> None:
+def save_posting(application: Application, now: datetime) -> None:
     """Keep the job description of an application added from email. No commit.
+
+    From its link, or for a link we can't read (LinkedIn), from the company's own job board.
 
     Best effort: a site that is down must never stop an email from being sorted, and the
     user can still fetch or paste the description on the application's page.
     """
-    if not application.job_url or application.posting_text:
+    if application.posting_text:
         return
     try:
-        posting = fetch_posting(application.job_url)
-    except (UnsupportedLinkError, PostingNotFoundError, PostingUnavailableError) as e:
+        posting = fetch_posting(application.job_url or "")
+    except UnsupportedLinkError:
+        find_and_save(application, now)
+        return
+    except (PostingNotFoundError, PostingUnavailableError) as e:
         logger.info("Application %s: no posting text (%s)", application.id, type(e).__name__)
         return
+    _keep(application, posting, now)
+
+
+def find_and_save(application: Application, now: datetime) -> bool:
+    """Look for the job on the company's own board and keep its text. No commit.
+
+    True if it was found. The link goes with it, so the user can check it is their job.
+    """
+    found = find_posting(application.company.name, application.position, application.location)
+    if found is None:
+        return False
+    posting, link = found
+    _keep(application, posting, now)
+    application.posting_source_url = link[:1000]
+    return True
+
+
+def _keep(application: Application, posting: Posting, now: datetime) -> None:
     application.posting_text = _text(posting)
     application.posting_saved_at = now if application.posting_text else None
     application.location = application.location or (posting.location or "")[:200] or None

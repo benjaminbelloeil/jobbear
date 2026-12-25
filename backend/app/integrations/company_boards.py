@@ -1,0 +1,193 @@
+"""Find a job on its company's own job board, when all we have is a link to LinkedIn or none.
+
+Many companies post the same job on a hiring site that publishes it for apps
+(integrations.job_postings). Their boards are named after the company, so "Sur Labs" is looked
+for at .../surlabs and .../sur-labs on each site.
+
+A wrong job description is worse than none: it would end up in the user's interview notes. So a
+job counts only if its title is the same, its place agrees, and it is the only one like that.
+Any doubt returns None and the user pastes the text.
+"""
+
+import logging
+import re
+import unicodedata
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+
+from app.integrations.job_postings import (
+    Posting,
+    PostingLink,
+    PostingNotFoundError,
+    PostingUnavailableError,
+    fetch_posting,
+    get_json,
+)
+
+logger = logging.getLogger(__name__)
+
+# Shorter than for a link the user gave us: most of these boards don't exist.
+TIMEOUT_SECONDS = 5
+_LEGAL_ENDINGS = frozenset(
+    {"inc", "llc", "ltd", "gmbh", "ag", "corp", "corporation", "sa", "sapi", "cv", "de"}
+)
+# LinkedIn writes these when the company doesn't want to be named.
+_HIDDEN_NAMES = frozenset({"stealth", "confidential", "confidencial", "anonymous"})
+_WORK_MODES = frozenset({"remote", "hybrid", "onsite", "on", "site", "remoto", "hibrido"})
+# Words in places that say nothing alone: New York and New Delhi, Mexico City and Kansas City.
+_PLACE_FILLER = _WORK_MODES | {
+    *("city", "area", "metropolitan", "greater", "region", "state", "province"),
+    *("new", "san", "santa", "st", "saint", "united", "north", "south", "east", "west"),
+    *("the", "of", "de", "la", "los", "las", "el", "and", "or", "in", "anywhere"),
+}
+
+
+@dataclass(frozen=True)
+class _Job:
+    title: str
+    places: str
+    remote: bool
+    url: str
+
+
+def _words(text: str) -> list[str]:
+    """Lowercase words without accents or punctuation."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.findall(r"[a-z0-9]+", plain.casefold())
+
+
+def board_names(company: str) -> list[str]:
+    """What the company's board may be called: "Sur Labs, Inc." -> surlabs, sur-labs."""
+    words = _words(company.replace(".", ""))  # "S.A. de C.V." -> sa de cv
+    while len(words) > 1 and words[-1] in _LEGAL_ENDINGS:
+        words.pop()
+    if not words or words[0] in _HIDDEN_NAMES or len("".join(words)) < 3:
+        return []
+    return list(dict.fromkeys(["".join(words), "-".join(words)]))
+
+
+def _same_title(a: str, b: str) -> bool:
+    first, second = ([w for w in _words(title) if w not in _WORK_MODES] for title in (a, b))
+    return bool(first) and first == second
+
+
+def _same_place(wanted: str, job: _Job) -> bool:
+    wanted_words, places = set(_words(wanted)), set(_words(job.places))
+    named = places - _PLACE_FILLER
+    if not named:  # "Remote", without saying from where
+        return bool(wanted_words & {"remote", "remoto"}) and (job.remote or "remote" in places)
+    return bool(wanted_words & named)
+
+
+def _greenhouse(board: str, data: Any) -> list[_Job]:
+    return [
+        _Job(
+            job["title"],
+            (job.get("location") or {}).get("name") or "",
+            False,
+            f"https://job-boards.greenhouse.io/{board}/jobs/{job['id']}",
+        )
+        for job in data["jobs"]
+    ]
+
+
+def _lever(host: str) -> Callable[[str, Any], list[_Job]]:
+    def read(board: str, data: Any) -> list[_Job]:
+        jobs = []
+        for job in data:
+            where = job.get("categories") or {}
+            places = where.get("allLocations") or [where.get("location") or ""]
+            jobs.append(
+                _Job(
+                    job["text"],
+                    " / ".join(places),
+                    job.get("workplaceType") == "remote",
+                    f"https://{host}/{board}/{job['id']}",
+                )
+            )
+        return jobs
+
+    return read
+
+
+def _ashby(board: str, data: Any) -> list[_Job]:
+    jobs = []
+    for job in data["jobs"]:
+        places = [job.get("location") or ""]
+        places += [other.get("location") or "" for other in job.get("secondaryLocations") or []]
+        jobs.append(
+            _Job(
+                job["title"],
+                " / ".join(places),
+                bool(job.get("isRemote")),
+                f"https://jobs.ashbyhq.com/{board}/{job['id']}",
+            )
+        )
+    return jobs
+
+
+def _workable(board: str, data: Any) -> list[_Job]:
+    # A job open in six countries comes as six rows with one link.
+    return [
+        _Job(
+            job["title"],
+            " ".join(job.get(part) or "" for part in ("city", "state", "country")),
+            bool(job.get("telecommuting")),
+            f"https://apply.workable.com/{board}/j/{job['shortcode']}/",
+        )
+        for job in data["jobs"]
+    ]
+
+
+_BOARDS: tuple[tuple[str, str, Callable[[str, Any], list[_Job]]], ...] = (
+    ("Greenhouse", "https://boards-api.greenhouse.io/v1/boards/{}/jobs", _greenhouse),
+    ("Lever", "https://api.lever.co/v0/postings/{}?mode=json", _lever("jobs.lever.co")),
+    ("Lever", "https://api.eu.lever.co/v0/postings/{}?mode=json", _lever("jobs.eu.lever.co")),
+    ("Ashby", "https://api.ashbyhq.com/posting-api/job-board/{}", _ashby),
+    ("Workable", "https://apply.workable.com/api/v1/widget/accounts/{}", _workable),
+)
+
+
+def find_posting(
+    company: str, position: str, location: str | None, client: httpx.Client | None = None
+) -> tuple[Posting, str] | None:
+    """The job on the company's own board, and its link. None unless it is surely this one."""
+    names = board_names(company)
+    if not names or not location:
+        return None
+    own = client or httpx.Client(timeout=TIMEOUT_SECONDS)
+
+    def jobs_at(place: tuple[str, str, Callable[[str, Any], list[_Job]], str]) -> list[_Job]:
+        site, api, read, board = place
+        try:
+            return read(board, get_json(PostingLink(site, api.format(board), "", board), own))
+        except (PostingNotFoundError, PostingUnavailableError):
+            return []
+        except (KeyError, TypeError, AttributeError) as e:
+            logger.warning("%s sent a board in an unknown shape (%s)", site, type(e).__name__)
+            return []
+
+    try:
+        places = [(*board, name) for board in _BOARDS for name in names]
+        with ThreadPoolExecutor(len(places)) as pool:
+            jobs = [job for found in pool.map(jobs_at, places) for job in found]
+        links = {
+            job.url
+            for job in jobs
+            if _same_title(job.title, position) and _same_place(location, job)
+        }
+        if len(links) != 1:
+            return None
+        link = links.pop()
+        try:
+            posting = fetch_posting(link, own)
+        except (PostingNotFoundError, PostingUnavailableError):
+            return None
+        return (posting, link) if posting.text else None
+    finally:
+        if client is None:
+            own.close()

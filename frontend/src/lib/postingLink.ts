@@ -4,6 +4,8 @@
  */
 const HOSTS = /^((job-)?boards\.greenhouse\.io|jobs(\.eu)?\.lever\.co|jobs\.ashbyhq\.com)$/
 
+const WORKABLE = /^\/[^/]+\/j\/[^/]+/
+
 export function canReadPosting(link: string): boolean {
   let url: URL
   try {
@@ -13,5 +15,6 @@ export function canReadPosting(link: string): boolean {
   }
   // A company's own careers page that shows a Greenhouse or Ashby posting.
   if (url.searchParams.has('gh_jid') || url.searchParams.has('ashby_jid')) return true
+  if (url.hostname === 'apply.workable.com') return WORKABLE.test(url.pathname)
   return HOSTS.test(url.hostname) && url.pathname.split('/').filter(Boolean).length >= 2
 }

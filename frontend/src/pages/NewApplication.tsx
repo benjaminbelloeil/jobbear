@@ -23,6 +23,7 @@ import {
   validateApplication,
 } from '../lib/applicationForm'
 import { errorMessage, fieldErrors, hasStatus } from '../lib/apiErrors'
+import { linkedInDescription } from '../lib/copiedPosting'
 import { canReadPosting } from '../lib/postingLink'
 import { APPLICATION_SOURCES, type ApplicationSource } from '../types'
 
@@ -275,7 +276,7 @@ export default function NewApplication() {
                               lookup.error,
                               'The posting didn’t load. Try again, or paste the description.',
                             )
-                          : 'Paste a Greenhouse, Lever or Ashby link and JobBear fills in the rest.'}
+                          : 'Paste a Greenhouse, Lever, Ashby or Workable link and JobBear fills in the rest.'}
                   </p>
                   {canReadPosting(values.job_url) && !lookup.isPending && !lookup.data && (
                     <button
@@ -444,9 +445,15 @@ export default function NewApplication() {
               minRows={6}
               value={values.posting_text}
               onChange={(event) => set('posting_text', event.target.value)}
+              onPaste={(event) => {
+                const found = linkedInDescription(event.clipboardData.getData('text/plain'))
+                if (!found) return
+                event.preventDefault()
+                set('posting_text', found)
+              }}
               aria-invalid={errors.posting_text ? true : undefined}
               aria-describedby={describe('posting_text')}
-              placeholder="Paste the full posting: what you'd do and what they're looking for."
+              placeholder="Paste the description, or a whole LinkedIn job page: JobBear keeps only the description."
               className="mt-1.5 field max-h-128 overflow-y-auto leading-relaxed"
             />
             <FieldError id="posting_text-error" message={errors.posting_text} />

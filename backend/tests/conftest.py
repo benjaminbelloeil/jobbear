@@ -22,7 +22,7 @@ from app import models  # noqa: F401  (registers every table on Base.metadata)
 from app.api.deps import get_current_user
 from app.config import settings
 from app.db import Base, get_db
-from app.integrations.job_postings import Posting, PostingUnavailableError
+from app.integrations.job_postings import Posting, PostingUnavailableError, parse_link
 from app.main import app
 from app.models import Application, ApplicationStatus, Company, NextAction, User
 from app.services import postings
@@ -168,7 +168,9 @@ def gmail_off(monkeypatch: pytest.MonkeyPatch) -> None:
 def no_job_site_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     """An email with a posting link would make the sync call a real job site: never in tests."""
 
-    def refuse(_url: str) -> Posting:
+    def refuse(url: str) -> Posting:
+        parse_link(url)  # a link to another site still raises UnsupportedLinkError
         raise PostingUnavailableError("test")
 
     monkeypatch.setattr(postings, "fetch_posting", refuse)
+    monkeypatch.setattr(postings, "find_posting", lambda *_args: None)

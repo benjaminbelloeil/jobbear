@@ -3,6 +3,7 @@
     Greenhouse  https://developers.greenhouse.io/job-board.html
     Lever       https://github.com/lever/postings-api
     Ashby       https://developers.ashbyhq.com/docs/public-job-posting-api
+    Workable    https://help.workable.com (the widget for a company's own careers page)
 
 LinkedIn, Indeed and the rest don't allow it, so their links are not supported and the user
 pastes the text.
@@ -33,6 +34,7 @@ MAX_BYTES = 15 * 1024 * 1024
 
 _BOARD = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._&-]{0,99}")
 _NUMBER = re.compile(r"[0-9]{1,20}")
+_SHORTCODE = re.compile(r"[0-9a-f]{6,20}")
 _UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -85,6 +87,8 @@ def parse_link(url: str) -> PostingLink:
         return _lever(path[0], path[1], eu=host == "jobs.eu.lever.co")
     if host == "jobs.ashbyhq.com" and len(path) >= 2:
         return _ashby(path[0], path[1])
+    if host == "apply.workable.com" and len(path) >= 3 and path[1] == "j":
+        return _workable(path[0], path[2])
     # A company's own careers page often shows a Greenhouse or Ashby posting and carries its
     # id: stripe.com/jobs/search?gh_jid=123. The company is guessed from the domain; job ids
     # belong to one company, so a wrong guess finds nothing instead of another job.
@@ -122,10 +126,16 @@ def _ashby(board: str, job_id: str) -> PostingLink:
     return PostingLink("Ashby", url, job, board)
 
 
+def _workable(board: str, job_id: str) -> PostingLink:
+    slug, job = _checked(board, job_id, _SHORTCODE)
+    url = f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true"
+    return PostingLink("Workable", url, job, board)
+
+
 def fetch_posting(url: str, client: httpx.Client | None = None) -> Posting:
     """The posting behind a link. Raises one of the three errors above."""
     link = parse_link(url)
-    data = _get_json(link, client)
+    data = get_json(link, client)
     try:
         posting = _READERS[link.site](link, data)
     except (KeyError, TypeError, AttributeError) as e:
@@ -136,7 +146,7 @@ def fetch_posting(url: str, client: httpx.Client | None = None) -> Posting:
     return posting
 
 
-def _get_json(link: PostingLink, client: httpx.Client | None) -> Any:
+def get_json(link: PostingLink, client: httpx.Client | None) -> Any:
     own = client or httpx.Client(timeout=TIMEOUT_SECONDS)
     try:
         # Redirects stay off (httpx's default): the answer must come from the API itself.
@@ -212,8 +222,26 @@ def _read_ashby(link: PostingLink, board: Any) -> Posting:
     )
 
 
+def _read_workable(link: PostingLink, board: Any) -> Posting:
+    rows = [job for job in board["jobs"] if job["shortcode"].lower() == link.job_id]
+    if not rows:
+        raise PostingNotFoundError(link.site)
+    job = rows[0]  # one row per place it is open in, the rest the same
+    parts = [job.get(part) or "" for part in ("city", "state", "country")]
+    location = ", ".join(part for part in parts if part) if len(rows) == 1 else ""
+    return Posting(
+        site=link.site,
+        company=(board.get("name") or "").strip() or _name_from_board(link.board),
+        position=job["title"].strip(),
+        location=location or None,
+        remote=bool(job.get("telecommuting")),
+        text=html_to_text(job.get("description") or ""),
+    )
+
+
 _READERS: dict[str, Callable[[PostingLink, Any], Posting]] = {
     "Greenhouse": _read_greenhouse,
     "Lever": _read_lever,
     "Ashby": _read_ashby,
+    "Workable": _read_workable,
 }

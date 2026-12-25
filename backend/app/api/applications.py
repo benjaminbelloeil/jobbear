@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
+from app.api.postings import check_lookup_limit
 from app.models.application import Application
 from app.models.company import Company
 from app.models.enums import ApplicationStatus, EventSource
@@ -24,6 +25,7 @@ from app.schemas.email import EmailLinkRead
 from app.services import status_rules
 from app.services.email_links import application_links
 from app.services.ownership import get_owned
+from app.services.postings import find_and_save
 from app.services.resumes import default_resume_id
 from app.services.status_rules import InvalidTransitionError, default_next_action
 
@@ -152,6 +154,40 @@ def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[Em
     return application_links(db, application_id)
 
 
+@router.post(
+    "/{application_id}/posting/find",
+    response_model=ApplicationDetail,
+    responses={
+        404: {"description": "No such application, or the job wasn't found."},
+        429: {"description": "Too many lookups in the last hour."},
+    },
+)
+def find_posting(application_id: int, db: DbSession, user: CurrentUser) -> ApplicationDetail:
+    """Look for the job description on the company's own job board and save it."""
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    if not db_application.posting_text:  # never replace what the user already has
+        check_lookup_limit(user.id)
+        if not db_application.location:
+            raise HTTPException(
+                status_code=422,
+                detail="Add the job's location first, so JobBear can tell it's the same job.",
+            )
+        if not find_and_save(db_application, datetime.now(UTC)):
+            raise HTTPException(
+                status_code=404,
+                detail="JobBear couldn't find this exact job on the company's own job board. "
+                "Copy the page and paste it here.",
+            )
+        db.commit()
+        db.refresh(db_application)
+    return ApplicationDetail.model_validate(db_application)
+
+
 @router.patch("/{application_id}", response_model=ApplicationDetail)
 def update_application(
     application_id: int, payload: ApplicationUpdate, db: DbSession, user: CurrentUser
@@ -183,6 +219,7 @@ def update_application(
     if "posting_text" in changes and changes["posting_text"] != db_application.posting_text:
         # "Saved on" is when this text was saved, not when the application was last edited.
         changes["posting_saved_at"] = datetime.now(UTC) if changes["posting_text"] else None
+        changes["posting_source_url"] = None  # now it is the user's own text
 
     for field, value in changes.items():
         setattr(db_application, field, value)
