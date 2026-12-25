@@ -55,6 +55,7 @@ from app.models import (
 from app.services.email_intake import make_snippet
 from app.services.resumes import default_resume_id
 from app.services.status_rules import default_next_action
+from app.services.user_settings import user_zone
 
 # Hosts whose links are one job posting, e.g. jobs.lever.co/<company>/<id>.
 POSTING_HOSTS = (
@@ -255,7 +256,7 @@ def add_application(
         source=_source(email.sender),
         status=ApplicationStatus.APPLIED,
         next_action=default_next_action(ApplicationStatus.APPLIED),
-        applied_at=applied_at or email.received_at.date(),
+        applied_at=applied_at or email.received_at.astimezone(user_zone(db, email.user_id)).date(),
         resume_id=default_resume_id(db, email.user_id),
         last_activity_at=email.received_at,
     )

@@ -101,8 +101,8 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>
             <strong>Tu cuenta:</strong> tu correo electrónico, tu nombre si lo agregas, cuándo te
-            registraste y cuándo entraste por última vez, tus ajustes y tu dirección privada de
-            reenvío.
+            registraste y cuándo entraste por última vez, tus ajustes, tu zona horaria (la que
+            indica tu navegador) y tu dirección privada de reenvío.
           </li>
           <li>
             <strong>Tu búsqueda de empleo:</strong> las empresas, postulaciones, notas e historial

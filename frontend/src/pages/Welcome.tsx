@@ -18,7 +18,12 @@ import {
 import { EmailWayScene, GatherScene, OneEmailScene } from '../components/welcome/StepScenes'
 import { countWord, detailFor, type TaskId, tasksFor } from '../components/welcome/steps'
 import { useIsHosted } from '../hooks/useBilling'
-import { useOnboarding, usePreferences, useUpdatePreferences } from '../hooks/usePreferences'
+import {
+  useOnboarding,
+  usePreferences,
+  useUpdatePreferences,
+  useTimeZoneSync,
+} from '../hooks/usePreferences'
 import type { OnboardingItem } from '../types'
 
 type ScreenId = 'hello' | TaskId | 'ready'
@@ -406,6 +411,7 @@ export default function Welcome() {
   const billing = useIsHosted()
   const { hosted } = billing
   const preferences = usePreferences()
+  useTimeZoneSync() // before the first email is forwarded
   const finish = useUpdatePreferences()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,5 +38,8 @@ class Preferences(Base):
     blocked_senders: Mapped[list[str]] = mapped_column(
         ARRAY(Text), default=list, server_default=text("'{}'")
     )
+    # IANA name, e.g. "America/Mexico_City", kept up to date by the browser. A forwarded email
+    # gives the original time without a zone, and only the user's own zone can place it.
+    time_zone: Mapped[str | None] = mapped_column(String(64))
     # Set when the user finishes or skips onboarding; the app stops sending them there.
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

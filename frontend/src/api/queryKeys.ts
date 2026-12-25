@@ -35,6 +35,9 @@ export const queryKeys = {
   resumeFiles: {
     one: (id: number, updatedAt: string) => ['resume-files', id, updatedAt] as const,
   },
+  resumeText: {
+    one: (id: number, updatedAt: string) => ['resumeText', id, updatedAt] as const,
+  },
   stats: {
     all: ['stats'] as const,
     summary: () => [...queryKeys.stats.all, 'summary'] as const,

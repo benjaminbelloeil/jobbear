@@ -109,7 +109,8 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>
             <strong>Your account:</strong> your email address, your name if you add it, when you
-            signed up and last signed in, your settings, and your private forwarding address.
+            signed up and last signed in, your settings, your time zone (as your browser reports
+            it), and your private forwarding address.
           </li>
           <li>
             <strong>Your job search:</strong> the companies, applications, notes and status history

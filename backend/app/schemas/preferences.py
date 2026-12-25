@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.integrations.invites import ZONE_NAMES
+
 # How email can reach this account, so the page offers the one action that works:
 # "sync" = Gmail is on, "forwarding" = a personal forwarding address exists,
 # "connect" = no way in yet (connect Gmail or fix the server's settings).
@@ -26,6 +28,8 @@ class PreferencesRead(BaseModel):
     follow_up_after_days: int
     blocked_senders: list[str]
     onboarding_completed_at: datetime | None
+    # None until a browser has told us.
+    time_zone: str | None
 
 
 class PreferencesUpdate(BaseModel):
@@ -39,6 +43,15 @@ class PreferencesUpdate(BaseModel):
     blocked_senders: list[str] | None = Field(default=None, max_length=100)
     # true = finished or skipped onboarding (sets the time once); false = run it again.
     onboarding_completed: bool | None = None
+    # The browser's, as an IANA name. Sent by the app itself, not a setting to fill in.
+    time_zone: str | None = Field(default=None, max_length=64)
+
+    @field_validator("time_zone")
+    @classmethod
+    def _known_zone(cls, zone: str | None) -> str | None:
+        if zone is not None and zone not in ZONE_NAMES:
+            raise ValueError("Unknown time zone")
+        return zone
 
     @field_validator("blocked_senders")
     @classmethod

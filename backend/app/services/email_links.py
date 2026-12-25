@@ -57,11 +57,42 @@ HIRING_SITES = frozenset({"myworkdayjobs.com"})
 # What the address of a page to apply on, or to pick an application up again, tends to say.
 _APPLY = re.compile(r"\b(?:apply|applications?|candidates?|resume|submission)\b", re.IGNORECASE)
 MAX_OTHER_PER_EMAIL = 3
+MAX_LINK_TEXT = 60
+# A picture in place of words: "[LinkedIn] <https://...>".
+_PICTURE = re.compile(r"\[[^\[\]]*\]$")
+_SOCIAL_NAME = re.compile(
+    r"\b(?:linkedin|facebook|instagram|twitter|youtube|tiktok|glassdoor)\b", re.IGNORECASE
+)
+_LOOKS_LIKE_ADDRESS = re.compile(r"://|\bwww\.|\b[\w-]+\.[a-z]{2,}\b", re.IGNORECASE)
 MAX_LINKS_SHOWN = 20
 
 
 def _has_page(parts: SplitResult) -> bool:
     return bool(parts.path.strip("/"))
+
+
+def _words_before(url: str, body: str) -> str:
+    """What the email says right before "<url>", which is how its links look as plain text."""
+    before, found, _ = body.partition(f"<{url}>")
+    if not found:
+        return ""
+    # Without the previous link and the sentences before this one.
+    line = re.split(r"[\n>]|(?<=[.!?:])\s", before.rstrip())[-1]
+    return " ".join(line.split()).lstrip(",.;:!?-–—•*) ")
+
+
+def _link_text(words: str) -> str | None:
+    """Those words as the link's name, or None when they would not make a good one.
+
+    An address is refused: "calendly.com" written on a link to another site would mislead.
+    """
+    if (
+        not 3 <= len(words) <= MAX_LINK_TEXT
+        or _PICTURE.search(words)
+        or _LOOKS_LIKE_ADDRESS.search(words)
+    ):
+        return None
+    return words
 
 
 def _kind(url: str) -> EmailLinkKind | None:
@@ -111,6 +142,7 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
     found: dict[str, EmailLinkRead] = {}
     for email in emails:
         others = 0
+        names: set[tuple[str | None, str]] = set()
         guessed = False
         finish = finish_link(email)
         if finish is not None:
@@ -124,7 +156,8 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
                 ),
             )
             guessed = True
-        for url in map(tidy_link, email.links):
+        for raw in email.links:
+            url = tidy_link(raw)
             kind = _kind(url)
             if kind is None or url in found:
                 continue
@@ -133,12 +166,23 @@ def application_links(db: Session, application_id: int) -> list[EmailLinkRead]:
                 if guessed:
                     continue
                 guessed = True
+            words = _words_before(raw, email.body_text or "")
+            text = _link_text(words)
             if kind == "OTHER":
                 if email.classification not in INVITES or others == MAX_OTHER_PER_EMAIL:
                     continue
+                # Newsletter tools give every link its own address on their site, which hides
+                # the social pages, and gives one button at the top and the bottom two of them.
+                picture = _PICTURE.search(words)
+                if picture and _SOCIAL_NAME.search(picture[0]):
+                    continue
+                name = (urlsplit(url).hostname, text or "")
+                if text and name in names:
+                    continue
+                names.add(name)
                 others += 1
             found[url] = EmailLinkRead(
-                kind=kind, url=url, sender=email.sender, found_at=email.received_at
+                kind=kind, url=url, text=text, sender=email.sender, found_at=email.received_at
             )
     return list(found.values())[:MAX_LINKS_SHOWN]
 

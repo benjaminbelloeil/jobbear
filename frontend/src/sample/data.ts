@@ -364,21 +364,6 @@ What we're looking for
   },
 }
 
-export interface SampleKeywordMatch {
-  resume_id: number
-  matched: string[]
-  missing: string[]
-}
-
-/** Skills from the saved posting found (or not) in the resume that was sent, by application id. */
-export const sampleKeywordMatch: Record<number, SampleKeywordMatch> = {
-  1: {
-    resume_id: 1,
-    matched: ['Python', 'FastAPI', 'REST APIs', 'PostgreSQL', 'SQL', 'pytest', 'CI/CD', 'Docker'],
-    missing: ['Kafka', 'Kubernetes'],
-  },
-}
-
 /** Links found in recruiter emails, newest first, by application id. */
 export const sampleEmailLinks: Record<number, EmailLink[]> = {
   1: [

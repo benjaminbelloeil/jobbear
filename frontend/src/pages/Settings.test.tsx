@@ -8,6 +8,7 @@ import Settings from './Settings'
 const prefs: Preferences = {
   weekly_goal: 35,
   weekly_goal_chosen: false,
+  time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   ghosted_after_days: 21,
   auto_update_above: 80,
   follow_up_after_days: 7,

@@ -70,6 +70,8 @@ class EmailLinkRead(BaseModel):
 
     kind: EmailLinkKind
     url: str
+    # The words the email put on the link. Written by the sender, so never proof of where it goes.
+    text: str | None = None
     sender: str
     found_at: datetime
 

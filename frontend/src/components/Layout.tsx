@@ -5,6 +5,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { tokenStorage } from '../api/client'
 import { isDemo } from '../mode'
 import { useWeeklyGoals } from '../hooks/useDashboard'
+import { useTimeZoneSync } from '../hooks/usePreferences'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
 import { prefetchPages } from '../pages/lazyPages'
@@ -32,6 +33,7 @@ export default function Layout() {
 
   // Once the first page is up, quietly load the others so tab switches are instant.
   useEffect(() => prefetchPages(), [])
+  useTimeZoneSync()
 
   // Dropping the token is the whole logout: the route guard (RequireAuth) sees it go and
   // sends you to /login, the same path a 401 takes, and signing in again brings you back to

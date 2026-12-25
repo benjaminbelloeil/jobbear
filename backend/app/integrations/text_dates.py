@@ -18,7 +18,7 @@ English, German and Spanish, because those are the emails JobBear's users get.
 import re
 import unicodedata
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from itertools import islice
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -404,9 +404,12 @@ def _resolve(day: _Day, received: datetime, zone: ZoneInfo | timedelta | None) -
     if day.day is not None:
         return day.day, day.unclear
     if isinstance(zone, timedelta):
-        today = (received + zone).date()
+        today = (received.astimezone(UTC) + zone).date()
+    elif zone is not None:
+        today = received.astimezone(zone).date()
     else:
-        today = received.astimezone(zone or UTC).date()
+        # Not astimezone(None): that means the server's own zone, not the user's.
+        today = received.date()
     if day.offset is not None:
         return today + timedelta(days=day.offset), day.unclear
     assert day.weekday is not None
@@ -484,7 +487,9 @@ def _countdowns(text: str, original: str, received: datetime) -> list[FoundDate]
         if unit.startswith(("hour", "stunde", "hora")):
             if number < 24:
                 continue  # "you have 3 hours to complete it" is how long the test takes
-            due = received + timedelta(hours=number)
+            # Counted in UTC: 48 hours are not two days when the clocks change in between.
+            due = received.astimezone(UTC) + timedelta(hours=number)
+            due = due.astimezone(received.tzinfo)
         elif unit.startswith(("week", "woche", "semana")):
             due = received + timedelta(weeks=number)
         else:
@@ -533,9 +538,14 @@ def _sort_time(item: FoundDate) -> datetime:
     return datetime.combine(item.day, item.local_time or time(0), tzinfo=UTC)
 
 
-def find_dates(text: str, received_at: datetime, kind: CalendarEventKind) -> list[FoundDate]:
-    """The interview times (or the deadlines, for a test or an offer) in an email's text."""
-    received = received_at.astimezone(UTC)
+def find_dates(
+    text: str, received_at: datetime, kind: CalendarEventKind, home: tzinfo = UTC
+) -> list[FoundDate]:
+    """The interview times (or the deadlines, for a test or an offer) in an email's text.
+
+    `home` is the user's time zone: "tomorrow" is the day after the one they got the email on.
+    """
+    received = received_at.astimezone(home)
     original = text[:MAX_TEXT]
     folded = _fold(original)
     quoted = _QUOTED.search(folded)

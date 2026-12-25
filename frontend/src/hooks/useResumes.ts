@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
+import { readPdfText } from '../lib/renderPdf'
 import { saveFile } from '../lib/saveFile'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
@@ -82,6 +83,18 @@ export function useResumeFile(resume: Resume) {
   return useQuery({
     queryKey: queryKeys.resumeFiles.one(resume.id, resume.updated_at),
     queryFn: () => fetchFile(resume),
+    staleTime: Infinity,
+  })
+}
+
+/**
+ * The words in a resume, for the keyword match. Read in the browser: neither the file nor its
+ * text goes anywhere. Kept until the version changes.
+ */
+export function useResumeText(resume: Resume | undefined, wanted: boolean) {
+  return useQuery({
+    queryKey: queryKeys.resumeText.one(resume?.id ?? 0, resume?.updated_at ?? ''),
+    queryFn: resume && wanted ? async () => readPdfText(await fetchFile(resume)) : skipToken,
     staleTime: Infinity,
   })
 }

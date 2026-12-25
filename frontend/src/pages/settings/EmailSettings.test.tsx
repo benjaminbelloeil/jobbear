@@ -8,6 +8,7 @@ import EmailSettings from './EmailSettings'
 const prefs: Preferences = {
   weekly_goal: 5,
   weekly_goal_chosen: true,
+  time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   ghosted_after_days: 21,
   auto_update_above: 80,
   follow_up_after_days: 7,

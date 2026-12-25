@@ -37,18 +37,22 @@ export default function KeywordMatch({ matched, missing, resumeName }: KeywordMa
         .
       </p>
 
-      <h3 className="mt-6 text-sm font-semibold text-bark-700">In your resume</h3>
-      <ul className="mt-2 flex flex-wrap gap-1.5">
-        {matched.map((skill) => (
-          <li
-            key={skill}
-            className="inline-flex items-center gap-1 rounded-full bg-birch-200/70 py-1 pr-2.5 pl-2 text-sm text-bark ring-1 ring-birch-300 ring-inset"
-          >
-            <Icon name="check" size={14} className="text-pine" />
-            {skill}
-          </li>
-        ))}
-      </ul>
+      {matched.length > 0 && (
+        <>
+          <h3 className="mt-6 text-sm font-semibold text-bark-700">In your resume</h3>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {matched.map((skill) => (
+              <li
+                key={skill}
+                className="inline-flex items-center gap-1 rounded-full bg-birch-200/70 py-1 pr-2.5 pl-2 text-sm text-bark ring-1 ring-birch-300 ring-inset"
+              >
+                <Icon name="check" size={14} className="text-pine" />
+                {skill}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {missing.length > 0 && (
         <>
@@ -67,7 +71,8 @@ export default function KeywordMatch({ matched, missing, resumeName }: KeywordMa
       )}
 
       <p className="mt-6 border-t border-birch-200 pt-4 text-sm leading-relaxed text-bark-500">
-        This only compares wording, not experience. Add a missing skill only if you really have it.
+        This only compares wording, not experience, and only for skills JobBear knows. Add a missing
+        skill only if you really have it.
       </p>
     </div>
   )

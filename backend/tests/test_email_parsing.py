@@ -1,6 +1,6 @@
 """Tests for app.integrations.email_parsing (plain text and links from an email body)."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 import pytest
 
@@ -210,7 +210,7 @@ def test_unwraps_forwards_from_other_mail_programs(case: str) -> None:
         "Thanks",
         "Hi",
     )
-    assert forwarded.sent_at == datetime(2026, 11, 9, 9, 12, tzinfo=UTC)
+    assert forwarded.sent_at == datetime(2026, 11, 9, 9, 12)
 
 
 def test_a_reply_quoting_headers_without_a_line_is_not_a_forward() -> None:
@@ -221,10 +221,10 @@ def test_a_reply_quoting_headers_without_a_line_is_not_a_forward() -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Mon, Nov 9, 2026 at 9:12 PM", datetime(2026, 11, 9, 21, 12, tzinfo=UTC)),
-        ("mar, 10 mar 2026 a las 0:05", datetime(2026, 3, 10, 0, 5, tzinfo=UTC)),  # Tuesday
-        ("9 November 2026 at 12:30:00 AM CET", datetime(2026, 11, 9, 0, 30, tzinfo=UTC)),
-        ("9 novembre 2026", datetime(2026, 11, 9, 12, 0, tzinfo=UTC)),
+        ("Mon, Nov 9, 2026 at 9:12 PM", datetime(2026, 11, 9, 21, 12)),
+        ("mar, 10 mar 2026 a las 0:05", datetime(2026, 3, 10, 0, 5)),  # Tuesday
+        ("9 November 2026 at 12:30:00 AM CET", datetime(2026, 11, 9, 0, 30)),
+        ("9 novembre 2026", datetime(2026, 11, 9, 12, 0)),
         ("09/11/2026 09:12", None),  # 9 November or 11 September: don't guess
         ("31 February 2026 9:00", None),
         ("yesterday", None),
