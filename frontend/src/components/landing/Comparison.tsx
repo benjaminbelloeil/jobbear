@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { Link } from 'react-router-dom'
 
 import { useInView } from '../../hooks/useInView'
 import BearMark from '../BearMark'
@@ -40,7 +41,7 @@ const ROWS: [icon: IconName, moment: string, board: string, sheet: string, bear:
     'Where your data lives',
     'On the job board’s servers',
     'In whichever file or drive you keep it',
-    'On your own machine, and the code is open source',
+    'In your JobBear account, or on your own machine if you self-host',
   ],
 ]
 
@@ -69,7 +70,7 @@ function Yes() {
  * maintain. It starts after you apply and keeps itself up to date. JobBear's column is a
  * raised bark panel; rows reveal on scroll.
  */
-export default function Comparison({ repoUrl }: { repoUrl: string }) {
+export default function Comparison() {
   const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.15, once: true })
 
   return (
@@ -164,10 +165,9 @@ export default function Comparison({ repoUrl }: { repoUrl: string }) {
             <tr>
               <td colSpan={3} />
               <td className="rounded-b-[1.25rem] bg-bark px-6 pt-3 pb-6">
-                <a href={repoUrl} className="btn-honey w-full btn-lift py-3 font-semibold">
-                  <Icon name="github" size={18} />
-                  Get the code
-                </a>
+                <Link to="/login?new" className="btn-honey w-full btn-lift py-3 font-semibold">
+                  Start free
+                </Link>
               </td>
             </tr>
           </tbody>
