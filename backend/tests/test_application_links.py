@@ -1,4 +1,4 @@
-"""An application's links: the posting, the user's own, and the ones from its emails."""
+"""An application's links: the user's own, and the ones from its emails."""
 
 from datetime import date
 
@@ -26,19 +26,9 @@ def application(db_session: Session, user: User) -> Application:
     return row
 
 
-def test_the_posting_is_listed_and_so_is_where_its_text_was_found(
-    client: TestClient, db_session: Session, application: Application
-) -> None:
-    path = f"/applications/{application.id}/links"
-    assert [(link["kind"], link["url"]) for link in client.get(path).json()] == [
-        ("POSTING", POSTING)
-    ]
-    application.posting_source_url = "https://jobs.lever.co/acme/1"
-    db_session.commit()
-    assert [link["url"] for link in client.get(path).json()] == [
-        POSTING,
-        "https://jobs.lever.co/acme/1",
-    ]
+def test_the_posting_is_not_listed(client: TestClient, application: Application) -> None:
+    # The page shows it with the job's details.
+    assert client.get(f"/applications/{application.id}/links").json() == []
 
 
 def test_add_rename_and_remove_a_link(client: TestClient, application: Application) -> None:
@@ -46,7 +36,7 @@ def test_add_rename_and_remove_a_link(client: TestClient, application: Applicati
     added = client.post(path, json={"url": " https://github.com/me/test ", "label": "Take-home"})
     assert added.status_code == 201
     assert added.json()["url"] == "https://github.com/me/test"
-    assert [link["kind"] for link in client.get(path).json()] == ["POSTING", "ADDED"]
+    assert [link["kind"] for link in client.get(path).json()] == ["ADDED"]
 
     again = client.post(path, json={"url": "https://github.com/me/test", "label": " "})
     assert again.json()["id"] == added.json()["id"]
@@ -55,7 +45,7 @@ def test_add_rename_and_remove_a_link(client: TestClient, application: Applicati
     link = f"{path}/{added.json()['id']}"
     assert client.delete(link).status_code == 204
     assert client.delete(link).status_code == 404
-    assert len(client.get(path).json()) == 1
+    assert client.get(path).json() == []
 
 
 @pytest.mark.parametrize("url", ["javascript:alert(1)", "github.com/me", "", "   "])

@@ -25,7 +25,7 @@ from app.schemas.application import (
 from app.schemas.email import LinkRead
 from app.services import application_links, status_rules
 from app.services.ownership import get_owned
-from app.services.postings import find_and_save
+from app.services.postings import find_and_save, forget_posting
 from app.services.resumes import default_resume_id
 from app.services.status_rules import InvalidTransitionError, default_next_action
 
@@ -147,7 +147,7 @@ def get_application(application_id: int, db: DbSession, user: CurrentUser) -> Ap
 
 @router.get("/{application_id}/links", response_model=list[LinkRead])
 def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[LinkRead]:
-    """The job posting, the user's own links, and the useful ones in the emails."""
+    """The user's own links, and the useful ones in the emails."""
     db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None:
         raise HTTPException(
@@ -204,16 +204,12 @@ def find_posting(application_id: int, db: DbSession, user: CurrentUser) -> Appli
         )
     if not db_application.posting_text:  # never replace what the user already has
         check_lookup_limit(user.id)
-        if not db_application.location:
-            raise HTTPException(
-                status_code=422,
-                detail="Add the job's location first, so JobBear can tell it's the same job.",
-            )
         if not find_and_save(db_application, datetime.now(UTC)):
+            hint = "" if db_application.location else "Add the job's location and try again, or c"
             raise HTTPException(
                 status_code=404,
                 detail="JobBear couldn't find this exact job on the company's own job board. "
-                "Copy the page and paste it here.",
+                f"{hint or 'C'}opy the page and paste it here.",
             )
         db.commit()
         db.refresh(db_application)
@@ -248,9 +244,15 @@ def update_application(
 
     _check_resume(db, changes.get("resume_id"), user.id)
 
-    if "posting_text" in changes and changes["posting_text"] != db_application.posting_text:
+    about_the_job = {"company_id", "position", "location", "job_url"} & changes.keys()
+    if any(changes[field] != getattr(db_application, field) for field in about_the_job):
+        db_application.posting_tries = 0  # corrected: worth looking for the posting again
+    if "posting_text" in changes and changes["posting_text"] is None:
+        if db_application.posting_text:
+            forget_posting(db_application)
+    elif "posting_text" in changes and changes["posting_text"] != db_application.posting_text:
         # "Saved on" is when this text was saved, not when the application was last edited.
-        changes["posting_saved_at"] = datetime.now(UTC) if changes["posting_text"] else None
+        changes["posting_saved_at"] = datetime.now(UTC)
         changes["posting_source_url"] = None  # now it is the user's own text
 
     for field, value in changes.items():

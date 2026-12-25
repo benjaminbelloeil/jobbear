@@ -103,7 +103,22 @@ function Detail({ app }: { app: Application }) {
           {editing ? (
             <EditDetailsForm app={app} onDone={closeEditor} />
           ) : (
-            <Panel title="Details">
+            <Panel
+              title="Details"
+              actions={
+                app.job_url && (
+                  <a
+                    href={app.job_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-sm text-bark-500 hover:text-bark"
+                  >
+                    Job posting
+                    <Icon name="external" size={14} />
+                  </a>
+                )
+              }
+            >
               <DetailList
                 items={[
                   { label: 'Company', value: app.company?.name },

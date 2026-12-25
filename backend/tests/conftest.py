@@ -173,4 +173,4 @@ def no_job_site_requests(monkeypatch: pytest.MonkeyPatch) -> None:
         raise PostingUnavailableError("test")
 
     monkeypatch.setattr(postings, "fetch_posting", refuse)
-    monkeypatch.setattr(postings, "find_posting", lambda *_args: None)
+    monkeypatch.setattr(postings, "find_posting", lambda *_args, **_how: None)

@@ -59,6 +59,7 @@ from app.services.email_applications import (
     is_unfinished,
     known_sender,
     news_not_read,
+    posting_link,
 )
 from app.services.email_intake import ai_text
 from app.services.postings import save_posting
@@ -164,9 +165,6 @@ def process_email(
     if application is None:
         application, created = find_or_add(db, email, matched, result, threshold)
 
-    if created and application is not None:
-        save_posting(application, now)
-
     email.application = application
     email.classification = result.classification
     email.confidence = result.confidence
@@ -175,6 +173,14 @@ def process_email(
     email.location_guess = result.location_guess
 
     add_dates(db, email)
+
+    # Also for a job the user added before: its confirmation says more about where it is posted.
+    sure = result.confidence >= threshold
+    if application is not None and (
+        created or (sure and result.classification == EmailClassification.CONFIRMATION)
+    ):
+        application.job_url = application.job_url or posting_link(email.links)
+        save_posting(application, now)
 
     auto_updated = False
     if (

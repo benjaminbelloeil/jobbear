@@ -148,7 +148,7 @@ def test_an_easy_apply_gets_its_description(
 ) -> None:
     asked: list[tuple[str | None, ...]] = []
 
-    def look(*args: str | None) -> tuple[Posting, str]:
+    def look(*args: str | None, **_how: Any) -> tuple[Posting, str]:
         asked.append(args)
         return FOUND
 
@@ -169,7 +169,7 @@ def test_the_button_finds_it_later(
     missing = client.post(f"{url}/posting/find")
     assert (missing.status_code, "paste" in missing.json()["detail"]) == (404, True)
 
-    monkeypatch.setattr(service, "find_posting", lambda *_args: FOUND)
+    monkeypatch.setattr(service, "find_posting", lambda *_args, **_how: FOUND)
     body = client.post(f"{url}/posting/find").json()
     assert (body["posting_text"], body["posting_source_url"]) == ("Build things", LINK)
 
@@ -179,10 +179,13 @@ def test_the_button_finds_it_later(
     assert client.post(f"{url}/posting/find").json()["posting_text"] == "Mine"
 
 
-def test_the_button_needs_a_place_and_the_owner(client: TestClient, db_session: Session) -> None:
+def test_the_button_works_without_a_place_and_only_for_the_owner(
+    client: TestClient, db_session: Session
+) -> None:
     application = add(db_session)
     client.patch(f"/applications/{application.id}", json={"location": None})
-    assert client.post(f"/applications/{application.id}/posting/find").status_code == 422
+    missing = client.post(f"/applications/{application.id}/posting/find")
+    assert (missing.status_code, "location" in missing.json()["detail"]) == (404, True)
     assert client.post("/applications/999999/posting/find").status_code == 404
 
 

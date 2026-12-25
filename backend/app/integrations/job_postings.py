@@ -4,6 +4,7 @@
     Lever       https://github.com/lever/postings-api
     Ashby       https://developers.ashbyhq.com/docs/public-job-posting-api
     Workable    https://help.workable.com (the widget for a company's own careers page)
+    SmartRecruiters  https://developers.smartrecruiters.com/docs/posting-api
 
 LinkedIn, Indeed and the rest don't allow it, so their links are not supported and the user
 pastes the text.
@@ -68,6 +69,10 @@ class Posting:
     text: str
 
 
+def is_board_name(board: str) -> bool:
+    return _BOARD.fullmatch(board) is not None
+
+
 def parse_link(url: str) -> PostingLink:
     """Which site, company and job a link points to. UnsupportedLinkError if none we can read."""
     try:
@@ -89,6 +94,8 @@ def parse_link(url: str) -> PostingLink:
         return _ashby(path[0], path[1])
     if host == "apply.workable.com" and len(path) >= 3 and path[1] == "j":
         return _workable(path[0], path[2])
+    if host == "jobs.smartrecruiters.com" and len(path) >= 2:
+        return _smartrecruiters(path[0], path[1].split("-")[0])  # <id>-<the job's title>
     # A company's own careers page often shows a Greenhouse or Ashby posting and carries its
     # id: stripe.com/jobs/search?gh_jid=123. The company is guessed from the domain; job ids
     # belong to one company, so a wrong guess finds nothing instead of another job.
@@ -103,7 +110,7 @@ def parse_link(url: str) -> PostingLink:
 
 def _checked(board: str, job_id: str, id_pattern: re.Pattern[str]) -> tuple[str, str]:
     job_id = job_id.lower()
-    if not _BOARD.fullmatch(board) or not id_pattern.fullmatch(job_id):
+    if not is_board_name(board) or not id_pattern.fullmatch(job_id):
         raise UnsupportedLinkError
     return quote(board, safe=""), job_id
 
@@ -130,6 +137,12 @@ def _workable(board: str, job_id: str) -> PostingLink:
     slug, job = _checked(board, job_id, _SHORTCODE)
     url = f"https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true"
     return PostingLink("Workable", url, job, board)
+
+
+def _smartrecruiters(board: str, job_id: str) -> PostingLink:
+    slug, job = _checked(board, job_id, _NUMBER)
+    url = f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{job}"
+    return PostingLink("SmartRecruiters", url, job, board)
 
 
 def fetch_posting(url: str, client: httpx.Client | None = None) -> Posting:
@@ -251,9 +264,27 @@ def _read_workable(link: PostingLink, board: Any) -> Posting:
     )
 
 
+def _read_smartrecruiters(link: PostingLink, job: Any) -> Posting:
+    where = job.get("location") or {}
+    sections = [
+        f"{section.get('title') or ''}\n{_html_text(section['text'])}".strip()
+        for section in job["jobAd"]["sections"].values()
+        if section.get("text")  # the videos have none
+    ]
+    return Posting(
+        site=link.site,
+        company=(job["company"].get("name") or "").strip() or _name_from_board(link.board),
+        position=job["name"].strip(),
+        location=where.get("fullLocation") or where.get("city") or None,
+        remote=bool(where.get("remote")),
+        text="\n\n".join(sections),
+    )
+
+
 _READERS: dict[str, Callable[[PostingLink, Any], Posting]] = {
     "Greenhouse": _read_greenhouse,
     "Lever": _read_lever,
     "Ashby": _read_ashby,
     "Workable": _read_workable,
+    "SmartRecruiters": _read_smartrecruiters,
 }
