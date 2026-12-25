@@ -184,6 +184,7 @@ def test_preferences_endpoints(client: TestClient) -> None:
         "follow_up_after_days": 7,
         "blocked_senders": [],
         "onboarding_completed_at": None,
+        "time_zone": None,
     }
 
     saved = client.patch("/preferences", json={"weekly_goal": 15, "onboarding_completed": True})

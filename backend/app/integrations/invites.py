@@ -35,7 +35,7 @@ YEARS = range(2000, 2100)
 
 # Long lines are folded: a line break and a space in the middle of anything, even of a name.
 _FOLD = re.compile(r"\r?\n[ \t]")
-_ZONE_NAMES = frozenset(available_timezones())
+ZONE_NAMES = frozenset(available_timezones())
 # REPLY and COUNTER are somebody's answer to an invite, REFRESH a request to send it again.
 _EVENT_METHODS = frozenset({"", "PUBLISH", "REQUEST", "ADD", "CANCEL"})
 
@@ -72,7 +72,7 @@ def _without_time_zones(text: str) -> str:
 def _zone(name: str) -> ZoneInfo | None:
     name = name.strip().strip('"')
     name = WINDOWS_TO_OLSON.get(name, name)
-    return ZoneInfo(name) if name in _ZONE_NAMES else None
+    return ZoneInfo(name) if name in ZONE_NAMES else None
 
 
 def _exact(prop: Any) -> datetime | None:

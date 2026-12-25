@@ -64,6 +64,7 @@ def read_preferences(db: Session, settings: Settings, user_id: int) -> Preferenc
         follow_up_after_days=prefs.follow_up_after_days or FOLLOW_UP_AFTER_DAYS,
         blocked_senders=prefs.blocked_senders,
         onboarding_completed_at=prefs.onboarding_completed_at,
+        time_zone=prefs.time_zone,
     )
 
 
@@ -81,6 +82,8 @@ def update_preferences(
         prefs.follow_up_after_days = update.follow_up_after_days
     if update.blocked_senders is not None:
         prefs.blocked_senders = update.blocked_senders
+    if update.time_zone is not None:
+        prefs.time_zone = update.time_zone
     if update.onboarding_completed is True and prefs.onboarding_completed_at is None:
         prefs.onboarding_completed_at = now  # keep the first time; finishing twice is a no-op
     elif update.onboarding_completed is False:

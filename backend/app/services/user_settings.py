@@ -5,6 +5,9 @@ applies. Everything that acts on these numbers (ghosting, the email sync, the in
 here, so the choice a user sees in Settings is the one the jobs really use.
 """
 
+from datetime import UTC, tzinfo
+from zoneinfo import ZoneInfo
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -25,6 +28,12 @@ def effective_threshold(db: Session, settings: Settings, user_id: int) -> float:
     """How sure the AI must be (0..1) before it changes a status by itself."""
     chosen = db.scalar(select(Preferences.auto_update_above).where(Preferences.user_id == user_id))
     return chosen / 100 if chosen is not None else settings.classifier_confidence_threshold
+
+
+def user_zone(db: Session, user_id: int) -> tzinfo:
+    """The user's time zone, or UTC while no browser has told us."""
+    name = db.scalar(select(Preferences.time_zone).where(Preferences.user_id == user_id))
+    return ZoneInfo(name) if name else UTC
 
 
 def chosen_ghosting_days(db: Session) -> dict[int, int]:

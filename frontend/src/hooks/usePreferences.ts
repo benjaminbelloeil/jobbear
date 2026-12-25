@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
@@ -54,4 +55,22 @@ export function useUpdatePreferences() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
     },
   })
+}
+
+/**
+ * Tell the server which time zone this browser is in, when it doesn't know or it changed.
+ * A forwarded email says "Sent: 2:41 PM" with no zone, so only this can place it.
+ * It happens in the background: if it fails, the next visit tries again.
+ */
+export function useTimeZoneSync() {
+  const queryClient = useQueryClient()
+  const saved = usePreferences().data?.time_zone
+  useEffect(() => {
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (isDemo() || saved === undefined || !here || saved === here) return
+    api.patch<Preferences>('/preferences', { time_zone: here }).then(
+      (preferences) => queryClient.setQueryData(queryKeys.preferences.read(), preferences),
+      () => undefined,
+    )
+  }, [saved, queryClient])
 }

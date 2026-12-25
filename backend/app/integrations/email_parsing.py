@@ -19,7 +19,7 @@ its text and its hrefs, not a faithful rendering.
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from email.errors import HeaderParseError
 from email.header import decode_header, make_header
 from email.utils import parseaddr
@@ -234,7 +234,8 @@ class Forwarded:
     subject: str
     reply_to: str | None
     body: str
-    # When the original was sent, if the block says it in words we can read.
+    # When the original was sent, if the block says it in words we can read. As written, so
+    # without a time zone: the block shows it in the user's own (services.user_settings).
     sent_at: datetime | None = None
 
 
@@ -265,11 +266,10 @@ _CLOCK = re.compile(r"\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?\.?\s?m?\b")
 
 
 def parse_forwarded_date(text: str) -> datetime | None:
-    """ "Mon, Nov 9, 2026 at 9:12 AM" as a UTC time, or None if it can't be read for sure.
+    """ "Mon, Nov 9, 2026 at 9:12 AM" as written, or None if it can't be read for sure.
 
-    The block rarely names a time zone, so the hour can be off by the sender's offset. The day
-    is what counts: it becomes "applied on". Numbers only (09/11/2026) are not read, because
-    the day and the month can't be told apart.
+    Without a time zone, because the block rarely names one. Numbers only (09/11/2026) are not
+    read, because the day and the month can't be told apart.
     """
     plain = unicodedata.normalize("NFKD", text.lower())
     plain = "".join(ch for ch in plain if not unicodedata.combining(ch))
@@ -286,7 +286,7 @@ def parse_forwarded_date(text: str) -> datetime | None:
     if not (months and year and day):
         return None
     try:
-        return datetime(int(year[0]), months[-1], int(day[0]), hour, minute, tzinfo=UTC)
+        return datetime(int(year[0]), months[-1], int(day[0]), hour, minute)
     except ValueError:  # "31 February", "25:00"
         return None
 

@@ -18,7 +18,7 @@ IGNORED_SENDERS (job alerts, newsletters) are dropped without being stored.
 
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -29,7 +29,7 @@ from app.integrations.invites import MAX_EVENTS_PER_FILE, Invite, read_invite_fi
 from app.integrations.matching import is_ignored_sender
 from app.models.email import Email
 from app.schemas.email import InboundEmail
-from app.services.user_settings import is_blocked_sender
+from app.services.user_settings import is_blocked_sender, user_zone
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +101,8 @@ def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Ema
         sender, reply_to, body = forwarded.sender, forwarded.reply_to, forwarded.body
         subject = forwarded.subject or subject
         sent_at = forwarded.sent_at
+        if sent_at:  # written as the user's mail program shows it: in their own time zone
+            sent_at = sent_at.replace(tzinfo=user_zone(db, user_id)).astimezone(UTC)
         if sent_at and received_at - MAX_FORWARD_AGE < sent_at < received_at:
             received_at = sent_at
 

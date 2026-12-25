@@ -39,7 +39,7 @@ from app.models.preferences import Preferences
 from app.schemas.calendar import CalendarItem, CalendarQuestion, CalendarRead, CurrentTime
 from app.services.email_applications import known_sender
 from app.services.email_links import event_link
-from app.services.user_settings import FOLLOW_UP_AFTER_DAYS
+from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +135,7 @@ def _on_day(db: Session, email: Email, kind: CalendarEventKind, day: date) -> li
 
 
 def _add_from_text(db: Session, email: Email, kind: CalendarEventKind, *, known: bool) -> None:
-    found = find_dates(email.body_text or "", email.received_at, kind)
+    found = find_dates(email.body_text or "", email.received_at, kind, user_zone(db, email.user_id))
     # Look before adding: two times offered on one day are two events, not a repeat.
     before = {item.day: _on_day(db, email, kind, item.day) for item in found}
     for item in found:

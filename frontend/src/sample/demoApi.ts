@@ -164,6 +164,7 @@ const db = {
     follow_up_after_days: 7,
     blocked_senders: ['alerts@jobboard.example', 'careers-newsletter.example'],
     onboarding_completed_at: '2026-10-01T09:00:00Z' as string | null,
+    time_zone: null,
   },
   account: {
     email: sampleProfile.email,
