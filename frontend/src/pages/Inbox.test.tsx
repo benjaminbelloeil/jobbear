@@ -257,6 +257,55 @@ describe('Inbox actions', () => {
     expect(await screen.findByText(/Synced: 3 new emails, 2 matched/)).toBeInTheDocument()
   })
 
+  it('explains a missing email when a sync finds nothing: spam is never forwarded', async () => {
+    const address = 'u-abc123@in.jobbear.org'
+    mockFetch({
+      'GET /emails/review': { body: [] },
+      'GET /forwarding': {
+        body: { enabled: true, address, confirmation: null, last_email_at: '2026-12-25T16:40:00Z' },
+      },
+      'POST /emails/sync': {
+        body: {
+          processed: 0,
+          matched: 0,
+          auto_updated: 0,
+          needs_review: 0,
+          errors: 0,
+          stopped_early: false,
+        },
+      },
+    })
+    renderWithProviders(<Inbox />)
+    const button = await screen.findByRole('button', { name: 'Sync now' })
+    expect(screen.queryByText('Missing an email?')).not.toBeInTheDocument()
+    fireEvent.click(button)
+    expect(await screen.findByRole('region', { name: 'Missing an email?' })).toHaveTextContent(
+      address,
+    )
+    expect(screen.getByText('Synced. No new email has reached JobBear.')).toBeInTheDocument()
+  })
+
+  it('says so when new mail could not be fetched, even if nothing was sorted', async () => {
+    mockFetch({
+      'GET /emails/review': { body: [] },
+      'POST /emails/sync': {
+        body: {
+          processed: 0,
+          matched: 0,
+          auto_updated: 0,
+          needs_review: 0,
+          errors: 0,
+          stopped_early: false,
+          fetch_error: 'Gmail login expired.',
+        },
+      },
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
+    expect(await screen.findByText(/couldn’t be fetched: Gmail login expired/)).toBeInTheDocument()
+    expect(screen.queryByText(/No new email has reached/)).not.toBeInTheDocument()
+  })
+
   it('says when emails are waiting because of the daily limit', async () => {
     mockFetch({
       'GET /emails/review': { body: [] },
@@ -275,7 +324,7 @@ describe('Inbox actions', () => {
     renderWithProviders(<Inbox />)
     fireEvent.click(await screen.findByRole('button', { name: 'Sync now' }))
     expect(await screen.findByText(/4 emails are over today’s limit/)).toBeInTheDocument()
-    expect(screen.queryByText(/No new recruiter emails/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No new email has reached/)).not.toBeInTheDocument()
   })
 
   it('shows the server’s reason when sync isn’t set up (503)', async () => {

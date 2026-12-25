@@ -3,6 +3,7 @@ import { type CSSProperties, useRef } from 'react'
 import EmailOff from '../components/billing/EmailOff'
 import EmailReviewCard from '../components/EmailReviewCard'
 import Icon from '../components/Icon'
+import MissingEmail from '../components/inbox/MissingEmail'
 import ReviewActions from '../components/inbox/ReviewActions'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
@@ -17,14 +18,20 @@ import { errorMessage, hasStatus } from '../lib/apiErrors'
 import { emailIsOff } from '../lib/passes'
 import type { EmailSyncResult } from '../types'
 
+/** Nothing new, nothing waiting and nothing failed: the only case where an email may be missing. */
+const foundNothing = (result: EmailSyncResult) =>
+  !result.processed && !result.errors && !result.over_limit && !result.fetch_error
+
 /** One sentence about what a sync did. */
 function describeSync(result: EmailSyncResult): string {
   const waiting = result.over_limit ?? 0
   const limit = waiting
     ? ` ${waiting} ${waiting === 1 ? 'email is' : 'emails are'} over today’s limit. JobBear will sort ${waiting === 1 ? 'it' : 'them'} later, or you can do it below.`
     : ''
+  // Gmail failing (e.g. an expired login) doesn't stop the sync of emails already stored.
+  const fetch = result.fetch_error ? ` New mail couldn’t be fetched: ${result.fetch_error}` : ''
   if (result.processed === 0 && result.errors === 0) {
-    return limit ? `Synced.${limit}` : 'Synced. No new recruiter emails.'
+    return limit || fetch ? `Synced.${limit}${fetch}` : 'Synced. No new email has reached JobBear.'
   }
   const parts = [
     `${result.processed} new ${result.processed === 1 ? 'email' : 'emails'}`,
@@ -37,8 +44,6 @@ function describeSync(result: EmailSyncResult): string {
   ]
   if (result.errors) parts.push(`${result.errors} failed and will be retried`)
   const end = result.stopped_early ? ' The sync stopped early; try again later.' : ''
-  // Gmail failing (e.g. an expired login) doesn't stop the sync of emails already stored.
-  const fetch = result.fetch_error ? ` New mail couldn’t be fetched: ${result.fetch_error}` : ''
   return `Synced: ${parts.join(', ')}.${end}${limit}${fetch}`
 }
 
@@ -109,6 +114,7 @@ export default function Inbox() {
           <p role="alert" className="mb-4 text-sm font-medium text-berry empty:hidden">
             {syncError}
           </p>
+          {sync.isSuccess && foundNothing(sync.data) && !locked && <MissingEmail />}
         </>
       )}
 
