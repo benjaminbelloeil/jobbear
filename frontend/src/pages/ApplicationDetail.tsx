@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import EditDetailsForm from '../components/application/EditDetailsForm'
+import KeywordPanel from '../components/application/KeywordPanel'
 import NotesPanel from '../components/application/NotesPanel'
 import PostingPanel from '../components/application/PostingPanel'
 import StatusChangePanel from '../components/application/StatusChangePanel'
@@ -10,7 +11,6 @@ import EmailLinks from '../components/EmailLinks'
 import EmptyState from '../components/EmptyState'
 import HistoryBand from '../components/HistoryBand'
 import Icon from '../components/Icon'
-import KeywordMatch from '../components/KeywordMatch'
 import PageHeader from '../components/PageHeader'
 import Panel from '../components/Panel'
 import StatusBadge from '../components/StatusBadge'
@@ -21,7 +21,6 @@ import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { ApplicationDetailSkeleton } from '../components/states/skeletons'
 import { useApplication, useApplicationEvents, useApplicationLinks } from '../hooks/useApplications'
-import { useKeywordMatch } from '../hooks/useKeywordMatch'
 import { useResumes } from '../hooks/useResumes'
 import type { Application } from '../types'
 
@@ -65,7 +64,6 @@ function Detail({ app }: { app: Application }) {
   const [undos, setUndos] = useState(0)
   // And a new status makes the outcome of an earlier undo old news.
   const [changes, setChanges] = useState(0)
-  const match = useKeywordMatch(app.id)
   const links = useApplicationLinks(app.id)
   const resumes = useResumes()
   const resume = resumes.data?.find((row) => row.id === app.resume_id)
@@ -172,23 +170,7 @@ function Detail({ app }: { app: Application }) {
             )}
           </Panel>
 
-          <Panel
-            title="Keyword match"
-            description="How much of the posting your resume covers."
-            className="flex-1"
-          >
-            {match ? (
-              <KeywordMatch
-                matched={match.matched}
-                missing={match.missing}
-                resumeName={resume?.name ?? 'your resume'}
-              />
-            ) : (
-              <EmptyState compact title="Coming soon">
-                JobBear will check the posting you saved against the resume you sent.
-              </EmptyState>
-            )}
-          </Panel>
+          <KeywordPanel app={app} />
         </div>
       </div>
 
