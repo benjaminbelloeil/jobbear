@@ -405,8 +405,11 @@ def _resolve(day: _Day, received: datetime, zone: ZoneInfo | timedelta | None) -
         return day.day, day.unclear
     if isinstance(zone, timedelta):
         today = (received.astimezone(UTC) + zone).date()
-    else:
+    elif zone is not None:
         today = received.astimezone(zone).date()
+    else:
+        # Not astimezone(None): that means the server's own zone, not the user's.
+        today = received.date()
     if day.offset is not None:
         return today + timedelta(days=day.offset), day.unclear
     assert day.weekday is not None
