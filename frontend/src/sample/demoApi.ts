@@ -709,7 +709,7 @@ export const demoApi = {
           id: 'ai',
           label: 'AI model',
           state: 'ok',
-          message: 'Gemini key is set. Use “Test AI” to make one real call.',
+          message: 'Ready to sort your email.',
         }),
         check({
           id: 'email',
@@ -753,7 +753,7 @@ export const demoApi = {
           id: 'payments',
           label: 'Payments',
           state: 'ok',
-          message: 'Passes and automatic renewal are on sale through Polar.',
+          message: 'Passes and automatic renewal are on sale.',
         }),
       ],
     }
@@ -823,7 +823,7 @@ export const demoApi = {
           id: 'ai',
           label: 'AI can sort your emails',
           done: true,
-          detail: 'Gemini key is set. Use “Test AI” to make one real call.',
+          detail: 'Ready to sort your email.',
         },
         {
           id: 'applications',

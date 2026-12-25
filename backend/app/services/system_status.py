@@ -82,7 +82,7 @@ def check_ai(settings: Settings) -> StatusCheck:
         id="ai",
         label="AI model",
         state="ok",
-        message=f"{name} key is set. Use “Test AI” to make one real call.",
+        message="Ready to sort your email.",
     )
 
 
@@ -111,7 +111,7 @@ def check_email_connection(settings: Settings) -> StatusCheck:
                 f"{settings.inbound_email_domain}."
             )
         else:
-            message = "Forwarding is ready: emails POSTed to /emails/inbound are accepted."
+            message = "Forwarding is ready."
         return StatusCheck(id="email", label="Email connection", state="ok", message=message)
     return StatusCheck(
         id="email",
@@ -242,7 +242,7 @@ def check_payments(settings: Settings) -> StatusCheck:
         )
     if not auto_renew_available(settings):
         return result("ok", "Passes are on sale. Automatic renewal isn't set up.")
-    return result("ok", "Passes and automatic renewal are on sale through Polar.")
+    return result("ok", "Passes and automatic renewal are on sale.")
 
 
 def _safe(check: Callable[[], StatusCheck], check_id: str, label: str) -> StatusCheck:
