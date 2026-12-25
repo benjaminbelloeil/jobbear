@@ -153,11 +153,20 @@ _BOARDS: tuple[tuple[str, str, Callable[[str, Any], list[_Job]]], ...] = (
 
 
 def find_posting(
-    company: str, position: str, location: str | None, client: httpx.Client | None = None
+    company: str,
+    position: str,
+    location: str | None,
+    client: httpx.Client | None = None,
+    *,
+    any_place: bool = False,
 ) -> tuple[Posting, str] | None:
-    """The job on the company's own board, and its link. None unless it is surely this one."""
+    """The job on the company's own board, and its link. None unless it is surely this one.
+
+    `any_place` accepts the only job with that title wherever it is. Only for when the user
+    looks at the result before it is saved.
+    """
     names = board_names(company)
-    if not names or not location:
+    if not names or not (location or any_place):
         return None
     own = client or httpx.Client(timeout=TIMEOUT_SECONDS)
 
@@ -178,7 +187,7 @@ def find_posting(
         links = {
             job.url
             for job in jobs
-            if _same_title(job.title, position) and _same_place(location, job)
+            if _same_title(job.title, position) and (any_place or _same_place(location or "", job))
         }
         if len(links) != 1:
             return None

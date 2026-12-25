@@ -5,7 +5,7 @@ export const JOBBEAR = 'https://jobbear.org'
 const LINKEDIN = /(^|\.)linkedin\.com$/
 const INDEED = /(^|\.)indeed\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/
 
-/** LinkedIn and Indeed don't allow tools to read their pages, so theirs are never opened. */
+/** LinkedIn and Indeed don't allow tools to read their pages: only what you highlight is taken. */
 export function isOffLimits(url) {
   const { hostname } = new URL(url)
   return LINKEDIN.test(hostname) || INDEED.test(hostname)

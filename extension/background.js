@@ -1,27 +1,25 @@
 /*
- * One click on the bear: read the job on this page and open JobBear's New application form with
- * it filled in. Nothing is sent or saved here. The job travels after the "#" of the form's
- * address, which browsers never send to a server; the form keeps it and you press Save.
+ * A click on the bear opens the panel (panel.js does the rest) and tells one that is already open
+ * to read this page. The click is also what lets the extension read the page: `activeTab` lasts
+ * for this tab, until it goes to another site.
  */
-import { formAddress, fromAddress, isOffLimits, JOBBEAR } from './job.js'
-
-chrome.action.onClicked.addListener(async (tab) => {
-  let job = fromAddress(tab.url ?? '', tab.title ?? '')
-  if (job.url && !isOffLimits(job.url)) {
-    try {
-      const [answer] = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        files: ['read-page.js'],
-      })
-      job = { ...job, ...answer?.result }
-    } catch {
-      // A page the browser protects (its store, a PDF): the link alone still helps.
-    }
-  }
-  const { address } = await chrome.storage.sync.get({ address: JOBBEAR })
-  await chrome.tabs.create({
-    url: formAddress(address, job),
-    index: tab.index + 1,
-    openerTabId: tab.id,
+chrome.action.onClicked.addListener((tab) => {
+  // Called at once, not after an await: Chrome only opens the panel during the click.
+  const opened = chrome.sidePanel?.open({ windowId: tab.windowId })
+  chrome.runtime.sendMessage({ clicked: tab.windowId }).catch(() => {
+    // No panel was open to hear it. The new one reads the page by itself.
   })
+  void Promise.resolve(opened)
+    .then(() => new Promise((resolve) => setTimeout(resolve, 1500)))
+    .then(() => chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] }))
+    .catch(() => [])
+    .then(async (panels) => {
+      if (panels.length > 0) return
+      // A browser without side panels: from now on the bear opens a small window instead.
+      await chrome.action.setPopup({ popup: 'panel.html?window' })
+      await chrome.action.openPopup?.()
+    })
+    .catch(() => {
+      // It couldn't open by itself; the next click does.
+    })
 })

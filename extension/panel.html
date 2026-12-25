@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>JobBear</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/48.png" alt="" width="28" height="28" />
+      <h1 id="title">Save this job</h1>
+      <button type="button" id="settings" class="quiet">Settings</button>
+    </header>
+
+    <main>
+      <section id="empty" hidden>
+        <p>Open a job’s page and click the bear in your toolbar. The job shows up here.</p>
+      </section>
+
+      <section id="connect" class="note" hidden>
+        <p id="connect-text">
+          Connect this browser to your JobBear account once. After that you save jobs from here. It
+          can add jobs, but not read your emails, notes or resumes.
+        </p>
+        <p id="waiting" role="status" hidden>
+          Waiting for you to press Connect on the page that opened. It shows the code
+          <strong id="code"></strong>.
+        </p>
+      </section>
+
+      <section id="existing" class="note" role="status" hidden>
+        <p>
+          <strong>You already have this one.</strong>
+          <span id="existing-job"></span>
+        </p>
+        <p class="actions">
+          <a id="existing-link" target="_blank">Open it in JobBear</a>
+          <button type="button" id="separate" class="link">It’s a different job</button>
+        </p>
+      </section>
+
+      <form id="form" novalidate hidden>
+        <label for="position">Role</label>
+        <input id="position" maxlength="300" required autocomplete="off" />
+        <label for="company">Company</label>
+        <input id="company" maxlength="200" required autocomplete="off" />
+        <label for="location">Location</label>
+        <input id="location" maxlength="200" autocomplete="off" />
+        <label class="check"><input id="remote" type="checkbox" /> Remote</label>
+        <label for="applied">Applied on</label>
+        <input id="applied" type="date" required />
+        <div class="row">
+          <label for="description">Job description</label>
+          <button type="button" id="highlight" class="link">Use highlighted text</button>
+        </div>
+        <p id="description-status" class="hint" role="status"></p>
+        <textarea
+          id="description"
+          rows="10"
+          maxlength="30000"
+          aria-describedby="description-status"
+        ></textarea>
+      </form>
+
+      <section id="saved" tabindex="-1" hidden>
+        <h2 id="saved-title"></h2>
+        <p id="saved-text"></p>
+        <p class="actions">
+          <a id="saved-link" target="_blank">Open it in JobBear</a>
+          <button type="button" id="saved-separate" class="link" hidden>
+            It’s a different job, save it too
+          </button>
+        </p>
+      </section>
+    </main>
+
+    <footer hidden>
+      <p id="error" role="alert"></p>
+      <button type="submit" form="form" id="save">Save application</button>
+      <button type="button" id="start-connect" hidden>Connect to JobBear</button>
+      <button type="button" id="use-form" class="link" hidden>Use the form on the website</button>
+    </footer>
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

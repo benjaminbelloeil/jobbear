@@ -2,21 +2,22 @@
   "manifest_version": 3,
   "name": "JobBear: save this job",
   "short_name": "JobBear",
-  "description": "Add the job you're looking at to JobBear. Click once, check the details, save.",
-  "version": "1.0.0",
+  "description": "Save the job you're looking at to JobBear, from a panel beside the page.",
+  "version": "1.1.0",
   "homepage_url": "https://jobbear.org",
-  "minimum_chrome_version": "111",
+  "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
     "48": "icons/48.png",
     "128": "icons/128.png"
   },
-  "action": { "default_title": "Add this job to JobBear" },
+  "action": { "default_title": "Save this job to JobBear" },
   "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "panel.html" },
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+Shift+J" } }
   },
   "options_ui": { "page": "options.html", "open_in_tab": false },
-  "permissions": ["activeTab", "scripting", "storage"]
+  "permissions": ["activeTab", "scripting", "sidePanel", "storage"]
 }

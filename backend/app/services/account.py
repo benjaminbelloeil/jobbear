@@ -20,6 +20,7 @@ from app.models import (
     CalendarEvent,
     Company,
     Email,
+    ExtensionConnection,
     PassPurchase,
     PassRenewal,
     Resume,
@@ -99,6 +100,15 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
                 select(CalendarEvent)
                 .where(CalendarEvent.user_id == mine)
                 .order_by(CalendarEvent.id)
+            )
+        ],
+        # Without the key's hash: it is a credential, and says nothing about the user.
+        "extension_connections": [
+            _row(row, skip=frozenset({"user_id", "key_hash"}))
+            for row in db.scalars(
+                select(ExtensionConnection)
+                .where(ExtensionConnection.user_id == mine)
+                .order_by(ExtensionConnection.id)
             )
         ],
         "pass_purchases": [

@@ -15,6 +15,7 @@ from app.models.enums import (
     EventSource,
     NextAction,
 )
+from app.models.extension_connection import ExtensionConnection
 from app.models.pass_purchase import PassPurchase
 from app.models.pass_renewal import PassRenewal
 from app.models.preferences import Preferences
@@ -37,6 +38,7 @@ __all__ = [
     "Email",
     "EmailClassification",
     "EventSource",
+    "ExtensionConnection",
     "NextAction",
     "PassPurchase",
     "PassRenewal",

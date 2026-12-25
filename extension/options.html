@@ -16,12 +16,26 @@
           system-ui,
           sans-serif;
       }
+      [hidden] {
+        display: none;
+      }
+      section {
+        margin-bottom: 24px;
+      }
+      section p {
+        margin: 0;
+        color: inherit;
+      }
       label {
+        display: block;
         font-weight: 600;
+      }
+      input + label {
+        margin-top: 14px;
       }
       p {
         margin: 6px 0 0;
-        color: #76695f;
+        color: #6b5f56;
       }
       input {
         width: 100%;
@@ -60,11 +74,17 @@
     </style>
   </head>
   <body>
+    <section id="account" hidden>
+      <p id="email"></p>
+      <button type="button" id="disconnect">Disconnect</button>
+    </section>
     <form novalidate>
       <label for="address">Your JobBear address</label>
       <input id="address" type="url" aria-describedby="help status" />
-      <p id="help">Change it only if you host JobBear yourself.</p>
-      <button>Save address</button>
+      <label for="api">Its API address</label>
+      <input id="api" type="url" aria-describedby="help status" />
+      <p id="help">Change these only if you host JobBear yourself. A new address disconnects it.</p>
+      <button>Save addresses</button>
       <span id="status" role="status"></span>
     </form>
     <script type="module" src="options.js"></script>

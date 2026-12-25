@@ -184,3 +184,16 @@ def test_the_button_needs_a_place_and_the_owner(client: TestClient, db_session: 
     client.patch(f"/applications/{application.id}", json={"location": None})
     assert client.post(f"/applications/{application.id}/posting/find").status_code == 422
     assert client.post("/applications/999999/posting/find").status_code == 404
+
+
+def test_any_place_still_needs_a_single_job() -> None:
+    """For the extension's panel, where the user sees the result before saving it."""
+
+    def link(*rows: dict[str, Any]) -> str | None:
+        client = sites({WORKABLE: {"jobs": list(rows)}})
+        found = find_posting("Sur Labs", "Product Engineer", None, client, any_place=True)
+        return found[1] if found else None
+
+    assert link(row()) == LINK
+    assert link(row("Designer")) is None
+    assert link(row(), row(shortcode="B111111111")) is None
