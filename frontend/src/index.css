@@ -386,7 +386,7 @@
 }
 
 /* Panels answer the pointer with a slightly deeper shadow, nothing more. */
-/* /extension: the fields of the pictured panel fill in, one after the other. */
+/* /extension: the description in the pictured panel fills in. */
 .extension-fill {
   animation: extension-fill 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }

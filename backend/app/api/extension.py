@@ -2,9 +2,11 @@
 
 Two kinds of key. `connections_router` is for the signed-in website (JWT, mounted in main.py):
 connect and disconnect a browser. `router` is for the extension: its own key, which opens these
-routes only. So a leaked extension key can add a job, but never read emails, notes or resumes.
+routes only. So a leaked extension key can add a job or undo one just added, but never read emails,
+notes or resumes.
 """
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -154,3 +156,30 @@ def save_job(payload: JobSave, db: DbSession, user: ExtensionUser) -> JobSaved:
         existing = extension.already_saved(db, user, payload)
     application = extension.save_job(db, user, payload, existing)
     return JobSaved(**_saved(application).model_dump(), created=existing is None)
+
+
+def _just_saved(application_id: int, db: DbSession, user: ExtensionUser) -> Application:
+    """The application in the address, if the panel may still take it back."""
+    application = get_owned(db, Application, application_id, user.id)
+    if application is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That application is already gone.")
+    if not extension.can_undo(application, datetime.now(UTC)):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "It's too late to undo that here. Open it in JobBear."
+        )
+    return application
+
+
+JustSaved = Annotated[Application, Depends(_just_saved)]
+
+
+@router.delete("/applications/{application_id}", status_code=status.HTTP_204_NO_CONTENT)
+def undo_save(application: JustSaved, db: DbSession) -> None:
+    db.delete(application)
+    db.commit()
+
+
+@router.delete("/applications/{application_id}/posting", status_code=status.HTTP_204_NO_CONTENT)
+def remove_posting(application: JustSaved, db: DbSession) -> None:
+    """The description the panel added by itself was another job's."""
+    extension.remove_posting(db, application)

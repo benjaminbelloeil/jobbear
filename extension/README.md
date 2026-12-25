@@ -1,7 +1,7 @@
 # JobBear browser extension
 
-Click the bear on a job's page and a panel opens beside it, already filled in. Apply with the panel
-open, then press **Save application**. If you already saved that job, the panel says so.
+Click the bear on a job's page and the job is saved, as applied today. A panel opens beside the page
+to show it, with **Undo**. If you already saved that job, the panel says so instead.
 
 Works in Chrome 116 or later and browsers built on it. Where a browser has no side panel, the bear
 opens a small window instead. Shortcut: `Alt+Shift+J`.
@@ -16,6 +16,16 @@ opens a small window instead. Shortcut: `Alt+Shift+J`.
 Hosting JobBear yourself? Open **Settings** in the panel, enter your website's address and your
 API's address (such as `http://localhost:5173` and `http://localhost:8000`), then press **Connect to
 JobBear** in the panel.
+
+## When it saves
+
+- **At once**, when the page itself names the role and company: a LinkedIn job on its own page, or a
+  site that describes the job for search engines.
+- **When you press Save**, when it would be a guess. On a LinkedIn search page, **Open its page and
+  save** does both.
+- Opening another job in the same tab fills in the panel but saves nothing until you click.
+- A description found later is added to the saved job. **Undo** works for an hour, while nothing else
+  has happened to the application.
 
 ## What it reads
 
@@ -47,11 +57,11 @@ the role (backend: `services/extension.py` and `services/email_applications.py`)
   reads the company's page opened from that job. It reads no other tab and never your history.
 - Its random key stays in this browser. `site.js`, which runs only on JobBear's website, hands the
   page the key's SHA-256, and that is all JobBear stores. The key opens the `/extension` routes: add
-  a job, check for a saved one, look for a description. It can't read emails, notes or resumes.
+  a job or undo one just added, check for a saved one, look for a description. It can't read emails, notes or resumes.
 - It connects by itself only right after installing or when you press Connect. After a Disconnect it
   stays disconnected.
 - Once connected, it sends the job's link, role, company and place to check for it and to look for
-  the description. The rest is sent when you press Save.
+  the description. The rest is sent when the job is saved.
 - Disconnect in the extension's settings, or in JobBear under Settings, Privacy.
 
 ## Files

@@ -25,8 +25,8 @@ export default function Extension() {
               Save a job without leaving its page
             </h2>
             <p className="mt-3 max-w-prose text-birch-300">
-              On a job’s page, click the bear in your toolbar. JobBear fills in the role, company
-              and description while you apply.
+              On a job’s page, click the bear in your toolbar. It’s saved, and JobBear looks for the
+              description while you apply.
             </p>
             <div className="mt-7">{installed ? <Connection /> : <Download />}</div>
           </div>
@@ -138,13 +138,15 @@ function HowToUse() {
       <h2 className="text-lg font-bold tracking-tight">Saving a job</h2>
       <ol className="mt-5 grid gap-6 md:grid-cols-3 md:gap-8">
         <Step number={1} title="Click the bear on the job’s page">
-          Can’t see it? Open the puzzle icon in your toolbar and pin JobBear.
+          The job is saved as applied today. Can’t see the bear? Open the puzzle icon in your
+          toolbar and pin JobBear.
         </Step>
         <Step number={2} title="Apply as usual">
           From LinkedIn, the company’s page can fill in the description. Turn that on in the panel.
         </Step>
-        <Step number={3} title="Press Save">
-          If the confirmation email reaches JobBear, it joins the same application.
+        <Step number={3} title="That’s it">
+          Not applying after all? Press Undo in the panel. If you do, the confirmation email joins
+          the same application.
         </Step>
       </ol>
     </section>
@@ -185,18 +187,18 @@ function Preview() {
           <div className="border-l border-birch-300 bg-white p-4 sm:p-5">
             <p className="flex items-center gap-2 font-display text-sm font-bold">
               <img src="/bear-honey.svg" alt="" width={22} height={22} />
-              Save this job
+              Saved
             </p>
-            <Filled at={0} label="Role" value="Backend Engineer" />
-            <Filled at={1} label="Company" value="Northwind" />
+            <p className="mt-2 text-xs leading-relaxed">
+              Backend Engineer at Northwind, applied today.
+            </p>
+            <p className="mt-2 text-xs font-medium text-honey-800 underline underline-offset-2">
+              Undo
+            </p>
             <Filled
-              at={2}
               label="Job description"
               value="You will build the services behind our shipping network, in Python and PostgreSQL."
             />
-            <span className="mt-4 block rounded-control bg-honey py-2 text-center text-xs font-semibold">
-              Save application
-            </span>
           </div>
         </div>
       </div>
@@ -204,15 +206,13 @@ function Preview() {
   )
 }
 
-/** A field whose text arrives a moment after the one above it. */
-function Filled({ at, label, value }: { at: number; label: string; value: string }) {
+/** A field whose text arrives a moment after the page. */
+function Filled({ label, value }: { label: string; value: string }) {
   return (
     <div className="mt-3">
       <p className="text-[0.6875rem] font-semibold text-bark-700">{label}</p>
       <p className="mt-1 overflow-hidden rounded-lg border border-birch-300 px-2.5 py-1.5 text-xs leading-relaxed">
-        <span className="extension-fill block" style={{ animationDelay: `${500 + at * 260}ms` }}>
-          {value}
-        </span>
+        <span className="extension-fill block [animation-delay:700ms]">{value}</span>
       </p>
     </div>
   )

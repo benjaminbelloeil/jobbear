@@ -7,7 +7,7 @@ covers the other order: `already_saved` finds the application, the panel shows i
 """
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
@@ -45,6 +45,9 @@ from app.services.status_rules import default_next_action
 
 # A browser that connects again leaves its old row behind; this keeps them from piling up.
 MAX_CONNECTIONS = 10
+
+# How long the panel may take back what it saved. After that it is done on the website.
+UNDO_WINDOW = timedelta(hours=1)
 
 
 def connect(db: Session, user: User, key_hash: str) -> ExtensionConnection | None:
@@ -185,3 +188,25 @@ def save_job(db: Session, user: User, job: JobSave, existing: Application | None
     db.add(application)
     db.commit()
     return application
+
+
+def can_undo(application: Application, now: datetime) -> bool:
+    """Just added, and nothing has happened to it since.
+
+    A click on the bear saves at once, so it needs an undo. These limits keep the extension's
+    key from ever deleting an application with a history.
+    """
+    return (
+        now - application.created_at < UNDO_WINDOW
+        and len(application.status_events) <= 1
+        and not application.emails
+        and not application.notes
+    )
+
+
+def remove_posting(db: Session, application: Application) -> None:
+    """The description found for it was another job's."""
+    application.posting_text = None
+    application.posting_saved_at = None
+    application.posting_source_url = None
+    db.commit()

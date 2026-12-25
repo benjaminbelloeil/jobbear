@@ -1,7 +1,7 @@
 /*
  * Talking to JobBear. The extension makes up a random key and keeps it in this browser. JobBear
  * only ever gets its hash, from its own website while you are signed in (site.js). The key can
- * save jobs and check for ones you saved; it can't read your emails, notes or resumes.
+ * save jobs, undo one just saved and check for ones you have; it can't read your emails, notes or resumes.
  */
 import { JOBBEAR } from './job.js'
 

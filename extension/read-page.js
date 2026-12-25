@@ -98,6 +98,8 @@
     remote: list(posting?.jobLocationType).includes('TELECOMMUTE'),
     description: highlighted || description(posting?.description),
     highlighted: Boolean(highlighted),
+    // The page says so itself, so the job can be saved without asking. A heading is a guess.
+    sure: Boolean(clean(posting?.title) && clean(organization?.name ?? organization)),
   }
   // The value of the last expression is what the extension receives.
   return Object.fromEntries(Object.entries(job).filter(([, value]) => value))

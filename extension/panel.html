@@ -15,7 +15,7 @@
 
     <main>
       <section id="empty" hidden>
-        <p>Open a job’s page and click the bear in your toolbar. The job shows up here.</p>
+        <p>Open a job’s page and click the bear in your toolbar. The job is saved right away.</p>
       </section>
 
       <section id="connect" class="note" hidden>
@@ -39,18 +39,39 @@
         </p>
       </section>
 
+      <section id="saved" tabindex="-1" hidden>
+        <h2 id="saved-title"></h2>
+        <p id="saved-text"></p>
+        <p class="actions">
+          <button type="button" id="undo" class="link">Undo</button>
+          <a id="saved-link" target="_blank">Open it in JobBear</a>
+          <button type="button" id="saved-separate" class="link" hidden>
+            It’s a different job, save it too
+          </button>
+        </p>
+      </section>
+
       <form id="form" novalidate hidden>
-        <label for="position">Role</label>
-        <input id="position" maxlength="300" required autocomplete="off" />
-        <label for="company">Company</label>
-        <input id="company" maxlength="200" required autocomplete="off" />
-        <label for="location">Location</label>
-        <input id="location" maxlength="200" autocomplete="off" />
-        <label class="check"><input id="remote" type="checkbox" /> Remote</label>
-        <label for="applied">Applied on</label>
-        <input id="applied" type="date" required />
-        <label for="description">Job description</label>
+        <div id="name-job" class="note" hidden>
+          <p>LinkedIn only names the job in the tab when it’s open on its own page.</p>
+          <button type="button" id="open-job">Open its page and save</button>
+        </div>
+        <div id="details">
+          <label for="position">Role</label>
+          <input id="position" maxlength="300" required autocomplete="off" />
+          <label for="company">Company</label>
+          <input id="company" maxlength="200" required autocomplete="off" />
+          <label for="location">Location</label>
+          <input id="location" maxlength="200" autocomplete="off" />
+          <label class="check"><input id="remote" type="checkbox" /> Remote</label>
+          <label for="applied">Applied on</label>
+          <input id="applied" type="date" required />
+        </div>
+        <label id="description-label" for="description">Job description</label>
         <p id="description-status" class="hint" role="status"></p>
+        <button type="button" id="wrong-description" class="link" hidden>
+          Wrong job? Remove the description
+        </button>
         <div id="follow" class="note" hidden>
           <p>
             <strong>Let JobBear fill this in.</strong> When you press Apply and the company’s own
@@ -66,17 +87,6 @@
           aria-describedby="description-status"
         ></textarea>
       </form>
-
-      <section id="saved" tabindex="-1" hidden>
-        <h2 id="saved-title"></h2>
-        <p id="saved-text"></p>
-        <p class="actions">
-          <a id="saved-link" target="_blank">Open it in JobBear</a>
-          <button type="button" id="saved-separate" class="link" hidden>
-            It’s a different job, save it too
-          </button>
-        </p>
-      </section>
     </main>
 
     <footer hidden>
