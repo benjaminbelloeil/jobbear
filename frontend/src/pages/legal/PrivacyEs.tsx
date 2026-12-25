@@ -316,12 +316,14 @@ const SECTIONS: LegalSection[] = [
           lee además la página de la empresa que se abre al postularte; Chrome te pide permitirlo
           para todos los sitios web, pero solo lee las páginas abiertas desde la pestaña del empleo.
           Se conecta a tu cuenta cuando has iniciado sesión en JobBear en el mismo navegador.
-          Entonces nos envía el enlace, el título, la empresa y la ubicación del empleo para saber
-          si ya lo guardaste y para buscar una descripción que falte en la bolsa de trabajo de la
-          empresa. Lo demás se envía cuando pulsas Guardar. Conserva la dirección de tu JobBear y
-          una clave que solo permite agregar empleos y comprobar los guardados; nosotros guardamos
-          una copia cifrada de un solo sentido (hash), nunca la clave. Puedes desconectarla en sus
-          ajustes o en los tuyos.
+          Entonces tu clic también guarda el empleo en tu cuenta, si la página indica el título y la
+          empresa; si no, se guarda cuando pulsas Guardar. Para saber si ya lo guardaste y para
+          buscar una descripción que falte en la bolsa de trabajo de la empresa, nos envía el
+          enlace, el título, la empresa y la ubicación del empleo. Una descripción encontrada
+          después se agrega al empleo guardado. Conserva la dirección de tu JobBear y una clave que
+          solo permite agregar empleos, comprobar los guardados y deshacer uno recién agregado;
+          nosotros guardamos una copia cifrada de un solo sentido (hash), nunca la clave. Puedes
+          desconectarla en sus ajustes o en los tuyos.
         </p>
       </>
     ),

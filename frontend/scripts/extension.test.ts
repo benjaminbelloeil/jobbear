@@ -58,6 +58,7 @@ describe('reading a page', () => {
       company: 'Acme',
       location: 'Zürich, CH',
       description: 'We build APIs.\n\nYou have\n\n- Python\n- SQL',
+      sure: true,
     })
   })
 
@@ -84,7 +85,8 @@ describe('reading a page', () => {
     })
   })
 
-  it('uses the heading when the page says nothing else', () => {
+  it('is not sure of a heading, so the panel asks before saving it', () => {
+    // toEqual: no `sure`.
     document.head.innerHTML = '<meta property="og:site_name" content="Acme" />'
     expect(read('<h1> Data \n Engineer </h1>')).toEqual({
       position: 'Data Engineer',

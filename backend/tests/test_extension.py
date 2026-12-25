@@ -20,6 +20,7 @@ from app.models import (
     EmailClassification,
     EventSource,
     ExtensionConnection,
+    StatusEvent,
     User,
 )
 from app.schemas.email import InboundEmail
@@ -319,3 +320,77 @@ def test_the_description_comes_from_the_companys_site(
 def test_not_on_the_companys_site(panel: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(extension, "find_posting", lambda *_a, **_k: None)
     assert panel.post("/extension/posting", json=JOB).status_code == 404
+
+
+# --- Undo: a click on the bear saves at once ---
+
+
+def test_undo_takes_back_a_job_just_saved(panel: TestClient, db_session: Session) -> None:
+    saved = panel.post("/extension/applications", json=JOB).json()
+    path = f"/extension/applications/{saved['id']}"
+    assert panel.delete(path).status_code == 204
+    assert count(db_session) == 0
+    assert panel.delete(path).status_code == 404
+
+
+@pytest.mark.parametrize("since", ["an hour", "an email", "a new status", "a note"])
+def test_no_undo_once_it_has_a_history(
+    panel: TestClient, db_session: Session, user: User, since: str
+) -> None:
+    saved = panel.post("/extension/applications", json=JOB).json()
+    application = db_session.get_one(Application, saved["id"])
+    if since == "an hour":
+        application.created_at -= extension.UNDO_WINDOW
+    elif since == "an email":
+        confirmation(db_session, user)
+    elif since == "a new status":
+        application.status_events.append(
+            StatusEvent(
+                from_status=ApplicationStatus.APPLIED,
+                to_status=ApplicationStatus.OA,
+                source=EventSource.MANUAL,
+            )
+        )
+    else:
+        application.notes = "Ask Ana"
+    db_session.commit()
+    db_session.expire_all()
+
+    path = f"/extension/applications/{saved['id']}"
+    assert panel.delete(path).status_code == 409
+    assert panel.delete(f"{path}/posting").status_code == 409
+    assert count(db_session) == 1
+
+
+def test_a_wrong_description_is_removed_and_another_added(
+    panel: TestClient, db_session: Session
+) -> None:
+    link = "https://jobs.lever.co/acme/1"
+    saved = panel.post("/extension/applications", json=JOB | {"posting_source_url": link}).json()
+    path = f"/extension/applications/{saved['id']}/posting"
+    assert panel.delete(path).status_code == 204
+    application = db_session.get_one(Application, saved["id"])
+    assert application.posting_text is None
+    assert application.posting_source_url is None
+
+    more = JOB | {"application_id": saved["id"], "posting_text": "The right one."}
+    assert panel.post("/extension/applications", json=more).json()["has_posting"] is True
+    assert application.posting_text == "The right one."
+    assert count(db_session) == 1
+
+
+def test_never_undo_another_users_application(
+    panel: TestClient, db_session: Session, other_user: User
+) -> None:
+    theirs = Application(
+        user_id=other_user.id,
+        company=Company(name="Acme", user_id=other_user.id),
+        position="Backend Engineer",
+        applied_at=date(2026, 12, 25),
+    )
+    db_session.add(theirs)
+    db_session.commit()
+    path = f"/extension/applications/{theirs.id}"
+    assert panel.delete(path).status_code == 404
+    assert panel.delete(f"{path}/posting").status_code == 404
+    assert count(db_session) == 1

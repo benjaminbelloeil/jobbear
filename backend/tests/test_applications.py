@@ -259,3 +259,16 @@ def test_a_job_link_must_be_a_web_link(client: TestClient, company: Company, lin
         "job_url": link,
     }
     assert client.post("/applications", json=body).status_code == 422
+
+
+def test_on_the_same_day_the_one_added_last_comes_first(client: TestClient) -> None:
+    company_id = client.post("/companies", json={"name": "TikTok"}).json()["id"]
+    earlier, later = (make_app(client, company_id, "2026-12-25") for _ in range(2))
+    day_before = make_app(client, company_id, "2026-12-24")
+
+    def ids(sort: str) -> list[int]:
+        rows = client.get("/applications", params={"sort": sort}).json()["items"]
+        return [row["id"] for row in rows]
+
+    assert ids("-applied_at") == [later, earlier, day_before]
+    assert ids("applied_at") == [day_before, earlier, later]

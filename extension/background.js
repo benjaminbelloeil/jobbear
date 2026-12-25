@@ -1,13 +1,14 @@
 import { addresses, ask, connectionMade, keyHash, offerNewKey, readOffer } from './jobbear.js'
 
 /*
- * A click on the bear opens the panel (panel.js does the rest) and tells one that is already open
- * to read this page. The click is also what lets the extension read the page: `activeTab` lasts
+ * A click on the bear opens the panel (panel.js saves the job) and tells one that is already open
+ * to do the same for this page. The click is also what lets the extension read the page: `activeTab` lasts
  * for this tab, until it goes to another site.
  */
 chrome.action.onClicked.addListener((tab) => {
   // Called at once, not after an await: Chrome only opens the panel during the click.
   const opened = chrome.sidePanel?.open({ windowId: tab.windowId })
+  void chrome.storage.session.set({ clickedAt: Date.now() }) // for a panel that is just opening
   chrome.runtime.sendMessage({ clicked: tab.windowId }).catch(() => {
     // No panel was open to hear it. The new one reads the page by itself.
   })

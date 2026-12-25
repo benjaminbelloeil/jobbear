@@ -72,17 +72,19 @@ label {
 form .note {
   margin: 4px 0 10px;
 }
-#allow {
+#allow,
+#open-job {
   margin-top: 10px;
   padding: 7px 14px;
   background: #2a1f19;
   color: #fafaf7;
   font-weight: 500;
 }
-#allow:hover {
+#allow:hover,
+#open-job:hover {
   background: #4a3a30;
 }
-form > label:first-child {
+#details > label:first-child {
   margin-top: 0;
 }
 .check {
@@ -185,6 +187,9 @@ button:disabled {
 }
 #saved h2 {
   margin-bottom: 6px;
+}
+#saved .actions {
+  margin: 12px 0 22px;
 }
 :focus-visible {
   outline: 2px solid #c98a0e;

@@ -317,10 +317,12 @@ const SECTIONS: LegalSection[] = [
           the same tab. If you turn it on, it also reads the company’s page that opens when you
           press Apply; Chrome asks you to allow this for all websites, but it reads only pages
           opened from the job’s tab. It connects to your account when you are signed in to JobBear
-          in the same browser. Then it sends us the job’s link, title, company and location to check
-          whether you already saved it and to look for a missing description on the company’s job
-          board. The rest is sent when you press Save. It keeps your JobBear address and a key that
-          can only add jobs and check for saved ones; we store a scrambled copy (a hash) of the key,
+          in the same browser. Then your click also saves the job to your account, if the page names
+          the title and company; otherwise it is saved when you press Save. To check whether you
+          already saved it and to look for a missing description on the company’s job board, it
+          sends us the job’s link, title, company and location. A description found later is added
+          to the saved job. It keeps your JobBear address and a key that can only add jobs, check
+          for saved ones and undo one it just added; we store a scrambled copy (a hash) of the key,
           never the key itself. You can disconnect it in its settings or in yours.
         </p>
       </>
