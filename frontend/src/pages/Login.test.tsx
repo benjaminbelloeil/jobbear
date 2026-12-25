@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router-dom'
 import { tokenStorage } from '../api/client'
 import { REMEMBER_KEY } from '../auth/googleSignIn'
 import { LAST_SIGN_IN_KEY } from '../auth/lastSignIn'
+import { rememberSignupSource } from '../auth/signupSource'
 import { announceSignIn } from '../auth/signInHandoff'
 import { LocationProbe, mockFetch, renderWithProviders } from '../test/utils'
 import Login from './Login'
@@ -125,6 +126,19 @@ describe('Login', () => {
     expect(JSON.parse(String(init?.body))).toEqual({ email: 'me@example.com' })
     // No token yet: you only get one by opening the link.
     expect(tokenStorage.get()).toBeNull()
+  })
+
+  it('sends the tag of the link they came from', async () => {
+    rememberSignupSource('?from=reddit')
+    const fetchMock = mockFetch({ 'POST /auth/magic-link': SENT })
+    renderLogin()
+    fillAndSubmit('me@example.com')
+    await screen.findByRole('heading', { name: 'Check your email' })
+    expect(JSON.parse(String(linkRequest(fetchMock)?.body))).toEqual({
+      email: 'me@example.com',
+      source: 'reddit',
+    })
+    sessionStorage.clear()
   })
 
   it('greets someone starting a trial, with the same request behind it', async () => {

@@ -96,6 +96,7 @@ def finish(
     flow: str,
     now: datetime,
     fetch: FetchIdentity,
+    source: str | None = None,
 ) -> User:
     """The account to sign in to. Raises one of the errors above, or GoogleSignInError."""
     try:
@@ -111,13 +112,15 @@ def finish(
     if not hmac.compare_digest(str(claims["state"]).encode(), state.encode()):
         raise InvalidFlowError
     identity = fetch(code, claims["verifier"], claims["nonce"])
-    user = _account_for(db, settings, identity)
+    user = _account_for(db, settings, identity, source)
     user.last_login_at = now
     db.commit()
     return user
 
 
-def _account_for(db: Session, settings: Settings, identity: GoogleIdentity) -> User:
+def _account_for(
+    db: Session, settings: Settings, identity: GoogleIdentity, source: str | None
+) -> User:
     """Google's permanent id first, then the email.
 
     The id goes first so that changing the email on a Google account doesn't lock its owner
@@ -132,7 +135,7 @@ def _account_for(db: Session, settings: Settings, identity: GoogleIdentity) -> U
     email = normalize_email(identity.email)
     if not may_sign_in(db, settings, email):
         raise NoAccountError
-    user = get_or_create_user(db, email)
+    user = get_or_create_user(db, email, source)
     # Locked, so two first sign-ins at once can't each claim the account.
     db.refresh(user, with_for_update=True)
     if user.google_sub is None:

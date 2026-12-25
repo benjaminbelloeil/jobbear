@@ -56,6 +56,7 @@ def send_link(payload: MagicLinkRequest, request: Request, db: DbSession) -> Mag
         now=now,
         send=lambda to, link: send_magic_link(settings, to, link),
         send_no_account=lambda to, url: send_no_account_notice(settings, to, url),
+        source=payload.source,
     )
     return MagicLinkSent(delivery="log" if settings.email_provider == "log" else "email")
 
@@ -126,6 +127,7 @@ def google_finish(payload: GoogleFinish, request: Request, db: DbSession) -> Tok
             fetch=lambda code, verifier, nonce: fetch_identity(
                 settings, code=code, code_verifier=verifier, nonce=nonce
             ),
+            source=payload.source,
         )
     except tuple(GOOGLE_REFUSALS) as e:
         status_code, reason = GOOGLE_REFUSALS[type(e)]

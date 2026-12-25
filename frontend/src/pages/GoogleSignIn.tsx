@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, tokenStorage } from '../api/client'
 import { remembered, takeFlow } from '../auth/googleSignIn'
 import { lastSignIn } from '../auth/lastSignIn'
+import { signupSource } from '../auth/signupSource'
 import SignInShell, { SignInProblem, SigningIn } from '../components/SignInShell'
 import type { TokenResponse } from '../types'
 
@@ -84,7 +85,12 @@ export default function GoogleSignIn() {
     if (error || !code || !state) return
     // Without the note this browser didn't start the sign-in; the API refuses an unknown one.
     api
-      .post<TokenResponse>('/auth/google/finish', { code, state, flow: flow ?? 'missing' })
+      .post<TokenResponse>('/auth/google/finish', {
+        code,
+        state,
+        flow: flow ?? 'missing',
+        source: signupSource(),
+      })
       .then(({ access_token }) => {
         queryClient.clear() // a fresh session never sees the last one's cached data
         if (tokenStorage.set(access_token, { remember: remembered() })) {

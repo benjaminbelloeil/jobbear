@@ -55,10 +55,17 @@ def owner_email(settings: Settings) -> str:
     return normalize_email(str(settings.admin_email))
 
 
-def get_or_create_user(db: Session, email: str) -> User:
-    """The account for `email`, created if missing. Safe if two requests create it at once."""
+def get_or_create_user(db: Session, email: str, source: str | None = None) -> User:
+    """The account for `email`, created if missing. Safe if two requests create it at once.
+
+    `source` is written only by the insert, so an account that exists keeps what it has.
+    """
     email = normalize_email(email)
-    db.execute(pg_insert(User).values(email=email).on_conflict_do_nothing(index_elements=["email"]))
+    db.execute(
+        pg_insert(User)
+        .values(email=email, signup_source=source)
+        .on_conflict_do_nothing(index_elements=["email"])
+    )
     user = db.scalars(select(User).where(User.email == email)).one()
     return user
 
@@ -131,6 +138,7 @@ def request_link(
     now: datetime,
     send: Sender,
     send_no_account: NoAccountSender,
+    source: str | None = None,
 ) -> None:
     """Send a sign-in link, or the "no account" notice, unless this address asked too often.
 
@@ -155,6 +163,7 @@ def request_link(
             token_hash=hash_token(token),
             created_at=now,
             expires_at=now + timedelta(minutes=settings.magic_link_minutes),
+            signup_source=source,
         )
     )
     db.commit()
@@ -188,7 +197,7 @@ def _notify_no_account(
 
 def verify(db: Session, token: str, now: datetime) -> User:
     """Use the link once and return its account (created on first sign-in)."""
-    email = db.execute(
+    used = db.execute(
         update(LoginToken)
         .where(
             LoginToken.token_hash == hash_token(token),
@@ -196,12 +205,12 @@ def verify(db: Session, token: str, now: datetime) -> User:
             LoginToken.expires_at > now,
         )
         .values(used_at=now)
-        .returning(LoginToken.email)
-    ).scalar_one_or_none()
-    if email is None:
+        .returning(LoginToken.email, LoginToken.signup_source)
+    ).one_or_none()
+    if used is None:
         db.rollback()
         raise InvalidLinkError("This sign-in link is invalid, used or expired.")
-    user = get_or_create_user(db, email)
+    user = get_or_create_user(db, used.email, used.signup_source)
     user.last_login_at = now
     db.commit()
     return user
