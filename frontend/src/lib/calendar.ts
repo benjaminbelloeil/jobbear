@@ -47,12 +47,14 @@ const dayAndDate = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
 })
 
-const isDeadline = (kind: CalendarItem['kind']) => kind === 'ASSESSMENT' || kind === 'DECISION'
+const isDeadline = (kind: CalendarItem['kind']) =>
+  kind === 'ASSESSMENT' || kind === 'DECISION' || kind === 'APPLICATION'
 
 /** "2:00 – 2:45 PM", "By 11:59 PM" (a deadline), or what a day without a time means. */
-export function timeLabel(item: When & Pick<CalendarItem, 'kind' | 'ends_at'>): string {
+export function timeLabel(item: When & Pick<CalendarItem, 'id' | 'kind' | 'ends_at'>): string {
   if (!item.starts_at) {
-    if (item.kind === 'FOLLOW_UP') return 'Any time'
+    // Worked out, not from an email: there is no deadline to name.
+    if (item.id === null) return item.kind === 'APPLICATION' ? 'Still to do' : 'Any time'
     return isDeadline(item.kind) ? 'Due this day' : 'Time not given'
   }
   const start = new Date(item.starts_at)
@@ -75,6 +77,7 @@ const TITLES: Record<CalendarItem['kind'], string> = {
   INTERVIEW: 'Interview',
   ASSESSMENT: 'Online assessment due',
   DECISION: 'Offer deadline',
+  APPLICATION: 'Finish application',
   FOLLOW_UP: 'Follow up',
 }
 

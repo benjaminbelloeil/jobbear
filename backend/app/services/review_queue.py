@@ -50,7 +50,7 @@ from app.models import (
 from app.services.calendar import add_dates
 from app.services.email_applications import add_application
 from app.services.postings import save_posting
-from app.services.status_rules import change_status
+from app.services.status_rules import change_status, set_finished
 from app.services.user_settings import effective_threshold
 
 # Labels that imply a status change (OA_INVITE, INTERVIEW_INVITE, REJECTION, OFFER), taken
@@ -176,6 +176,7 @@ def apply_review(
     email_id: int,
     application_id: int | None = None,
     to_status: ApplicationStatus | None = None,
+    finished: bool | None = None,
 ) -> Email:
     """Confirm what an email means: link it to an application and optionally change status.
 
@@ -184,6 +185,7 @@ def apply_review(
     With `to_status`, the change goes through `change_status` (source EMAIL) and the event is
     linked to this email. Everything is saved in one commit, or nothing is: an invalid
     transition raises InvalidTransitionError before anything is written.
+    `finished` answers an email that says the application isn't finished; None = not said.
     """
     email = _get_open_email(db, user_id, email_id)
 
@@ -202,6 +204,8 @@ def apply_review(
             db, application, to_status, source=EventSource.EMAIL, occurred_at=email.received_at
         )
         event.email_id = email.id
+    if finished is not None:
+        set_finished(application, finished)
 
     email.application = application
     add_dates(db, email, to_status)
@@ -220,8 +224,12 @@ def add_from_review(
     position: str,
     location: str | None = None,
     applied_at: date | None = None,
+    finished: bool | None = None,
 ) -> Email:
-    """Add the application this email is about, then move it to the status the email implies."""
+    """Add the application this email is about, then move it to the status the email implies.
+
+    Unless the user still has to finish it: then that is the next step, whatever the AI read.
+    """
     email = _get_open_email(db, user_id, email_id)
     application = add_application(
         db,
@@ -233,7 +241,9 @@ def add_from_review(
     )
     save_posting(application, datetime.now(UTC))
     implied = status_for_classification(email.classification) if email.classification else None
-    if implied is not None:
+    if finished is False:
+        set_finished(application, False)
+    elif implied is not None:
         event = change_status(
             db, application, implied, source=EventSource.EMAIL, occurred_at=email.received_at
         )

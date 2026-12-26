@@ -27,7 +27,8 @@ import { SAMPLE_TODAY } from '../sample/data'
 import type { CalendarAnswer, CalendarData, CalendarItem, CalendarQuestion } from '../types'
 
 // Each kind of event has its own look, so a week reads at a glance: interviews in honey,
-// deadlines in bark, decisions as a honey outline, follow-ups dashed (they're optional).
+// deadlines in bark, decisions as a honey outline, applications to finish as a bark outline,
+// follow-ups dashed (they're optional).
 const KIND: Record<CalendarItem['kind'], { icon: IconName; label: string; chip: string }> = {
   INTERVIEW: { icon: 'interview', label: 'Interview', chip: 'bg-honey text-bark' },
   ASSESSMENT: { icon: 'code', label: 'Assessment', chip: 'bg-bark text-birch-50' },
@@ -35,6 +36,11 @@ const KIND: Record<CalendarItem['kind'], { icon: IconName; label: string; chip: 
     icon: 'flag',
     label: 'Decision',
     chip: 'bg-honey-50 text-honey-800 ring-1 ring-inset ring-honey/50',
+  },
+  APPLICATION: {
+    icon: 'pencil',
+    label: 'Application',
+    chip: 'bg-white text-bark ring-1 ring-inset ring-bark',
   },
   FOLLOW_UP: {
     icon: 'send',
@@ -51,8 +57,8 @@ const fullDay = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
 })
 
-/** Follow-ups have no id of their own; an application has one at most. */
-const keyOf = (item: CalendarItem) => item.id ?? `follow-up-${item.application_id}`
+/** What is worked out has no id of its own; an application has one of each kind at most. */
+const keyOf = (item: CalendarItem) => item.id ?? `${item.kind}-${item.application_id}`
 
 interface EventProps {
   item: CalendarItem
@@ -186,7 +192,7 @@ function WeekCalendar({ today, events, questions }: { today: Date } & CalendarDa
     <>
       <PageHeader
         title="Calendar"
-        description="Your interviews, assessment deadlines and follow-ups, week by week."
+        description="Your interviews, deadlines, unfinished applications and follow-ups, week by week."
       />
 
       <DateQuestions

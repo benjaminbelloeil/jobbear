@@ -7,6 +7,7 @@ import { demoApi } from '../sample/demoApi'
 import type {
   Application,
   ApplicationCreate,
+  ApplicationUpdate,
   ApplicationLink,
   CalendarAnswer,
   Company,
@@ -69,8 +70,7 @@ export function useUpdateApplication(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: apiOrDemo(
-      (changes: Partial<ApplicationCreate>) =>
-        api.patch<Application>(`/applications/${id}`, changes),
+      (changes: ApplicationUpdate) => api.patch<Application>(`/applications/${id}`, changes),
       (changes) => demoApi.updateApplication(id, changes),
     ),
     onSuccess: (app: Application) => {
@@ -79,6 +79,8 @@ export function useUpdateApplication(id: number) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       // The source or the date may have changed, and both feed the stats.
+      // What is on the calendar follows from the next step.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
@@ -143,6 +145,7 @@ export function useChangeStatus(id: number) {
       queryClient.setQueryData(queryKeys.applications.detail(id), app)
       // Its timeline gained a row, the lists show the new status, the rates moved.
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
@@ -220,6 +223,7 @@ export function useApplyEmail() {
       removeFromQueue(queryClient, email.id)
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },
@@ -241,6 +245,7 @@ export function useAddFromEmail() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.companies.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
     },

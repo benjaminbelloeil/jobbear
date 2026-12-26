@@ -53,6 +53,31 @@ const show = (body: object) => mockFetch({ 'GET /calendar': { body } })
 describe('Calendar', () => {
   beforeEach(() => tokenStorage.set('t'))
 
+  it('shows an application to finish today, next to its follow-up', async () => {
+    const workedOut = {
+      ...interview,
+      id: null,
+      title: null,
+      day: TODAY,
+      starts_at: null,
+      link: null,
+    }
+    show({
+      events: [
+        { ...workedOut, kind: 'APPLICATION' },
+        { ...workedOut, kind: 'FOLLOW_UP' },
+      ],
+      questions: [],
+    })
+    renderWithProviders(<Calendar />)
+    const item = await within(await waitFor(today)).findByRole('link', {
+      name: /Finish application/,
+    })
+    expect(item).toHaveTextContent('Still to do')
+    expect(item).toHaveAttribute('href', '/applications/7')
+    expect(within(today()).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument()
+  })
+
   it('puts an interview on its day, with its application and its call', async () => {
     show({ events: [interview], questions: [] })
     renderWithProviders(<Calendar />)

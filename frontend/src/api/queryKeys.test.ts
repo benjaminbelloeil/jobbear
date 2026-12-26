@@ -9,6 +9,8 @@ describe('queryKeys', () => {
 
   it('drops unset values and empty status lists', () => {
     expect(normalizeFilters({ status: [], company_id: undefined, page: 2 })).toEqual({ page: 2 })
+    expect(normalizeFilters({ needs_you: false })).toEqual({})
+    expect(normalizeFilters({ needs_you: true })).toEqual({ needs_you: true })
   })
 
   it('nests details under "applications" so one invalidation covers them', () => {

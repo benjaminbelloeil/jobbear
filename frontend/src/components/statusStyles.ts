@@ -78,6 +78,7 @@ export const NEXT_ACTION_LABELS: Record<NextAction, string> = {
   PREPARE_INTERVIEW: 'Prepare for interview',
   SEND_EMAIL: 'Send email',
   DECIDE: 'Decide',
+  FINISH_APPLICATION: 'Finish application',
   NONE: '—',
 }
 

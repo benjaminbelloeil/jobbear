@@ -3,8 +3,9 @@
 Where a date comes from, best first:
     1. A calendar invite in the email. Its events were read at intake (integrations.invites).
     2. Without one, the email's text (integrations.text_dates), if the email is an interview, a
-       test or an offer.
-    3. Follow-ups, from the application's last activity. Worked out on every read, never stored.
+       test, an offer, or says the application isn't finished.
+    3. Follow-ups, from the application's last activity, and applications to finish that have no
+       deadline (on today, until they are finished). Worked out on every read, never stored.
 
 add_dates() runs once an email belongs to an application: in the sync, or when the user links it
 in the Inbox. What is sure goes on the calendar; what isn't waits as a question (state ASK).
@@ -18,6 +19,7 @@ until the user agrees. Without that, anyone who can guess an id could cancel you
 
 import logging
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session, joinedload
@@ -37,7 +39,7 @@ from app.models import (
 )
 from app.models.preferences import Preferences
 from app.schemas.calendar import CalendarItem, CalendarQuestion, CalendarRead, CurrentTime
-from app.services.email_applications import known_sender
+from app.services.email_applications import is_unfinished, known_sender
 from app.services.email_links import event_link
 from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
 
@@ -101,6 +103,8 @@ def _add_dates(db: Session, email: Email, said: ApplicationStatus | None) -> Non
     kind = KIND_BY_STATUS.get(said) if said else None
     if kind is None and email.classification is not None:
         kind = KIND_BY_LABEL.get(email.classification)
+    if kind is None and is_unfinished(email):
+        kind = CalendarEventKind.APPLICATION
     known = known_sender(email, application)
 
     if email.invites:
@@ -296,11 +300,24 @@ def read_calendar(db: Session, user_id: int, now: datetime) -> CalendarRead:
         assert application is not None  # the join leaves out emails without one
         if application.status in ENDED and row.day >= today:
             continue
+        to_finish = application.next_action == NextAction.FINISH_APPLICATION
+        if row.kind == CalendarEventKind.APPLICATION and not to_finish:
+            continue
         if row.state == CalendarEventState.ON_CALENDAR:
             events.append(_item(row, application))
         # A day earlier than today in UTC can still be today in the user's zone.
         elif row.day >= today - timedelta(days=1) or row.email.received_at >= now - ASK_ABOUT_PAST:
             questions.append(_question(row, application))
+    # Its own day, not UTC's: in the evening in America, UTC is already on tomorrow.
+    user_today = now.astimezone(user_zone(db, user_id)).date()
+    dated = {
+        event.application_id
+        for event in events
+        if event.kind == "APPLICATION" and event.day >= user_today
+    }
+    events += [
+        item for item in _to_finish(db, user_id, user_today) if item.application_id not in dated
+    ]
     events += _follow_ups(db, user_id)
     events.sort(key=lambda event: event.day)
     return CalendarRead(events=events, questions=questions)
@@ -343,6 +360,38 @@ def _question(row: CalendarEvent, application: Application) -> CalendarQuestion:
     )
 
 
+def _worked_out(
+    app: Application, kind: Literal["APPLICATION", "FOLLOW_UP"], day: date
+) -> CalendarItem:
+    """An item that follows from the application itself, not from a stored event."""
+    return CalendarItem(
+        id=None,
+        kind=kind,
+        title=None,
+        application_id=app.id,
+        company=app.company.name,
+        position=app.position,
+        day=day,
+        starts_at=None,
+        ends_at=None,
+        link=None,
+    )
+
+
+def _to_finish(db: Session, user_id: int, today: date) -> list[CalendarItem]:
+    """Every application that still has to be finished, on today: it is due until it is done."""
+    unfinished = db.scalars(
+        select(Application)
+        .where(
+            Application.user_id == user_id,
+            Application.next_action == NextAction.FINISH_APPLICATION,
+        )
+        .options(joinedload(Application.company))
+        .order_by(Application.id)
+    )
+    return [_worked_out(app, "APPLICATION", today) for app in unfinished]
+
+
 def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
     """The day each quiet application reaches the user's own "follow up after" setting."""
     chosen = db.scalar(
@@ -361,18 +410,10 @@ def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
         .order_by(Application.id)
     )
     return [
-        CalendarItem(
-            id=None,
-            kind="FOLLOW_UP",
-            title=None,
-            application_id=app.id,
-            company=app.company.name,
-            position=app.position,
-            day=(app.last_activity_at.date() if app.last_activity_at else app.applied_at)
-            + quiet_days,
-            starts_at=None,
-            ends_at=None,
-            link=None,
+        _worked_out(
+            app,
+            "FOLLOW_UP",
+            (app.last_activity_at.date() if app.last_activity_at else app.applied_at) + quiet_days,
         )
         for app in waiting
     ]

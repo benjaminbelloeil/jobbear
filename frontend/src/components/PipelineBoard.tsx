@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 
+import { NEEDS_YOU } from '../lib/statusRules'
 import type { Application, ApplicationStatus } from '../types'
+import NextStep from './NextStep'
 import { SOURCE_LABELS, STATUS_META } from './statusStyles'
 
 export interface BoardColumn {
@@ -34,6 +36,11 @@ export default function PipelineBoard({ columns }: { columns: BoardColumn[] }) {
                     <span className="mt-2 block text-xs text-bark-500">
                       {SOURCE_LABELS[app.source]}
                     </span>
+                    {NEEDS_YOU.includes(app.next_action) && (
+                      <span className="mt-2 block">
+                        <NextStep action={app.next_action} />
+                      </span>
+                    )}
                   </Link>
                 </li>
               ))}

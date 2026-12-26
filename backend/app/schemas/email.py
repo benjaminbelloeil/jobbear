@@ -233,6 +233,8 @@ class ReviewApplyRequest(BaseModel):
 
     application_id: int | None = None
     to_status: ApplicationStatus | None = None
+    # For an email that says the application isn't finished. None = not said.
+    finished: bool | None = None
 
 
 class ReviewAddRequest(BaseModel):
@@ -243,3 +245,5 @@ class ReviewAddRequest(BaseModel):
     location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
     # The day the email arrived when left out.
     applied_at: date | None = None
+    # For an email that says the application isn't finished. None = not said.
+    finished: bool | None = None

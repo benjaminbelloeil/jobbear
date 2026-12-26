@@ -14,11 +14,16 @@ interface EventActionsProps {
   className?: string
 }
 
+const LINK_LABEL: Partial<Record<CalendarItem['kind'], string>> = {
+  ASSESSMENT: 'Open test',
+  APPLICATION: 'Finish it',
+}
+
 const action =
   'inline-flex min-h-8 items-center gap-1 rounded-md text-xs font-semibold underline-offset-2 hover:underline aria-disabled:cursor-wait aria-disabled:opacity-60 pointer-coarse:min-h-11'
 
 /**
- * The call or test link, and a way to take a wrong date off. Removing can't be undone, so it
+ * The link to the call, test or application, and a way to take a wrong date off. Removing can't be undone, so it
  * asks once more, in place.
  */
 export default function EventActions({
@@ -70,7 +75,7 @@ export default function EventActions({
       {item.link && isWebLink(item.link) && (
         <a href={item.link} target="_blank" rel="noopener noreferrer" className={action}>
           <Icon name="external" size={12} />
-          {item.kind === 'ASSESSMENT' ? 'Open test' : 'Join call'}
+          {LINK_LABEL[item.kind] ?? 'Join call'}
           <span className="sr-only"> for {item.company} (opens in a new tab)</span>
         </a>
       )}

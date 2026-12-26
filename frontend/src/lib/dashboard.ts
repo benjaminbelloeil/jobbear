@@ -85,9 +85,10 @@ export function toStatusCounts(summary: StatsSummary): StatusCount[] {
 const NEEDS_YOU: Partial<Record<NextAction, { rank: number; tone: NeedsYouItem['tone'] }>> = {
   DECIDE: { rank: 0, tone: 'pine' },
   PREPARE_INTERVIEW: { rank: 1, tone: 'honey' },
-  PREPARE_OA: { rank: 2, tone: 'heather' },
-  FOLLOW_UP: { rank: 3, tone: 'bark' },
-  SEND_EMAIL: { rank: 4, tone: 'bark' },
+  FINISH_APPLICATION: { rank: 2, tone: 'berry' },
+  PREPARE_OA: { rank: 3, tone: 'heather' },
+  FOLLOW_UP: { rank: 4, tone: 'bark' },
+  SEND_EMAIL: { rank: 5, tone: 'bark' },
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, {

@@ -12,6 +12,8 @@ Intake is forwarding (4.3), so nothing is fetched here: the emails are already i
        the status with `change_status(..., EventSource.EMAIL)` and link the event to the
        email (`event.email_id`). An invalid transition is not an error: the email is left
        for the review queue, where a human decides.
+       An email that says the application isn't finished sets that as its next step instead
+       (email_applications.note_finishing).
     4. Put the interview times and deadlines in it on the calendar (services.calendar).
     5. Set `processed_at`.
 
@@ -59,6 +61,7 @@ from app.services.email_applications import (
     is_unfinished,
     known_sender,
     news_not_read,
+    note_finishing,
     posting_link,
 )
 from app.services.email_intake import ai_text
@@ -190,6 +193,14 @@ def process_email(
         and known_sender(email, application)
     ):
         auto_updated = _apply_status(db, email, application, result)
+
+    if (
+        application is not None
+        and not is_history(email, application)
+        and known_sender(email, application)
+    ):
+        received = sure and result.classification == EmailClassification.CONFIRMATION
+        note_finishing(email, application, received=received)
 
     email.processed_at = now
     return application is not None, auto_updated, created

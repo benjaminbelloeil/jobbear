@@ -9,12 +9,13 @@ from app.models.enums import CalendarEventKind, DateDoubt
 class CalendarItem(BaseModel):
     """Something on the calendar. `starts_at` when the time is known, else only `day`.
 
-    For an assessment or a decision, `starts_at` is when it is due.
+    For an assessment, a decision or an unfinished application, `starts_at` is when it is due.
     """
 
-    # None for a follow-up: it is worked out, not stored, so it can't be removed.
+    # None when it is worked out, not stored, so it can't be removed: a follow-up, or an
+    # application to finish that has no deadline.
     id: int | None
-    kind: Literal["INTERVIEW", "ASSESSMENT", "DECISION", "FOLLOW_UP"]
+    kind: Literal["INTERVIEW", "ASSESSMENT", "DECISION", "APPLICATION", "FOLLOW_UP"]
     # The invite's own words (plain text, written by the sender).
     title: str | None
     application_id: int

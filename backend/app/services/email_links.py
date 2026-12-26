@@ -188,10 +188,13 @@ def application_links(db: Session, application_id: int) -> list[LinkRead]:
 
 
 def event_link(email: Email, kind: CalendarEventKind) -> str | None:
-    """The page an event happens on: the test, or the call (else the page to book it).
+    """The page an event happens on: the test, the application to finish, or the call (else the
+    page to book it).
 
     None when no site says so. A link we can't name is not offered as the way in.
     """
+    if kind == CalendarEventKind.APPLICATION:
+        return finish_link(email)
     wanted = "ASSESSMENT" if kind == CalendarEventKind.ASSESSMENT else "SCHEDULING"
     links = [url for url in email.links if _kind(url) == wanted]
     meetings = [

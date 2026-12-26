@@ -32,6 +32,18 @@ from sqlalchemy.orm import Session
 
 from app.models import Application, ApplicationStatus, EventSource, NextAction, StatusEvent
 
+# The steps the user has to take, as opposed to waiting for the company.
+NEEDS_YOU = frozenset(
+    {
+        NextAction.FINISH_APPLICATION,
+        NextAction.PREPARE_OA,
+        NextAction.PREPARE_INTERVIEW,
+        NextAction.DECIDE,
+        NextAction.FOLLOW_UP,
+        NextAction.SEND_EMAIL,
+    }
+)
+
 
 class InvalidTransitionError(Exception):
     """Raised when a status change is not allowed by the transition rules."""
@@ -61,6 +73,18 @@ def default_next_action(status: ApplicationStatus) -> NextAction:
         ):
             return NextAction.NONE
     assert_never(status)
+
+
+def set_finished(application: Application, finished: bool) -> None:
+    """Say whether an application still has to be finished. Not a status change.
+
+    Only while it is APPLIED: later, the step of its status comes first. "Finished" changes
+    nothing else, so a step the user picked stays.
+    """
+    if not finished and application.status == ApplicationStatus.APPLIED:
+        application.next_action = NextAction.FINISH_APPLICATION
+    elif finished and application.next_action == NextAction.FINISH_APPLICATION:
+        application.next_action = default_next_action(application.status)
 
 
 ALLOWED_TRANSITIONS = {

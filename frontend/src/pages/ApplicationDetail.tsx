@@ -2,8 +2,10 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import EditDetailsForm from '../components/application/EditDetailsForm'
+import FinishNotice from '../components/application/FinishNotice'
 import KeywordPanel from '../components/application/KeywordPanel'
 import LinksPanel from '../components/application/LinksPanel'
+import NextStepValue from '../components/application/NextStepValue'
 import NotesPanel from '../components/application/NotesPanel'
 import PostingPanel from '../components/application/PostingPanel'
 import StatusChangePanel from '../components/application/StatusChangePanel'
@@ -57,6 +59,9 @@ function Detail({ app }: { app: Application }) {
     setEditing(false)
     requestAnimationFrame(() => editButton.current?.focus())
   }
+  // Changing the next step takes away the button that did it; focus goes to the new step.
+  const nextStep = useRef<HTMLSpanElement>(null)
+  const showNextStep = () => requestAnimationFrame(() => nextStep.current?.focus())
   // The history loads separately; the page shows as soon as the application is here.
   const events = useApplicationEvents(app.id)
   // An undo changes where the application can go next, so the status form starts over.
@@ -98,6 +103,10 @@ function Detail({ app }: { app: Application }) {
         />
       </div>
 
+      {app.next_action === 'FINISH_APPLICATION' && (
+        <FinishNotice key={`finish-${app.id}`} appId={app.id} onDone={showNextStep} />
+      )}
+
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-6 xl:col-span-8">
           {editing ? (
@@ -128,7 +137,10 @@ function Detail({ app }: { app: Application }) {
                     label: 'Location',
                     value: [app.location, app.remote ? 'Remote' : null].filter(Boolean).join(', '),
                   },
-                  { label: 'Next step', value: NEXT_ACTION_LABELS[app.next_action] },
+                  {
+                    label: 'Next step',
+                    value: <NextStepValue app={app} ref={nextStep} onChanged={showNextStep} />,
+                  },
                   { label: 'Applied on', value: plainDate.format(new Date(app.applied_at)) },
                   {
                     label: 'Last activity',
