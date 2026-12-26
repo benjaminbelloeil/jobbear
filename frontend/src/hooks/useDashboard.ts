@@ -33,6 +33,9 @@ const GOING_QUIET_SHOWN = 5
 export function useNeedsYou() {
   const query = useApplications({
     status: ['APPLIED', 'OA', 'INTERVIEWING', 'OFFER'],
+    // Filtered by the API: with hundreds of applications, an old one still waiting for you
+    // wouldn't be among the 100 most recent.
+    needs_you: true,
     sort: '-last_activity_at',
     page_size: 100,
   })

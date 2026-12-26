@@ -214,7 +214,14 @@ def apply_email(
     emails get 409 (see `services.review_queue` for why).
     """
     try:
-        email = apply_review(db, user.id, email_id, payload.application_id, payload.to_status)
+        email = apply_review(
+            db,
+            user.id,
+            email_id,
+            payload.application_id,
+            payload.to_status,
+            finished=payload.finished,
+        )
     except (EmailNotFoundError, ApplicationNotFoundError) as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except AlreadyReviewedError as e:

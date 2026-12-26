@@ -45,6 +45,7 @@ def list_applications(
     status_filter: Annotated[list[ApplicationStatus] | None, Query(alias="status")] = None,
     company_id: int | None = None,
     resume_id: int | None = None,
+    needs_you: bool = False,
     applied_from: date | None = None,
     applied_to: date | None = None,
     sort: ApplicationSort = ApplicationSort.APPLIED_AT_DESC,
@@ -54,6 +55,7 @@ def list_applications(
     """List applications with filters, sorting, and pagination.
 
     - `status` may be repeated (`?status=APPLIED&status=OA`).
+    - `needs_you=true`: only those whose next step is the user's (status_rules.NEEDS_YOU).
     - `applied_from` / `applied_to` are inclusive bounds on `applied_at`.
     - Return the total count *before* pagination so the UI can render page numbers.
     """
@@ -64,6 +66,8 @@ def list_applications(
         db_query = db_query.where(Application.company_id == company_id)
     if resume_id is not None:
         db_query = db_query.where(Application.resume_id == resume_id)
+    if needs_you:
+        db_query = db_query.where(Application.next_action.in_(status_rules.NEEDS_YOU))
     if applied_from is not None:
         db_query = db_query.where(Application.applied_at >= applied_from)
     if applied_to is not None:

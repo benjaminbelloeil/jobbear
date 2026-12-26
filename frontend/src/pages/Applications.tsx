@@ -31,7 +31,7 @@ const BOARD_LIMIT = 100
 type View = 'table' | 'board'
 
 /**
- * Filters live in the URL (?status=OA&status=APPLIED&company=3&page=2), so a filtered list
+ * Filters live in the URL (?status=OA&status=APPLIED&needs_you=1&page=2), so a filtered list
  * survives a refresh, can be bookmarked, and Back undoes a filter change. Anything invalid in
  * the URL is ignored rather than sent to the API.
  */
@@ -45,6 +45,7 @@ function readFilters(params: URLSearchParams) {
   const page = Number(params.get('page'))
   return {
     status,
+    needsYou: params.get('needs_you') === '1',
     companyId: Number.isInteger(company) && company > 0 ? company : undefined,
     page: Number.isInteger(page) && page > 1 ? page : 1,
   }
@@ -54,25 +55,30 @@ export default function Applications() {
   // View choice is purely visual, so it lives here, not in the URL.
   const [view, setView] = useState<View>('table')
   const [params, setParams] = useSearchParams()
-  const { status, companyId, page } = readFilters(params)
-  const filtered = status.length > 0 || companyId !== undefined
+  const { status, needsYou, companyId, page } = readFilters(params)
+  const filtered = status.length > 0 || needsYou || companyId !== undefined
 
   const list = useApplications({
     status,
+    needs_you: needsYou,
     company_id: companyId,
     page,
     page_size: PAGE_SIZE,
   })
+  // Only the count, for the filter itself: how many are waiting for you, whatever is shown.
+  const waiting = useApplications({ needs_you: true, page_size: 1 }).data?.total ?? 0
   const companies = useCompanies()
 
   /** Change some filters; any filter change goes back to page 1. */
   const update = (next: {
     status?: ApplicationStatus[]
+    needsYou?: boolean
     companyId?: number | null
     page?: number
   }) => {
     const out = new URLSearchParams()
     for (const value of next.status ?? status) out.append('status', value)
+    if (next.needsYou ?? needsYou) out.set('needs_you', '1')
     const company = next.companyId === undefined ? companyId : next.companyId
     if (company) out.set('company', String(company))
     if (next.page && next.page > 1) out.set('page', String(next.page))
@@ -155,7 +161,23 @@ export default function Applications() {
       ) : (
         <>
           <div className="mb-5 flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
-            <StatusFilterChips selected={status} onToggle={toggleStatus} />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                aria-pressed={needsYou}
+                onClick={() => update({ needsYou: !needsYou })}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  needsYou
+                    ? 'border-bark bg-bark text-birch-50'
+                    : 'border-honey/60 bg-honey-50 text-honey-800 hover:border-honey-600'
+                }`}
+              >
+                <Icon name="pencil" size={14} />
+                Needs you{' '}
+                {waiting > 0 && <span className="font-semibold tabular-nums">{waiting}</span>}
+              </button>
+              <StatusFilterChips selected={status} onToggle={toggleStatus} />
+            </div>
             <Select
               label="Company"
               hideLabel

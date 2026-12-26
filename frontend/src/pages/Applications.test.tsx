@@ -117,6 +117,61 @@ describe('Applications (real API, mocked)', () => {
     expect(screen.getByRole('button', { name: /^OA/ })).toBeInTheDocument()
   })
 
+  it('narrows to what needs you, with the count on the filter', async () => {
+    const fetchMock = mockFetch({
+      'GET /applications': page([makeApplication({ next_action: 'FINISH_APPLICATION' })], 3),
+      'GET /companies': { body: [] },
+    })
+    renderPage('/applications?status=APPLIED')
+    const table = await screen.findByRole('table', { name: 'Applications' })
+    // Twice: in its column, and under the position for phones (CSS shows one of them).
+    expect(within(table).getAllByText('Finish application')).toHaveLength(2)
+
+    const filter = await screen.findByRole('button', { name: 'Needs you 3' })
+    expect(filter).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(filter)
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('?status=APPLIED&needs_you=1'),
+    )
+    expect(filter).toHaveAttribute('aria-pressed', 'true')
+    const last = new URL(String(fetchMock.mock.calls.at(-1)![0]))
+    expect(last.searchParams.get('needs_you')).toBe('true')
+    expect(last.searchParams.getAll('status')).toEqual(['APPLIED'])
+  })
+
+  it('says where to finish an application, until you say it is done', async () => {
+    let app = makeApplication({ id: 1, status: 'APPLIED', next_action: 'FINISH_APPLICATION' })
+    const sent: unknown[] = []
+    mockFetch({
+      'GET /applications/1': () => ({ body: app }),
+      'GET /applications/1/events': { body: [] },
+      'GET /applications/1/links': {
+        body: [{ kind: 'APPLICATION', url: 'https://apply.nimbus.example/profile' }],
+      },
+      'GET /resumes': { body: [] },
+      'PATCH /applications/1': (body) => {
+        sent.push(body)
+        app = { ...app, ...(body as object) }
+        return { body: app }
+      },
+    })
+    renderPage('/applications/1')
+    const notice = await screen.findByRole('region', { name: 'Application not finished' })
+    expect(await within(notice).findByRole('link', { name: /Finish application/ })).toHaveAttribute(
+      'href',
+      'https://apply.nimbus.example/profile',
+    )
+    fireEvent.click(within(notice).getByRole('button', { name: 'I finished it' }))
+    await waitFor(() => expect(notice).not.toBeInTheDocument())
+
+    // And back, by hand, for one no email told JobBear about.
+    fireEvent.click(screen.getByRole('button', { name: 'I still have to finish it' }))
+    expect(
+      await screen.findByRole('region', { name: 'Application not finished' }),
+    ).toBeInTheDocument()
+    expect(sent).toEqual([{ next_action: 'WAITING' }, { next_action: 'FINISH_APPLICATION' }])
+  })
+
   it('says an application is not there when the API answers 404', async () => {
     mockFetch({ 'GET /applications/99': { status: 404, body: { detail: 'not found' } } })
     renderPage('/applications/99')

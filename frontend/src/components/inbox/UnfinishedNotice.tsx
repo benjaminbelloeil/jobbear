@@ -3,7 +3,7 @@ import type { Email } from '../../types'
 import Icon from '../Icon'
 
 /**
- * The email says the application was started but never sent. Comes before the form that adds
+ * The email says the application still needs something from the user. Comes before the form that adds
  * it: finishing is the next step, and the site is named because the link is the sender's.
  */
 export default function UnfinishedNotice({ email }: { email: Email }) {
@@ -16,12 +16,12 @@ export default function UnfinishedNotice({ email }: { email: Email }) {
       <div className="min-w-0 flex-1 basis-56">
         <p className="flex items-center gap-2 font-semibold">
           <Icon name="hourglass" size={17} className="shrink-0 text-honey-800" />
-          You haven’t applied yet
+          You still have to finish this
         </p>
         <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-bark-700">
           {url
-            ? 'This email says your application isn’t finished. Finish it on their site, then add it below.'
-            : 'This email says your application isn’t finished. Open the whole email to find the link, then add it below.'}
+            ? 'This email says your application isn’t finished. Finish it on their site, or add it below and JobBear reminds you until it’s done.'
+            : 'This email says your application isn’t finished. Open the whole email to find the link, or add it below and JobBear reminds you until it’s done.'}
         </p>
       </div>
       {url && (

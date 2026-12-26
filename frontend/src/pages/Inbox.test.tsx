@@ -33,7 +33,7 @@ describe('Inbox', () => {
   })
 
   it('warns about an unfinished application and links to where to finish it', async () => {
-    let sent: { applied_at?: string } = {}
+    let sent: { applied_at?: string; finished?: boolean } = {}
     mockFetch({
       'GET /emails/review': {
         body: [
@@ -66,6 +66,45 @@ describe('Inbox', () => {
       .map((part) => String(part).padStart(2, '0'))
       .join('-')
     await waitFor(() => expect(sent.applied_at).toBe(today))
+    expect(sent.finished).toBe(true)
+  })
+
+  it.each([null, 5])('keeps an application to finish later (matched: %s)', async (matched) => {
+    const sent: unknown[] = []
+    const answer = (body: unknown) => {
+      sent.push(body)
+      return { body: makeEmail({ id: 1, application_id: 5 }) }
+    }
+    mockFetch({
+      'GET /emails/review': {
+        body: [
+          makeEmail({
+            id: 1,
+            application_id: matched,
+            classification: 'INTERVIEW_INVITE',
+            company_guess: 'Nimbus',
+            position_guess: 'Engineer',
+            unfinished: true,
+          }),
+        ],
+      },
+      'GET /applications': {
+        body: {
+          items: [makeApplication({ id: 5, status: 'APPLIED' })],
+          total: 1,
+          page: 1,
+          page_size: 100,
+        },
+      },
+      'POST /emails/1/application': answer,
+      'POST /emails/1/apply': answer,
+    })
+    renderWithProviders(<Inbox />)
+    fireEvent.click(await screen.findByRole('button', { name: /finish it later/ }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ finished: false })
+    // The invite's own status would hide that the form comes first.
+    if (matched) expect(sent[0]).toMatchObject({ to_status: null })
   })
 
   it.each([null, 'javascript:alert(1)'])('offers no button for the link %s', async (url) => {

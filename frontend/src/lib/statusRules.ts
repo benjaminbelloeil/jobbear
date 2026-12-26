@@ -74,3 +74,13 @@ export function undoableEvent(events: StatusEvent[]): StatusEvent | undefined {
 
 /** Statuses whose emails can put a date on the calendar (backend: calendar.KIND_BY_STATUS). */
 export const SCHEDULING_STATUSES: readonly ApplicationStatus[] = ['OA', 'INTERVIEWING', 'OFFER']
+
+/** Mirror of the backend's NEEDS_YOU: the steps you take, not the ones you wait for. */
+export const NEEDS_YOU: readonly NextAction[] = [
+  'FINISH_APPLICATION',
+  'PREPARE_OA',
+  'PREPARE_INTERVIEW',
+  'DECIDE',
+  'FOLLOW_UP',
+  'SEND_EMAIL',
+]

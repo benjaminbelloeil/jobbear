@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
 
+import { NEEDS_YOU } from '../lib/statusRules'
 import type { Application } from '../types'
+import NextStep from './NextStep'
 import StatusBadge from './StatusBadge'
-import { NEXT_ACTION_LABELS } from './statusStyles'
 
 interface ApplicationRowProps {
   application: Application
@@ -45,11 +46,19 @@ export default function ApplicationRow({ application }: ApplicationRowProps) {
             Remote
           </span>
         )}
+        {/* Phones: the Next step column is off to the side, so your step shows here too. */}
+        {NEEDS_YOU.includes(application.next_action) && (
+          <span className="mt-1.5 block md:hidden">
+            <NextStep action={application.next_action} />
+          </span>
+        )}
       </td>
       <td className="px-4 py-3.5">
         <StatusBadge status={application.status} />
       </td>
-      <td className="px-4 py-3.5 text-bark-500">{NEXT_ACTION_LABELS[application.next_action]}</td>
+      <td className="px-4 py-3.5 text-bark-500">
+        <NextStep action={application.next_action} />
+      </td>
       <td className="px-4 py-3.5 text-bark-500 tabular-nums">
         {plainDate.format(new Date(application.applied_at))}
       </td>

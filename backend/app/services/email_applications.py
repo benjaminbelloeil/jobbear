@@ -26,7 +26,7 @@ Its status only changes by itself if known_sender() recognises who wrote: anyone
 """
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
@@ -55,7 +55,7 @@ from app.models import (
 )
 from app.services.email_intake import make_snippet
 from app.services.resumes import default_resume_id
-from app.services.status_rules import default_next_action
+from app.services.status_rules import default_next_action, set_finished
 from app.services.user_settings import user_zone
 
 # Hosts whose links are one job posting, e.g. jobs.lever.co/<company>/<id>.
@@ -363,6 +363,20 @@ _UNFINISHED_WORDS = re.compile(
     r"|\bbewerbung ist (?:noch )?(?:un|nicht )vollständig\b",
     re.IGNORECASE,
 )
+# "Complete your candidate profile". Job sites ask for that too ("... to hear about more jobs"),
+# so the sentence must also say that an application depends on it.
+_PROFILE_WORDS = re.compile(
+    r"\b(?:complete|finish|finali[sz]e) (?:your|the) (?:\w+ ){0,2}profile\b"
+    r"|\b(?:completa|termina|finaliza) (?:tu|su) perfil\b",
+    re.IGNORECASE,
+)
+_FOR_THE_APPLICATION = re.compile(
+    r"\b(?:application|candidate profile|considered|move forward|proceed|next (?:step|stage)"
+    r"|solicitud|candidatura|postulaci[oó]n)\b",
+    re.IGNORECASE,
+)
+# A receipt this soon after "please finish" is about the form just sent, not about the rest.
+_SAME_MOMENT = timedelta(hours=1)
 # "Thank you for taking the time to complete your application", "once you complete ...".
 _NOT_A_REQUEST = re.compile(
     r"\b(?:if|once|when|after|thank(?:s| you)|gracias|merci|danke|si|wenn)\b", re.IGNORECASE
@@ -370,7 +384,8 @@ _NOT_A_REQUEST = re.compile(
 
 
 def is_unfinished(email: Email) -> bool:
-    """True if the email says the application was started but not sent yet.
+    """True if the email says the application was started but not sent yet, or that it needs
+    the candidate's profile completed first.
 
     These open like a confirmation ("Thank you for your interest in ..."), and an application
     marked as sent that the company never got is a job lost. So this reads the whole email here,
@@ -378,9 +393,31 @@ def is_unfinished(email: Email) -> bool:
     """
     text = f"{email.subject}\n\n{email.body_text or email.snippet or ''}".replace("\u2019", "'")
     return any(
-        _UNFINISHED_WORDS.search(sentence) and not _NOT_A_REQUEST.search(sentence)
+        (
+            _UNFINISHED_WORDS.search(sentence)
+            or (_PROFILE_WORDS.search(sentence) and _FOR_THE_APPLICATION.search(sentence))
+        )
+        and not _NOT_A_REQUEST.search(sentence)
         for sentence in map(" ".join, map(str.split, re.split(r"[.!?]\s|\n\s*\n", text)))
     )
+
+
+def note_finishing(email: Email, application: Application, *, received: bool) -> None:
+    """Keep "this still needs finishing" on the application, where it outlives the Inbox.
+
+    `received`: the email is a sure confirmation. One that came well after the last request
+    means the user finished. One minutes later doesn't: hiring tools send the receipt for the
+    form next to the request for the rest. When in doubt the step stays, because a leftover step
+    costs a click and a missing one costs the job.
+
+    The caller checks the sender (known_sender).
+    """
+    if is_unfinished(email):
+        set_finished(application, False)
+    elif received:
+        asked = [e.received_at for e in application.emails if e is not email and is_unfinished(e)]
+        if asked and email.received_at - max(asked) > _SAME_MOMENT:
+            set_finished(application, True)
 
 
 def application_for_news(

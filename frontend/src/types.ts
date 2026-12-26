@@ -13,7 +13,15 @@ export const APPLICATION_STATUSES = [
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number]
 
 export type NextAction =
-  'FOLLOW_UP' | 'WAITING' | 'PREPARE_OA' | 'PREPARE_INTERVIEW' | 'SEND_EMAIL' | 'DECIDE' | 'NONE'
+  | 'FOLLOW_UP'
+  | 'WAITING'
+  | 'PREPARE_OA'
+  | 'PREPARE_INTERVIEW'
+  | 'SEND_EMAIL'
+  | 'DECIDE'
+  /** Started but not sent, or the company still needs something for it, like a profile. */
+  | 'FINISH_APPLICATION'
+  | 'NONE'
 
 export const APPLICATION_SOURCES = ['ATS', 'REFERRAL', 'LINKEDIN', 'COMPANY_SITE', 'OTHER'] as const
 export type ApplicationSource = (typeof APPLICATION_SOURCES)[number]
@@ -275,6 +283,8 @@ export interface ApplicationFilters {
   status?: ApplicationStatus[]
   company_id?: number
   resume_id?: number
+  /** Only those whose next step is the user's. */
+  needs_you?: boolean
   /** Inclusive, "YYYY-MM-DD". */
   applied_from?: string
   applied_to?: string
@@ -315,6 +325,9 @@ export interface ApplicationCreate {
   posting_text?: string | null
 }
 
+/** Body of PATCH /applications/{id}: only what changes. */
+export type ApplicationUpdate = Partial<ApplicationCreate> & { next_action?: NextAction }
+
 /** Body of POST /applications/{id}/status. */
 export interface StatusChangeRequest {
   to_status: ApplicationStatus
@@ -325,6 +338,8 @@ export interface StatusChangeRequest {
 export interface ReviewApplyRequest {
   application_id?: number | null
   to_status?: ApplicationStatus | null
+  /** For an email that says the application isn't finished. */
+  finished?: boolean
 }
 
 /** Body of POST /emails/{id}/application. */
@@ -333,6 +348,8 @@ export interface ReviewAddRequest {
   position: string
   location?: string | null
   applied_at?: string | null
+  /** For an email that says the application isn't finished. */
+  finished?: boolean
 }
 
 /** GET/PATCH /preferences: the user's in-app choices. */
@@ -442,26 +459,29 @@ export interface ApplicationLink {
 
 /** Something on the calendar. `starts_at` when the time is known, else only `day`. */
 export interface CalendarItem {
-  /** null for a follow-up: it is worked out, not stored, so it can't be removed. */
+  /**
+   * null when it is worked out, not stored, so it can't be removed: a follow-up, or an
+   * application to finish that has no deadline.
+   */
   id: number | null
-  kind: 'INTERVIEW' | 'ASSESSMENT' | 'DECISION' | 'FOLLOW_UP'
+  kind: 'INTERVIEW' | 'ASSESSMENT' | 'DECISION' | 'APPLICATION' | 'FOLLOW_UP'
   /** The invite's own words, written by the sender: only ever shown as plain text. */
   title: string | null
   application_id: number
   company: string
   position: string
   day: string
-  /** For an assessment or a decision, when it is due. */
+  /** For an assessment, a decision or an unfinished application, when it is due. */
   starts_at: string | null
   ends_at: string | null
-  /** The call or the test. */
+  /** The call, the test or the application to finish. */
   link: string | null
 }
 
 /** A date from an email that JobBear isn't sure about, so it asks. */
 export interface CalendarQuestion {
   id: number
-  kind: 'INTERVIEW' | 'ASSESSMENT' | 'DECISION'
+  kind: 'INTERVIEW' | 'ASSESSMENT' | 'DECISION' | 'APPLICATION'
   title: string | null
   application_id: number
   company: string

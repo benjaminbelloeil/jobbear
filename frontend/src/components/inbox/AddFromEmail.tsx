@@ -29,8 +29,8 @@ export default function AddFromEmail({ email, onDone }: { email: Email; onDone?:
   const [tried, setTried] = useState(false)
   const missing = { company: !company.trim(), position: !position.trim() }
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
+  /** `finished` only matters for an email that says the application isn't. */
+  const send = (finished?: boolean) => {
     if (add.isPending) return
     if (missing.company || missing.position) {
       setTried(true)
@@ -40,11 +40,23 @@ export default function AddFromEmail({ email, onDone }: { email: Email; onDone?:
     add.mutate(
       {
         emailId: email.id,
-        body: { company, position, location: location || null, applied_at: appliedAt || null },
+        body: {
+          company,
+          position,
+          location: location || null,
+          applied_at: appliedAt || null,
+          finished,
+        },
       },
       { onSuccess: onDone },
     )
   }
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    // The Enter key gives the careful answer: an unfinished one stays on the list.
+    send(email.unfinished ? false : undefined)
+  }
+  const adding = (finished: boolean) => add.isPending && add.variables.body.finished === finished
 
   const field = (
     name: 'company' | 'position' | 'location',
@@ -97,19 +109,39 @@ export default function AddFromEmail({ email, onDone }: { email: Email; onDone?:
         {field('location', 'Location (optional)', location, setLocation, 200)}
         <DatePicker label="Applied on" value={appliedAt} onChange={setAppliedAt} required />
       </div>
-      <button
-        type="submit"
-        aria-disabled={add.isPending || undefined}
-        aria-busy={add.isPending || undefined}
-        className={`${email.unfinished ? 'btn-soft' : 'btn-primary'} aria-disabled:cursor-wait aria-disabled:opacity-70`}
-      >
-        <Icon name="plus" size={16} />
-        {add.isPending
-          ? 'Adding…'
-          : email.unfinished
-            ? 'I finished it, add as Applied'
-            : 'Add application'}
-      </button>
+      {email.unfinished ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="submit"
+            aria-disabled={add.isPending || undefined}
+            aria-busy={adding(false) || undefined}
+            className="btn-soft aria-disabled:cursor-wait aria-disabled:opacity-70"
+          >
+            <Icon name="hourglass" size={16} />
+            {adding(false) ? 'Adding…' : 'Add it, I’ll finish it later'}
+          </button>
+          <button
+            type="button"
+            onClick={() => send(true)}
+            aria-disabled={add.isPending || undefined}
+            aria-busy={adding(true) || undefined}
+            className="btn-soft aria-disabled:cursor-wait aria-disabled:opacity-70"
+          >
+            <Icon name="check" size={16} />
+            {adding(true) ? 'Adding…' : 'I finished it, add as Applied'}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="submit"
+          aria-disabled={add.isPending || undefined}
+          aria-busy={add.isPending || undefined}
+          className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+        >
+          <Icon name="plus" size={16} />
+          {add.isPending ? 'Adding…' : 'Add application'}
+        </button>
+      )}
       <p role="alert" className="text-sm font-medium text-berry empty:hidden">
         {add.error
           ? hasStatus(add.error, 409)

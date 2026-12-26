@@ -9,7 +9,7 @@ export interface NeedsYouItem {
   who: string
   what: string
   when: string
-  tone: 'honey' | 'pine' | 'heather' | 'bark'
+  tone: 'honey' | 'pine' | 'heather' | 'berry' | 'bark'
   /** Days since the step became yours. Decides the group: this week, or earlier. */
   daysWaiting?: number
 }
@@ -18,11 +18,12 @@ export interface NeedsYouItem {
 const THIS_WEEK_DAYS = 7
 
 // Each tone is a kind of task, shown by its icon: honey = a scheduled interview,
-// heather = an assessment, pine = a decision, bark = a nudge you send.
+// heather = an assessment, pine = a decision, berry = an application to finish, bark = a nudge you send.
 const TONE_ICON: Record<NeedsYouItem['tone'], IconName> = {
   honey: 'calendar',
   heather: 'code',
   pine: 'flag',
+  berry: 'pencil',
   bark: 'send',
 }
 

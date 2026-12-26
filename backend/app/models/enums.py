@@ -21,6 +21,8 @@ class NextAction(StrEnum):
     PREPARE_INTERVIEW = "PREPARE_INTERVIEW"
     SEND_EMAIL = "SEND_EMAIL"
     DECIDE = "DECIDE"
+    # Started but not sent, or the company still needs something for it, like a profile.
+    FINISH_APPLICATION = "FINISH_APPLICATION"
     NONE = "NONE"
 
 
@@ -51,6 +53,8 @@ class CalendarEventKind(StrEnum):
     INTERVIEW = "INTERVIEW"
     ASSESSMENT = "ASSESSMENT"
     DECISION = "DECISION"
+    # When an unfinished application has to be finished.
+    APPLICATION = "APPLICATION"
 
 
 class CalendarEventState(StrEnum):

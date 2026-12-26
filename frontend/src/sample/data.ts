@@ -122,7 +122,7 @@ const ROWS: Row[] = [
   [4, 'Brightline', 'brightline.example', 'Full-stack Developer', 'COMPANY_SITE', 'REJECTED', 'NONE', '2026-09-02', '2026-09-15T08:00:00Z', 'Remote', true],
   [5, 'Fernhill Robotics', 'fernhill.example', 'Software Engineer Intern', 'REFERRAL', 'OFFER', 'DECIDE', '2026-08-28', '2026-10-01T16:45:00Z', 'Lausanne', false],
   [6, 'Tidepool', 'tidepool.example', 'Junior Backend Developer', 'LINKEDIN', 'APPLIED', 'FOLLOW_UP', '2026-09-17', null, 'Remote', true],
-  [7, 'Cobalt Health', 'cobalt.example', 'Python Developer', 'ATS', 'APPLIED', 'WAITING', '2026-09-25', null, 'Basel', false],
+  [7, 'Cobalt Health', 'cobalt.example', 'Python Developer', 'ATS', 'APPLIED', 'FINISH_APPLICATION', '2026-09-25', null, 'Basel', false],
   [8, 'Meridian Maps', 'meridian.example', 'Data Engineer Intern', 'COMPANY_SITE', 'INTERVIEWING', 'PREPARE_INTERVIEW', '2026-09-09', '2026-10-03T10:00:00Z', 'Geneva', false],
   [9, 'Lumen Ledger', 'lumen.example', 'API Engineer', 'LINKEDIN', 'APPLIED', 'FOLLOW_UP', '2026-09-15', null, 'Remote', true],
   [10, 'Saffron Studio', 'saffron.example', 'Frontend Developer', 'ATS', 'REJECTED', 'NONE', '2026-09-05', '2026-09-19T09:30:00Z', 'Lyon', false],
@@ -164,7 +164,7 @@ export const sampleBoard: { status: ApplicationStatus; applications: Application
   applications: sampleApplications.filter((app) => app.status === status),
 }))
 
-export type NeedsYouTone = 'honey' | 'pine' | 'heather' | 'bark'
+export type NeedsYouTone = 'honey' | 'pine' | 'heather' | 'berry' | 'bark'
 
 /** What to do next, soonest first. The real list would come from next_action + dates. */
 export const sampleNeedsYou: {
@@ -184,6 +184,15 @@ export const sampleNeedsYou: {
     what: 'no reply in 17 days',
     when: 'Today',
     tone: 'bark',
+  },
+  {
+    id: 5,
+    applicationId: 7,
+    action: 'Finish application',
+    who: 'Cobalt Health',
+    what: 'Python Developer',
+    when: 'Today',
+    tone: 'berry',
   },
   {
     id: 1,
@@ -366,6 +375,14 @@ What we're looking for
 
 /** Links found in recruiter emails, newest first, by application id. */
 export const sampleEmailLinks: Record<number, ApplicationLink[]> = {
+  7: [
+    {
+      kind: 'APPLICATION',
+      url: 'https://apply.cobalt.example/profile',
+      sender: 'jobs@cobalt.example',
+      found_at: '2026-09-25T10:15:00Z',
+    },
+  ],
   1: [
     {
       kind: 'SCHEDULING',

@@ -136,7 +136,9 @@ function LinkToApplication({
       : null
 
   const pickerId = `review-app-${email.id}`
-  const onApply = () => {
+  // Past Applied, the next step belongs to that status, not to the form.
+  const asksFinished = email.unfinished && (!target || target.status === 'APPLIED')
+  const onApply = (finished?: boolean) => {
     if (busy) return
     // Each action starts clean, so an old error from the other button never hides this one.
     apply.reset()
@@ -151,7 +153,9 @@ function LinkToApplication({
         emailId: email.id,
         body: {
           application_id: Number(applicationId),
-          to_status: status === LINK_ONLY ? null : (status as ApplicationStatus),
+          to_status:
+            status === LINK_ONLY || finished === false ? null : (status as ApplicationStatus),
+          finished,
         },
       },
       { onSuccess: onDone },
@@ -230,14 +234,25 @@ function LinkToApplication({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={onApply}
+          onClick={() => onApply(asksFinished ? true : undefined)}
           aria-disabled={busy || undefined}
           aria-busy={apply.isPending || undefined}
-          className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+          className={`${asksFinished ? 'btn-soft' : 'btn-primary'} aria-disabled:cursor-wait aria-disabled:opacity-70`}
         >
           <Icon name="check" size={16} />
-          {apply.isPending ? 'Applying…' : 'Apply to application'}
+          {apply.isPending ? 'Applying…' : asksFinished ? 'I finished it' : 'Apply to application'}
         </button>
+        {asksFinished && (
+          <button
+            type="button"
+            onClick={() => onApply(false)}
+            aria-disabled={busy || undefined}
+            className="btn-soft aria-disabled:cursor-wait aria-disabled:opacity-70"
+          >
+            <Icon name="hourglass" size={16} />
+            I’ll finish it later
+          </button>
+        )}
         <button
           type="button"
           onClick={onDismiss}

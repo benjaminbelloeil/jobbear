@@ -8,6 +8,7 @@ import { countOf } from '../lib/evidence'
 import {
   defaultNextAction,
   isTransitionAllowed,
+  NEEDS_YOU,
   SCHEDULING_STATUSES,
   statusForClassification,
   undoableEvent,
@@ -18,6 +19,7 @@ import type {
   Billing,
   ApplicationFilters,
   ApplicationPage,
+  ApplicationUpdate,
   CalendarAnswer,
   CalendarData,
   CalendarItem,
@@ -54,6 +56,7 @@ import type {
 import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
 import {
   SAMPLE_GHOST_AFTER_DAYS,
+  SAMPLE_TODAY,
   SAMPLE_TOTAL,
   sampleAgenda,
   sampleApplications,
@@ -293,6 +296,16 @@ function questionDates(app: Application) {
   }
 }
 
+/** Same rules as the backend's set_finished. */
+function setFinished(id: number, finished: boolean) {
+  const app = demoApi.application(id)
+  if (!finished && app.status === 'APPLIED') {
+    demoApi.updateApplication(id, { next_action: 'FINISH_APPLICATION' })
+  } else if (finished && app.next_action === 'FINISH_APPLICATION') {
+    demoApi.updateApplication(id, { next_action: defaultNextAction(app.status) })
+  }
+}
+
 /** Links added in the demo, by application id. */
 const addedLinks = new Map<number, ApplicationLink[]>()
 
@@ -306,6 +319,7 @@ export const demoApi = {
     if (filters.resume_id !== undefined) {
       rows = rows.filter((app) => app.resume_id === filters.resume_id)
     }
+    if (filters.needs_you) rows = rows.filter((app) => NEEDS_YOU.includes(app.next_action))
     if (filters.applied_from) rows = rows.filter((app) => app.applied_at >= filters.applied_from!)
     if (filters.applied_to) rows = rows.filter((app) => app.applied_at <= filters.applied_to!)
     rows = [...rows].sort(compareBy(filters.sort ?? '-applied_at'))
@@ -389,7 +403,22 @@ export const demoApi = {
   },
 
   calendar(): CalendarData {
-    return { ...db.calendar }
+    // Like the API: an application to finish is on today until it is done.
+    const toFinish = db.applications
+      .filter((app) => app.next_action === 'FINISH_APPLICATION')
+      .map((app): CalendarItem => ({
+        id: null,
+        kind: 'APPLICATION',
+        title: null,
+        application_id: app.id,
+        company: app.company?.name ?? '',
+        position: app.position,
+        day: SAMPLE_TODAY,
+        starts_at: null,
+        ends_at: null,
+        link: null,
+      }))
+    return { ...db.calendar, events: [...toFinish, ...db.calendar.events] }
   },
 
   answerCalendar(answer: CalendarAnswer): void {
@@ -600,7 +629,7 @@ export const demoApi = {
     return app
   },
 
-  updateApplication(id: number, changes: Partial<ApplicationCreate>): Application {
+  updateApplication(id: number, changes: ApplicationUpdate): Application {
     const app = demoApi.application(id)
     const company =
       changes.company_id === undefined
@@ -609,7 +638,7 @@ export const demoApi = {
     // Like PATCH: only the keys that were sent change (an undefined value isn't "sent").
     const sent = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined),
-    ) as Partial<ApplicationCreate>
+    ) as ApplicationUpdate
     const updated: Application = { ...app, ...sent, company, updated_at: nowIso() }
     if ('posting_text' in sent && sent.posting_text !== app.posting_text) {
       updated.posting_saved_at = sent.posting_text ? nowIso() : null
@@ -674,6 +703,7 @@ export const demoApi = {
     }
     const app = demoApi.application(targetId)
     if (body.to_status) moveStatus(app, body.to_status, 'EMAIL')
+    if (body.finished !== undefined) setFinished(app.id, body.finished)
     return closeEmail({ ...email, application_id: app.id })
   },
 
@@ -690,7 +720,8 @@ export const demoApi = {
       applied_at: body.applied_at ?? email.received_at.slice(0, 10),
     })
     const implied = statusForClassification(email.classification)
-    if (implied) moveStatus(app, implied, 'EMAIL')
+    if (body.finished === false) setFinished(app.id, false)
+    else if (implied) moveStatus(app, implied, 'EMAIL')
     return closeEmail({ ...email, application_id: app.id })
   },
 
