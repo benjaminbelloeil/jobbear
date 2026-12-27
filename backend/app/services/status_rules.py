@@ -87,6 +87,16 @@ def set_finished(application: Application, finished: bool) -> None:
         application.next_action = default_next_action(application.status)
 
 
+def set_done(application: Application) -> None:
+    """The user did the test or interview, so the next move is the company's.
+
+    Not a status change: the application is still at that stage. The next invitation goes
+    through change_status, which makes it the user's turn again.
+    """
+    if application.next_action in (NextAction.PREPARE_OA, NextAction.PREPARE_INTERVIEW):
+        application.next_action = NextAction.WAITING
+
+
 ALLOWED_TRANSITIONS = {
     ApplicationStatus.APPLIED: {
         ApplicationStatus.OA,

@@ -47,15 +47,19 @@ from app.models import (
     Application,
     ApplicationSource,
     ApplicationStatus,
+    CalendarEvent,
+    CalendarEventKind,
+    CalendarEventState,
     Company,
     Email,
     EmailClassification,
     EventSource,
+    NextAction,
     StatusEvent,
 )
 from app.services.email_intake import make_snippet
 from app.services.resumes import default_resume_id
-from app.services.status_rules import default_next_action, set_finished
+from app.services.status_rules import default_next_action, set_done, set_finished
 from app.services.user_settings import user_zone
 
 # Hosts whose links are one job posting, e.g. jobs.lever.co/<company>/<id>.
@@ -418,6 +422,105 @@ def note_finishing(email: Email, application: Application, *, received: bool) ->
         asked = [e.received_at for e in application.emails if e is not email and is_unfinished(e)]
         if asked and email.received_at - max(asked) > _SAME_MOMENT:
             set_finished(application, True)
+
+
+_STEP = (
+    r"(?:interviews?|assessments?|(?:coding |technical |online |skills? )?(?:test|challenge)"
+    r"|take-?home|entrevista|evaluaci[oó]n|prueba(?: t[eé]cnica)?)"
+)
+_THE_STEP = rf"(?:your|the|our|this|an?|tu|su|la|el) (?:[\w-]+ ){{0,3}}?{_STEP}\b"
+_DONE_WORDS = re.compile(
+    rf"\b(?:thanks|thank you) for (?:completing|finishing|submitting|taking) {_THE_STEP}"
+    r"|\b(?:thanks|thank you) for (?:taking )?(?:the|your) time to (?:interview|speak|talk|meet)\b"
+    rf"|\byou(?:'ve| have)? (?:now )?(?:successfully )?(?:completed|finished|submitted) {_THE_STEP}"
+    rf"|\b(?:we(?:'ve| have)?) (?:successfully )?received {_THE_STEP}"
+    rf"|\b{_STEP} (?:(?:has been|have been|was|is) )?(?:now )?(?:successfully )?"
+    r"(?:completed?|submitted|received)\b"
+    rf"|\bgracias por (?:completar|realizar|terminar|hacer) {_THE_STEP}"
+    rf"|\bhemos recibido {_THE_STEP}",
+    re.IGNORECASE,
+)
+# "Once you have completed ...", "you have not completed ...".
+_NOT_DONE_YET = re.compile(
+    r"\b(?:if|once|when|after|until|unless|before|not|never|will be|must|please"
+    r"|si|cuando|despu[eé]s|una vez|no)\b|n't\b",
+    re.IGNORECASE,
+)
+# Something else to do in the same email: then it is still the user's turn.
+_MORE_TO_DO = re.compile(
+    r"\b(?:please|next|now|still|need to|have to|must|invite you to|por favor|debes)\b[^.!?]*?"
+    r"\b(?:complete|finish|take|start|schedule|book|submit|completa|agenda|realiza)\b[^.!?]*?"
+    rf"\b(?:{_STEP}|call|llamada)\b",
+    re.IGNORECASE,
+)
+
+
+def is_step_done(email: Email) -> bool:
+    """True if the email says the user did the test or interview, and asks for nothing more.
+
+    A missed one costs a click. A wrong yes hides a deadline, so any doubt is a no.
+    """
+    text = f"{email.subject}\n\n{email.body_text or email.snippet or ''}".replace("\u2019", "'")
+    sentences = [" ".join(part.split()) for part in re.split(r"[.!?]\s|\n\s*\n", text)]
+    return any(
+        _DONE_WORDS.search(sentence) and not _NOT_DONE_YET.search(sentence)
+        for sentence in sentences
+    ) and not any(_MORE_TO_DO.search(sentence) for sentence in sentences)
+
+
+def note_done(db: Session, email: Email, application: Application) -> None:
+    """Take the test or interview off the user's list if this email says it is done.
+
+    Not when the email is older than the last invitation (it is about an earlier round), nor
+    while another interview is still to come. The caller checks the sender (known_sender).
+    """
+    asked = application.last_activity_at
+    if not is_step_done(email) or (asked is not None and email.received_at < asked):
+        return
+    coming = db.scalar(
+        select(CalendarEvent.id)
+        .join(Email, Email.id == CalendarEvent.email_id)
+        .where(
+            Email.application_id == application.id,
+            CalendarEvent.kind == CalendarEventKind.INTERVIEW,
+            CalendarEvent.state == CalendarEventState.ON_CALENDAR,
+            CalendarEvent.starts_at > email.received_at,
+        )
+        .limit(1)
+    )
+    if coming is None:
+        set_done(application)
+
+
+def application_by_done_step(db: Session, email: Email) -> Application | None:
+    """The one application waiting on a test or interview from the site that sent this email.
+
+    Interview sites often say "thanks for completing your interview" without naming the
+    company. Hiring tools and test sites that write for many companies don't count, nor does
+    free mail: there the sender says nothing about which company it is.
+    """
+    domain = sender_domain(email.sender)
+    if (
+        domain is None
+        or domain in FREE_MAIL
+        or is_ats(domain)
+        or set(candidate_domains(domain)) & ASSESSMENT_SITES
+        or not is_step_done(email)
+    ):
+        return None
+    waiting = db.scalars(
+        select(Application).where(
+            Application.user_id == email.user_id,
+            Application.status.in_(OPEN_STATUSES),
+            Application.next_action.in_((NextAction.PREPARE_OA, NextAction.PREPARE_INTERVIEW)),
+        )
+    )
+    fitting = [
+        application
+        for application in waiting
+        if any(sender_domain(other.sender) == domain for other in application.emails)
+    ]
+    return fitting[0] if len(fitting) == 1 else None
 
 
 def application_for_news(

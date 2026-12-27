@@ -293,6 +293,8 @@ def read_calendar(db: Session, user_id: int, now: datetime) -> CalendarRead:
         .order_by(CalendarEvent.day, CalendarEvent.starts_at, CalendarEvent.id)
     )
     today = now.date()
+    # Its own day, not UTC's: in the evening in America, UTC is already on tomorrow.
+    user_today = now.astimezone(user_zone(db, user_id)).date()
     events: list[CalendarItem] = []
     questions: list[CalendarQuestion] = []
     for row in rows:
@@ -303,13 +305,18 @@ def read_calendar(db: Session, user_id: int, now: datetime) -> CalendarRead:
         to_finish = application.next_action == NextAction.FINISH_APPLICATION
         if row.kind == CalendarEventKind.APPLICATION and not to_finish:
             continue
+        # A test already done has no deadline any more. Past ones stay, as a record.
+        test_done = (
+            application.status == ApplicationStatus.OA
+            and application.next_action == NextAction.WAITING
+        )
+        if row.kind == CalendarEventKind.ASSESSMENT and test_done and row.day >= user_today:
+            continue
         if row.state == CalendarEventState.ON_CALENDAR:
             events.append(_item(row, application))
         # A day earlier than today in UTC can still be today in the user's zone.
         elif row.day >= today - timedelta(days=1) or row.email.received_at >= now - ASK_ABOUT_PAST:
             questions.append(_question(row, application))
-    # Its own day, not UTC's: in the evening in America, UTC is already on tomorrow.
-    user_today = now.astimezone(user_zone(db, user_id)).date()
     dated = {
         event.application_id
         for event in events

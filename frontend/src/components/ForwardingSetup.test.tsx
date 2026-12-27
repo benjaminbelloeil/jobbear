@@ -118,7 +118,7 @@ describe('ForwardingGuide', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy phone screen' }))
     expect(writeText).toHaveBeenCalledWith('phone screen')
     expect(await screen.findByRole('button', { name: 'Copy phone screen again' })).toBeVisible()
-    expect(setup()).toHaveTextContent('1 of 17 copied')
+    expect(setup()).toHaveTextContent('1 of 19 copied')
     vi.unstubAllGlobals()
   })
 

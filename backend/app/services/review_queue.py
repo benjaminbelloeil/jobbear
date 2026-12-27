@@ -48,7 +48,7 @@ from app.models import (
     StatusEvent,
 )
 from app.services.calendar import add_dates
-from app.services.email_applications import add_application
+from app.services.email_applications import add_application, note_done
 from app.services.postings import save_posting
 from app.services.status_rules import change_status, set_finished
 from app.services.user_settings import effective_threshold
@@ -206,6 +206,8 @@ def apply_review(
         event.email_id = email.id
     if finished is not None:
         set_finished(application, finished)
+    if to_status is None:
+        note_done(db, email, application)  # the user vouches for the sender by linking it
 
     email.application = application
     add_dates(db, email, to_status)

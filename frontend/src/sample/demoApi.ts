@@ -418,7 +418,17 @@ export const demoApi = {
         ends_at: null,
         link: null,
       }))
-    return { ...db.calendar, events: [...toFinish, ...db.calendar.events] }
+    // And a test you already did has no deadline any more.
+    const done = new Set(
+      db.applications
+        .filter((app) => app.status === 'OA' && app.next_action === 'WAITING')
+        .map((app) => app.id),
+    )
+    const events = db.calendar.events.filter(
+      (item) =>
+        item.kind !== 'ASSESSMENT' || !done.has(item.application_id) || item.day < SAMPLE_TODAY,
+    )
+    return { ...db.calendar, events: [...toFinish, ...events] }
   },
 
   answerCalendar(answer: CalendarAnswer): void {
