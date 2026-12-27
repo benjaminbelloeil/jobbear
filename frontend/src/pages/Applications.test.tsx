@@ -172,6 +172,30 @@ describe('Applications (real API, mocked)', () => {
     expect(sent).toEqual([{ next_action: 'WAITING' }, { next_action: 'FINISH_APPLICATION' }])
   })
 
+  it.each([
+    ['OA', 'PREPARE_OA', 'I did the test', 'I still have a test to do'],
+    ['INTERVIEWING', 'PREPARE_INTERVIEW', 'I did the interview', 'I still have an interview'],
+  ] as const)('marks a step of %s as done, and back', async (status, step, done, undo) => {
+    let app = makeApplication({ id: 1, status, next_action: step })
+    const sent: unknown[] = []
+    mockFetch({
+      'GET /applications/1': () => ({ body: app }),
+      'GET /applications/1/events': { body: [] },
+      'GET /applications/1/links': { body: [] },
+      'GET /resumes': { body: [] },
+      'PATCH /applications/1': (body) => {
+        sent.push(body)
+        app = { ...app, ...(body as object) }
+        return { body: app }
+      },
+    })
+    renderPage('/applications/1')
+    fireEvent.click(await screen.findByRole('button', { name: done }))
+    fireEvent.click(await screen.findByRole('button', { name: undo }))
+    expect(await screen.findByRole('button', { name: done })).toBeInTheDocument()
+    expect(sent).toEqual([{ next_action: 'WAITING' }, { next_action: step }])
+  })
+
   it('says an application is not there when the API answers 404', async () => {
     mockFetch({ 'GET /applications/99': { status: 404, body: { detail: 'not found' } } })
     renderPage('/applications/99')

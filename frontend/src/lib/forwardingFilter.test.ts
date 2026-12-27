@@ -26,6 +26,15 @@ describe('gmailFilter', () => {
   })
 })
 
+describe('a finished test or interview', () => {
+  it.each(['Thank you for completing your interview', 'We received your assessment'])(
+    'is caught by the words: %s',
+    (subject) => {
+      expect(DEFAULT_KEYWORDS.some((word) => subject.toLowerCase().includes(word))).toBe(true)
+    },
+  )
+})
+
 describe('LinkedIn Easy Apply', () => {
   // The only email about an Easy Apply comes from LinkedIn itself, not from a hiring tool.
   it.each([
