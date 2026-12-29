@@ -114,21 +114,28 @@ export function useFollowedUp(id: number) {
 /** PATCH /applications/{id}/contact: keep the address you typed, for the whole company. */
 export function useSaveContact(id: number) {
   const queryClient = useQueryClient()
-  return useMutation({
+  const companyOf = () =>
+    queryClient.getQueryData<Application>(queryKeys.applications.detail(id))?.company_id
+  return useMutation<ApplicationContact, Error, string, number | undefined>({
     mutationFn: apiOrDemo(
       (address: string) =>
         api.patch<ApplicationContact>(`/applications/${id}/contact`, { address }),
       (address: string) => demoApi.saveContact(id, address),
     ),
-    onSuccess: async (saved: ApplicationContact) => {
+    onMutate: companyOf,
+    onSuccess: async (saved, _address, savedFor) => {
       const contact = queryKeys.applications.contact(id)
+      const sameCompany = companyOf() === savedFor
       // A read or a search that started before the save would put the old answer back.
       await queryClient.cancelQueries({ queryKey: contact })
-      queryClient.setQueryData(contact, saved)
+      // The application may have moved to another company while this was being saved.
+      if (sameCompany) queryClient.setQueryData(contact, saved)
       // The company's other applications ask again: each may have a better one in its emails.
       void queryClient.invalidateQueries({
         predicate: ({ queryKey }) =>
-          queryKey[0] === contact[0] && queryKey[3] === contact[3] && queryKey[2] !== id,
+          queryKey[0] === contact[0] &&
+          queryKey[3] === contact[3] &&
+          (queryKey[2] !== id || !sameCompany),
       })
     },
   })

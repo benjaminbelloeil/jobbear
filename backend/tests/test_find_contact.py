@@ -189,6 +189,32 @@ def test_a_result_for_the_old_website_is_dropped(
     assert application.company.contact_searched_at is None
 
 
+def test_the_answer_is_for_the_company_the_application_has_now(
+    client: TestClient,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    other = Company(
+        user_id=application.user_id, name="Fernhill", contact_email="ana@fernhill.example"
+    )
+    db_session.add(other)
+    db_session.commit()
+
+    def find(website: str) -> SiteAddress | None:
+        # Another request moves the application while the old company's website is searched.
+        db_session.execute(
+            text("UPDATE applications SET company_id = :to WHERE id = :id"),
+            {"to": other.id, "id": application.id},
+        )
+        return SiteAddress("careers@nimbus.example", "https://nimbus.example/careers")
+
+    monkeypatch.setattr(contact, "find_address", find)
+    monkeypatch.setattr(db_session, "expire_on_commit", False)  # as in production
+    body = client.post(f"/applications/{application.id}/contact/search").json()
+    assert body["address"] == "ana@fernhill.example"
+
+
 def test_an_address_typed_during_a_website_change_is_kept(
     client: TestClient,
     db_session: Session,
