@@ -24,7 +24,13 @@ import { useAccount } from '../hooks/useAccount'
 import { useComingUp, useGoingQuiet, useInsights, useNeedsYou } from '../hooks/useDashboard'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import { useSourceStats, useStatsSummary, useWeeklyStats } from '../hooks/useStats'
-import { comingUpSpot, quietFromDay, toMetrics, toStatusCounts } from '../lib/dashboard'
+import {
+  type ComingUpSpot,
+  comingUpSpot,
+  quietFromDay,
+  toMetrics,
+  toStatusCounts,
+} from '../lib/dashboard'
 import { firstNameOf } from '../lib/firstName'
 import { groupSizes } from '../lib/needsYouGroups'
 
@@ -108,17 +114,19 @@ export default function Dashboard() {
   const total = summary.data?.total ?? 0
   const isNew = summary.isSuccess && total === 0
 
-  // Wherever it leaves both columns about as tall. Not before all three have loaded: it would
-  // jump from one place to another.
-  const { spot, rows } =
-    isNew || needsYou.isPending || goingQuiet.isPending || upcoming.isPending
-      ? { spot: null, rows: 0 }
-      : comingUpSpot(
-          groupSizes(needsYou.items),
-          // A card that failed to load stays, with its "Try again".
-          goingQuiet.error ? 1 : goingQuiet.items.length,
-          upcoming.items?.length ?? 0,
-        )
+  // Wherever it leaves both columns about as tall, once all three have loaded.
+  const placeComingUp = (): { spot: ComingUpSpot['spot'] | null; rows: number } => {
+    if (isNew || needsYou.isPending || goingQuiet.isPending) return { spot: null, rows: 0 }
+    // How many dates there are decides the place, so until then it waits under both columns.
+    if (upcoming.isPending) return { spot: 'below', rows: 0 }
+    return comingUpSpot(
+      groupSizes(needsYou.items),
+      // A card that failed to load stays, with its "Try again".
+      goingQuiet.error ? 1 : goingQuiet.items.length,
+      upcoming.items?.length ?? 0,
+    )
+  }
+  const { spot, rows } = placeComingUp()
   const nothingQuiet =
     goingQuiet.daysQuiet.length === 0
       ? 'Nothing is waiting on a first reply.'
