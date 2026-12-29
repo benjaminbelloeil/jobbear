@@ -203,7 +203,7 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>
             <strong>Darte el servicio que contrataste:</strong> tu cuenta, postulaciones, correos
-            reenviados, clasificación con IA, pases y avisos de renovación.
+            reenviados, correos que envías, clasificación con IA, pases y avisos de renovación.
           </li>
           <li>
             <strong>Saber qué enlaces nuestros traen gente:</strong> el enlace desde el que te
@@ -287,8 +287,8 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           En la aplicación, <Link to="/profile">Profile</Link> te permite descargar todo lo que hay
-          en tu cuenta en un archivo o eliminarla. También puedes dejar de reenviar correos o
-          bloquear a un remitente cuando quieras.
+          en tu cuenta en un archivo o eliminarla. También puedes dejar de reenviar correos,
+          bloquear a un remitente o desconectar tu Gmail cuando quieras.
         </p>
         <p>
           Puedes pedirnos acceder a tus datos, rectificarlos, cancelarlos u oponerte a su uso
@@ -322,8 +322,9 @@ const SECTIONS: LegalSection[] = [
           JobBear también guarda algunas cosas en el almacenamiento de tu navegador: tu sesión, si
           quieres mantenerla abierta, cómo entraste la última vez (con tu correo, si elegiste
           mantener la sesión abierta), preferencias de diseño como la barra lateral contraída, qué
-          avisos cerraste y, hasta que cierres la pestaña, cuál de nuestros enlaces te trajo. Las
-          páginas de pago de Polar pueden usar sus propias cookies.
+          avisos cerraste, una marca (sin el texto ni la dirección) en un correo que enviaste y del
+          que nuestro servidor o Gmail no dio respuesta y, hasta que cierres la pestaña, cuál de
+          nuestros enlaces te trajo. Las páginas de pago de Polar pueden usar sus propias cookies.
         </p>
         <p>
           Si usas la extensión de JobBear para el navegador, lee una página cuando haces clic en

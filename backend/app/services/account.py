@@ -129,7 +129,7 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
             )
         ],
         "sent_emails": [
-            _row(row)
+            _row(row, skip=frozenset({"user_id", "fingerprint"}))
             for row in db.scalars(
                 select(SentEmail).where(SentEmail.user_id == mine).order_by(SentEmail.id)
             )

@@ -1,5 +1,4 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
@@ -7,6 +6,7 @@ import { queryKeys } from '../api/queryKeys'
 import { leaveToConnect } from '../auth/connectGmail'
 import { errorMessage, hasStatus } from '../lib/apiErrors'
 import type { Draft } from '../lib/emailDraft'
+import { getAttempt, setAttempt } from '../lib/sendAttempts'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
 import type { ApplicationContact, DueFollowUp, Mailbox, OutgoingEmail } from '../types'
@@ -84,34 +84,46 @@ export function useFollowUps() {
   })
   const rows: FollowUpRow[] = due.map((row, index) => ({
     ...row,
-    contact: searches[index]?.data ?? row.contact,
+    // Only while there is none: an address saved since then beats an older search.
+    contact: (row.contact.can_search && searches[index]?.data) || row.contact,
     searching: searches[index]?.isFetching ?? false,
   }))
   return { rows, isPending: query.isPending, error: query.error, refetch: query.refetch }
 }
 
 export type SendOutcome =
-  | { state: 'sent' | 'maybe' | 'not_due' }
-  /** `stop`: the next email would fail the same way. */
-  | { state: 'failed'; message: string; stop: boolean }
+  /** `earlier`: a version from before an edit went out, and this one didn't. */
+  | { state: 'sent' | 'earlier' | 'maybe' | 'not_due' }
+  /**
+   * `failed` surely didn't go out. `unclear`: no answer came, and trying again finds out.
+   * `stop`: the next email would fail the same way.
+   */
+  | { state: 'failed' | 'unclear'; message: string; stop: boolean }
+
+/** The API said no before anything went out. A server that broke halfway proves nothing. */
+const surelyNotSent = (error: unknown) =>
+  error instanceof ApiError &&
+  (error.detail === 'not_sent' || (error.status < 500 && error.status !== 408))
 
 /**
  * Send an email you confirmed. Every email gets its own key and the API sends a key once. So
- * after a lost connection the same key goes again, and the API answers what really happened.
+ * without an answer the same key goes again, and the API says what really happened.
  */
 export function useSendEmail() {
   const queryClient = useQueryClient()
-  const keys = useRef(new Map<number, string>())
 
   return async (
     applicationId: number,
     draft: Draft,
     { resumeId, followUp }: { resumeId: number | null; followUp: boolean },
   ): Promise<SendOutcome> => {
-    const key = keys.current.get(applicationId) ?? crypto.randomUUID()
-    keys.current.set(applicationId, key)
+    const earlier = getAttempt(applicationId)
+    const key = earlier && !earlier.unsure ? earlier.key : crypto.randomUUID()
+    // Before it goes, so a page closed halfway remembers it too.
+    setAttempt(applicationId, { key, unsure: false })
+    // This one didn't go out, but what we didn't know about the one before, we still don't.
+    const notSent = () => setAttempt(applicationId, earlier?.unsure ? earlier : undefined)
     const settled = () => {
-      keys.current.delete(applicationId)
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
       // Read again on the next visit: here, the ones just sent stay on the page.
@@ -122,6 +134,7 @@ export function useSendEmail() {
     }
     if (isDemo()) {
       demoApi.followedUp(applicationId)
+      setAttempt(applicationId, undefined)
       settled()
       return { state: 'sent' }
     }
@@ -135,21 +148,30 @@ export function useSendEmail() {
           follow_up: followUp,
         } satisfies OutgoingEmail,
       )
-      if (state === 'SENT') {
-        settled()
-        return { state: 'sent' }
-      }
       if (state === 'FAILED') {
-        keys.current.delete(applicationId)
+        notSent()
         return { state: 'failed', message: 'It wasn’t sent. Try again.', stop: false }
       }
       settled()
+      if (state === 'SENT' || state === 'EARLIER_SENT') {
+        setAttempt(applicationId, undefined)
+        return { state: state === 'SENT' ? 'sent' : 'earlier' }
+      }
+      setAttempt(applicationId, { key, unsure: true })
       return { state: 'maybe' }
     } catch (error) {
-      // An answer means nothing was sent, so the next try is a new email. No answer: same key.
-      if (error instanceof ApiError) keys.current.delete(applicationId)
-      if (error instanceof ApiError && error.detail === 'not_due') return { state: 'not_due' }
-      if (error instanceof ApiError && error.detail === 'not_connected') {
+      if (!surelyNotSent(error)) {
+        return {
+          state: 'unclear',
+          message:
+            'No answer came, so JobBear can’t tell if it went out. Send it again to find out: it never goes twice.',
+          stop: true,
+        }
+      }
+      notSent()
+      const detail = error instanceof ApiError ? error.detail : undefined
+      if (detail === 'not_due') return { state: 'not_due' }
+      if (detail === 'not_connected') {
         void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox.all })
         return {
           state: 'failed',
@@ -159,8 +181,11 @@ export function useSendEmail() {
       }
       return {
         state: 'failed',
-        message: errorMessage(error, 'It wasn’t sent. Try again.'),
-        stop: !(error instanceof ApiError) || hasStatus(error, 429),
+        message:
+          detail === 'not_sent'
+            ? 'Gmail didn’t take it, so it wasn’t sent. Try again.'
+            : errorMessage(error, 'It wasn’t sent. Try again.'),
+        stop: hasStatus(error, 429),
       }
     }
   }

@@ -3,13 +3,25 @@ import { useState } from 'react'
 import { useDisconnectMailbox, useMailbox } from '../../hooks/useMailbox'
 import { errorMessage } from '../../lib/apiErrors'
 import Panel from '../Panel'
+import ErrorPanel from '../states/ErrorPanel'
 import ConnectGmailButton from './ConnectGmail'
 
 /** Settings → Email: the Gmail account you send from. Not shown if this server can't send. */
 export default function MailboxPanel() {
-  const mailbox = useMailbox().data
+  const query = useMailbox()
+  const mailbox = query.data
   const disconnect = useDisconnectMailbox()
   const [asking, setAsking] = useState(false)
+  if (query.isError && !mailbox) {
+    return (
+      <ErrorPanel
+        compact
+        error={query.error}
+        what="your Gmail connection"
+        onRetry={() => void query.refetch()}
+      />
+    )
+  }
   if (!mailbox?.available) return null
 
   return (

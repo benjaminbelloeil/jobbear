@@ -15,6 +15,7 @@ import {
   mentionResume,
   outlookLink,
 } from '../../lib/emailDraft'
+import { getAttempt } from '../../lib/sendAttempts'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
 import ConnectGmailButton from '../email/ConnectGmail'
@@ -119,6 +120,10 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
   const [outcome, setOutcome] = useState<SendOutcome>()
+  // As it went out: the form can change while Gmail answers.
+  const [went, setWent] = useState({ to: '', from: '' })
+  // From an earlier visit.
+  const [unanswered] = useState(() => getAttempt(app.id) !== undefined)
   // An address typed for one company is not another's. The message can stay,
   // but a question already open was about the old one.
   const [companyId, setCompanyId] = useState(app.company_id)
@@ -130,6 +135,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const sendNow = async () => {
     if (sending) return
     setSending(true)
+    setWent({ to: draft.to, from: from ?? '' })
     keepAddress()
     setOutcome(await send(app.id, draft, { resumeId: resume?.id ?? null, followUp: false }))
     setSending(false)
@@ -176,9 +182,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   if (outcome?.state === 'sent') {
     return (
       <div role="status">
-        <p className="font-medium">Sent to {draft.to}.</p>
+        <p className="font-medium">Sent to {went.to}.</p>
         <p className="mt-1 text-sm text-bark-500">
-          It’s in your Sent folder, and replies come to {from}. Your next reminder counts from
+          It’s in your Sent folder, and replies come to {went.from}. Your next reminder counts from
           today.
         </p>
         <button type="button" onClick={onClose} className="btn-soft mt-3">
@@ -310,6 +316,12 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
 
       {from && (
         <div className="mt-5">
+          {unanswered && !outcome && (
+            <p className="mb-3 text-sm font-medium text-honey-800">
+              An earlier try got no answer, so it may have gone out. Look in your Sent folder before
+              you send this.
+            </p>
+          )}
           {confirming ? (
             <div role="group" aria-label="Confirm">
               <p className="font-medium wrap-anywhere">
@@ -350,11 +362,13 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             </button>
           )}
           <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
-            {outcome?.state === 'failed'
+            {outcome && 'message' in outcome
               ? outcome.message
-              : outcome?.state === 'maybe'
-                ? 'Gmail didn’t answer, so it may have gone out. Look in your Sent folder.'
-                : ''}
+              : outcome?.state === 'earlier'
+                ? 'An earlier version already went out. This one didn’t.'
+                : outcome?.state === 'maybe'
+                  ? 'Gmail didn’t answer, so it may have gone out. Look in your Sent folder.'
+                  : ''}
           </p>
         </div>
       )}

@@ -5,8 +5,9 @@ confirmed: only POST /applications/{id}/send-email gets here, and no scheduled j
 
 Never twice. The row in sent_emails is saved before Google is called, under the key the page gave
 the confirmed email. The same key again (a double click, a retry after a lost connection) returns
-what happened the first time. If Google's answer gets lost, the state is UNKNOWN and nothing is
-tried again: the user looks in their Sent folder.
+what happened the first time, also if the text was edited in between: then only the first went.
+If Google's answer gets lost, the state is UNKNOWN and nothing is tried again: the user looks in
+their Sent folder.
 
 Connecting works like signing in with Google (services.google_signin): the signed `flow` also
 names the user, so nobody can be tricked into connecting somebody else's mailbox.
@@ -15,6 +16,7 @@ names the user, so nobody can be tricked into connecting somebody else's mailbox
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -23,8 +25,7 @@ from email.utils import formataddr
 import httpx
 import jwt
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
@@ -212,6 +213,9 @@ def send(
     client: httpx.Client,
 ) -> SentEmail:
     """Send one confirmed email. The row says how it went; the errors mean nothing was tried."""
+    # One at a time per account, before anything is looked up: of two requests at once, the second
+    # has to see what the first one saved.
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
     earlier = _with_key(db, user.id, email.request_key)
     if earlier is not None:
         return _settled(db, earlier, now)
@@ -219,8 +223,7 @@ def send(
     token = key_of(db, settings, user.id)
     if mailbox is None or token is None:
         raise NotConnectedError
-    # One at a time per account: two requests at once would both pass the checks below.
-    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    used = mailbox.refresh_token
     if _sent_today(db, user.id, now) >= MAX_PER_DAY:
         raise DailyLimitError
     if email.follow_up and not _is_due(db, user.id, application.id, now):
@@ -237,20 +240,14 @@ def send(
         user_id=user.id,
         application_id=application.id,
         request_key=email.request_key,
+        fingerprint=fingerprint(email),
         to_address=email.to,
         subject=email.subject,
         created_at=now,
     )
     db.add(row)
-    try:
-        # Saved before Google hears about it. Also gives the connection back meanwhile.
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        first = _with_key(db, user.id, email.request_key)
-        if first is None:
-            raise
-        return _settled(db, first, now)
+    # Saved before Google hears about it. Also ends the lock, so others don't wait for Google.
+    db.commit()
 
     row_id, application_id = row.id, application.id
     state = SendState.UNKNOWN
@@ -259,10 +256,12 @@ def send(
         state = SendState.SENT
     except AccessLostError:
         state = SendState.FAILED
-        lost = connection(db, user.id)
         # Only the one that failed: they may have connected again meanwhile.
-        if lost is not None and _unlocked(settings, lost.refresh_token) == token:
-            db.delete(lost)
+        db.execute(
+            delete(MailboxConnection).where(
+                MailboxConnection.user_id == user.id, MailboxConnection.refresh_token == used
+            )
+        )
         raise
     except MailboxError:
         state = SendState.FAILED
@@ -270,14 +269,32 @@ def send(
     except MaybeSentError:
         pass
     finally:
-        saved = db.get(SentEmail, row_id)
-        if saved is not None:  # None: the application was deleted meanwhile
+        # Both read again: a lot can change while Google answers.
+        saved = db.get(SentEmail, row_id, populate_existing=True)
+        if saved is not None:  # None: the account was deleted meanwhile
             saved.state = state
-        written = db.get(Application, application_id)
-        if written is not None and state == SendState.SENT:
-            set_followed_up(written, now)
+        if state == SendState.SENT:
+            written = db.get(
+                Application, application_id, populate_existing=True, with_for_update=True
+            )
+            if written is not None:
+                set_followed_up(written, now)
         db.commit()
     return row
+
+
+def fingerprint(email: SendEmailRequest) -> str:
+    message = json.dumps([email.to, email.subject, email.body, email.resume_id])
+    return hashlib.sha256(message.encode()).hexdigest()
+
+
+def forget_application(db: Session, application_id: int) -> None:
+    """Before deleting it: its emails still count for the daily limit, without who and what."""
+    db.execute(
+        update(SentEmail)
+        .where(SentEmail.application_id == application_id)
+        .values(to_address="", subject="")
+    )
 
 
 def _with_key(db: Session, user_id: int, key: str) -> SentEmail | None:
@@ -288,8 +305,14 @@ def _with_key(db: Session, user_id: int, key: str) -> SentEmail | None:
 
 def _settled(db: Session, row: SentEmail, now: datetime) -> SentEmail:
     if row.state == SendState.SENDING and now - row.created_at > STUCK_AFTER:
-        row.state = SendState.UNKNOWN
+        # Only if it still is: the first try may have finished just now.
+        db.execute(
+            update(SentEmail)
+            .where(SentEmail.id == row.id, SentEmail.state == SendState.SENDING)
+            .values(state=SendState.UNKNOWN)
+        )
         db.commit()
+        db.refresh(row)
     return row
 
 

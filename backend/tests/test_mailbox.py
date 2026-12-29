@@ -14,7 +14,7 @@ import jwt
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.mailbox import google_client
@@ -26,7 +26,9 @@ from app.models import (
     ApplicationStatus,
     Company,
     MailboxConnection,
+    NextAction,
     Resume,
+    SendState,
     SentEmail,
     User,
 )
@@ -262,7 +264,8 @@ def test_a_refused_email_stays_due(
 ) -> None:
     connect(client, google)
     google.on_send = lambda: httpx.Response(400)
-    assert send(client, application).status_code == 502
+    refused = send(client, application)
+    assert (refused.status_code, refused.json()["detail"]) == (502, "not_sent")
     (row,) = client.get("/follow-ups").json()
     assert row["maybe_sent"] is False
     google.on_send = lambda: httpx.Response(200)
@@ -355,6 +358,7 @@ def test_a_send_cut_off_halfway_counts_as_maybe_sent(
             user_id=application.user_id,
             application_id=application.id,
             request_key=KEY,
+            fingerprint="",
             to_address="jobs@nimbus.example",
             subject="Hi",
             created_at=datetime.now(UTC) - timedelta(minutes=5),
@@ -376,3 +380,126 @@ def test_deleting_the_account_gives_the_permission_back(
     assert client.post("/account/delete", json={"confirm_email": user.email}).status_code == 204
     assert google.revoked == ["lasting-key"]
     assert db_session.scalars(select(MailboxConnection)).all() == []
+
+
+def test_an_edited_email_is_not_called_sent_when_the_first_version_was(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    send(client, application)
+    # The page lost the first answer, so it asks again under the same key, with a new text.
+    edited = send(client, application, body="Hello, one more thing.")
+    assert edited.json() == {"state": "EARLIER_SENT"}
+    assert len(google.sent) == 1
+
+
+def test_a_retry_that_waited_for_the_first_try_gets_its_answer(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(mailbox, "MAX_PER_DAY", 1)
+    connect(client, google)
+    execute = db_session.execute
+
+    def wait_for_the_lock(statement: Any, *args: Any, **kwargs: Any) -> Any:
+        if "FOR UPDATE" in str(statement):
+            monkeypatch.setattr(db_session, "execute", execute)
+            assert send(client, application).json() == {"state": "SENT"}
+        return execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "execute", wait_for_the_lock)
+    assert send(client, application).json() == {"state": "SENT"}
+    assert len(google.sent) == 1
+
+
+def test_deleting_the_application_does_not_give_the_daily_limit_back(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(mailbox, "MAX_PER_DAY", 1)
+    connect(client, google)
+    send(client, application)
+    other = Application(
+        user_id=application.user_id,
+        company_id=application.company_id,
+        position="Other",
+        applied_at=date.today(),
+        status=ApplicationStatus.APPLIED,
+    )
+    db_session.add(other)
+    db_session.commit()
+    assert client.delete(f"/applications/{application.id}").status_code == 204
+    again = send(client, other, request_key="after-deleting-0001", follow_up=False)
+    assert again.status_code == 429
+    # What counts stays; who it went to and about what goes with the application.
+    row = db_session.scalars(select(SentEmail).execution_options(populate_existing=True)).one()
+    assert (row.application_id, row.to_address, row.subject) == (None, "", "")
+
+
+def test_connecting_again_during_a_failed_send_keeps_the_new_connection(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    monkeypatch.setattr(db_session, "expire_on_commit", False)  # as in production
+
+    def answer() -> httpx.Response:
+        new = Fernet(settings.mailbox_encryption_key).encrypt(b"new-key")
+        db_session.connection().execute(update(MailboxConnection).values(refresh_token=new))
+        return httpx.Response(401)
+
+    google.on_send = answer
+    assert send(client, application).json()["detail"] == "not_connected"
+    assert client.get("/mailbox").json()["email"] is not None
+
+
+def test_a_next_step_chosen_during_the_send_is_kept(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    application.next_action = NextAction.FOLLOW_UP
+    db_session.commit()
+    monkeypatch.setattr(db_session, "expire_on_commit", False)  # as in production
+
+    def answer() -> httpx.Response:
+        db_session.connection().execute(
+            update(Application).values(next_action=NextAction.PREPARE_INTERVIEW)
+        )
+        return httpx.Response(200)
+
+    google.on_send = answer
+    assert send(client, application).json() == {"state": "SENT"}
+    db_session.refresh(application)
+    assert application.next_action == NextAction.PREPARE_INTERVIEW
+    assert application.followed_up_at is not None
+
+
+def test_a_late_success_is_not_overwritten_by_maybe(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    send(client, application)
+    monkeypatch.setattr(db_session, "expire_on_commit", False)  # as in production
+    row = db_session.scalars(select(SentEmail)).one()
+    row.state = SendState.SENDING
+    row.created_at = datetime.now(UTC) - timedelta(minutes=5)
+    db_session.commit()
+    db_session.connection().execute(update(SentEmail).values(state=SendState.SENT))
+    assert mailbox._settled(db_session, row, datetime.now(UTC)).state == SendState.SENT

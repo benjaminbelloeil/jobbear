@@ -26,7 +26,7 @@ from app.schemas.application import (
     StatusChangeRequest,
 )
 from app.schemas.email import ApplicationEmailRead, LinkRead
-from app.services import application_links, status_rules
+from app.services import application_links, mailbox, status_rules
 from app.services.contact import find_contact, save_contact, search_website
 from app.services.follow_ups import WAITING_STEPS, needs_the_user
 from app.services.ownership import get_owned
@@ -389,6 +389,7 @@ def delete_application(application_id: int, db: DbSession, user: CurrentUser) ->
         )
     for email in db_application.emails:
         email.reviewed_at = email.reviewed_at or datetime.now(UTC)
+    mailbox.forget_application(db, application_id)
     db.delete(db_application)
     db.commit()
 

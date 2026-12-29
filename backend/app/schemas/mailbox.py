@@ -51,4 +51,5 @@ class SendEmailRequest(BaseModel):
 
 class SendEmailResult(BaseModel):
     # SENT, UNKNOWN (look in the Sent folder), FAILED or SENDING (the first try is still going).
+    # EARLIER_SENT: an earlier version went out under this key, and this text didn't.
     state: str

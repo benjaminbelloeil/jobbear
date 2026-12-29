@@ -27,7 +27,7 @@ from app.schemas.extension import (
     PostingFound,
     SavedJob,
 )
-from app.services import extension
+from app.services import extension, mailbox
 from app.services.ownership import get_owned
 
 connections_router = APIRouter(prefix="/extension/connections", tags=["extension"])
@@ -175,6 +175,7 @@ JustSaved = Annotated[Application, Depends(_just_saved)]
 
 @router.delete("/applications/{application_id}", status_code=status.HTTP_204_NO_CONTENT)
 def undo_save(application: JustSaved, db: DbSession) -> None:
+    mailbox.forget_application(db, application.id)
     db.delete(application)
     db.commit()
 

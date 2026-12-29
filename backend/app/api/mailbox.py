@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.api.deps import CurrentUser, DbSession
 from app.config import settings
 from app.integrations.gmail_send import AccessLostError, MailboxError, MissingPermissionError
-from app.models import Application
+from app.models import Application, SendState
 from app.schemas.mailbox import (
     ConnectFinish,
     ConnectStart,
@@ -103,7 +103,7 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     responses={
         409: {"description": "No mailbox connected (not_connected), or no longer due (not_due)."},
         429: {"description": "Too many emails in the last 24 hours."},
-        502: {"description": "Not sent: Google refused or couldn't be reached."},
+        502: {"description": "Google refused or couldn't be reached (not_sent)."},
     },
 )
 def send_email(
@@ -133,6 +133,10 @@ def send_email(
         ) from e
     except MailboxError as e:
         raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, "Gmail didn't take the email, so it wasn't sent."
+            # The page knows this one from a server that broke halfway, where nobody can tell.
+            status.HTTP_502_BAD_GATEWAY,
+            "not_sent",
         ) from e
+    if row.state == SendState.SENT and row.fingerprint != mailbox.fingerprint(payload):
+        return SendEmailResult(state="EARLIER_SENT")
     return SendEmailResult(state=row.state)

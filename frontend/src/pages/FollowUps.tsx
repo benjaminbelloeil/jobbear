@@ -26,6 +26,8 @@ import type { Resume } from '../types'
 interface Changes extends Partial<Draft> {
   included?: boolean
   withResume?: boolean
+  /** The company the address was typed for. */
+  companyId?: number
 }
 
 interface Prepared {
@@ -70,11 +72,13 @@ export default function FollowUps() {
   const running = useRef(false)
 
   const from = mailbox.data?.email
-  const finished = (id: number) => ['sent', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
+  const finished = (id: number) =>
+    ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 
   const prepared = followUps.rows.map((row): Prepared => {
     const { application: app, contact } = row
     const mine = changes[app.id] ?? {}
+    const typedTo = mine.companyId === app.company_id ? mine.to : undefined
     const versions = resumes.data ?? []
     const usual =
       versions.find((version) => version.id === app.resume_id) ??
@@ -82,7 +86,7 @@ export default function FollowUps() {
     const resume = mine.withResume === false ? undefined : usual
     const first = firstDraft(app, account.data?.name ?? null, Boolean(resume))
     const draft = {
-      to: (mine.to ?? contact.address ?? '').trim(),
+      to: (typedTo ?? contact.address ?? '').trim(),
       subject: mine.subject ?? first.subject,
       body: mine.body ?? first.body,
     }
@@ -106,6 +110,14 @@ export default function FollowUps() {
   // Names and resumes end up in the emails, so they have to be here first.
   const loading = followUps.isPending || mailbox.isPending || account.isPending || resumes.isPending
 
+  // A question already open named the addresses of the companies from before.
+  const companies = followUps.rows.map(({ application: app }) => app.company_id).join()
+  const [askedAbout, setAskedAbout] = useState(companies)
+  if (askedAbout !== companies) {
+    setAskedAbout(companies)
+    setConfirming(false)
+  }
+
   const change = (id: number, values: Changes) => {
     setChanges((old) => ({ ...old, [id]: { ...old[id], ...values } }))
     setConfirming(false)
@@ -123,7 +135,7 @@ export default function FollowUps() {
         followUp: true,
       })
       setProgress((old) => ({ ...old, [email.id]: outcome }))
-      if (outcome.state === 'failed' && outcome.stop) break
+      if ('stop' in outcome && outcome.stop) break
     }
     running.current = false
     setSending(false)
@@ -131,6 +143,8 @@ export default function FollowUps() {
   }
 
   const sent = Object.values(progress).filter(({ state }) => state === 'sent').length
+  const unclear = Object.values(progress).filter(({ state }) => state === 'unclear').length
+  const maybe = Object.values(progress).some(({ state }) => state === 'maybe')
   const failed = Object.values(progress).filter(({ state }) => state === 'failed').length
 
   return (
@@ -205,6 +219,7 @@ export default function FollowUps() {
                   ? 'Sending… Keep this page open.'
                   : [
                       sent > 0 && `${emails(sent)} sent.`,
+                      unclear > 0 && `${emails(unclear)} without an answer.`,
                       failed > 0 && `${emails(failed)} not sent.`,
                       missing > 0 &&
                         `${missing} ${missing === 1 ? 'needs' : 'need'} an address from you.`,
@@ -259,7 +274,11 @@ export default function FollowUps() {
               ) : (
                 <p className="mt-1 text-sm text-bark-500">
                   {prepared.every((email) => finished(email.id))
-                    ? 'That was all of them. Their next reminders count from today.'
+                    ? maybe
+                      ? 'That was all of them. The ones Gmail didn’t answer about stay due: look in your Sent folder.'
+                      : sent > 0
+                        ? 'That was all of them. Their next reminders count from today.'
+                        : 'That was all of them.'
                     : 'No email is ready to send.'}
                 </p>
               )}
@@ -322,7 +341,9 @@ function EmailCard({
             value={draft.to}
             placeholder={row.searching ? '' : 'name@company.com'}
             aria-describedby={`${field}-hint`}
-            onChange={(event) => onChange({ to: event.target.value })}
+            onChange={(event) =>
+              onChange({ to: event.target.value, companyId: row.application.company_id })
+            }
             onBlur={() => {
               // Kept for the company, so nobody is asked twice.
               if (ADDRESS.test(draft.to) && draft.to !== contact.address)
@@ -442,10 +463,14 @@ function resultOf(progress: Progress | undefined): [string, string] {
       return ['Sending…', 'text-bark-500']
     case 'sent':
       return ['Sent', 'text-pine-700']
+    case 'earlier':
+      return ['An earlier version already went out. This one didn’t.', 'text-honey-800']
     case 'maybe':
       return ['Gmail didn’t answer. Look in your Sent folder.', 'text-honey-800']
     case 'not_due':
       return ['Not sent: no longer due.', 'text-bark-500']
+    case 'unclear':
+      return [progress.message, 'text-honey-800']
     case 'failed':
       return [progress.message, 'text-berry']
   }

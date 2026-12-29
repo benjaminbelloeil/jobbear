@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api, ApiError } from '../api/client'
+import { queryKeys } from '../api/queryKeys'
 import { makeApplication } from '../test/fixtures'
 import type { OutgoingEmail } from '../types'
 import FollowUps from './FollowUps'
@@ -128,7 +129,7 @@ it('after a lost connection it tries again under the same key', async () => {
   await press(/^Send 2 emails$/)
   await press(/Yes, send/)
   // Stops there: the next one would fail too.
-  expect(await screen.findByText('1 email not sent.')).toBeInTheDocument()
+  expect(await screen.findByText('1 email without an answer.')).toBeInTheDocument()
   expect(post).toHaveBeenCalledOnce()
 
   post.mockResolvedValue({ state: 'SENT' })
@@ -179,4 +180,79 @@ it('without Gmail connected it offers to connect, and can’t send', async () =>
   show([due(1, 'Acme', 'jobs@acme.example')], null)
   expect(await screen.findByRole('button', { name: /Connect Gmail/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument()
+})
+
+it('keeps the key when the server broke halfway, and drops it after a clear no', async () => {
+  const post = vi.spyOn(api, 'post')
+  post.mockRejectedValueOnce(new ApiError(500, 'Internal Server Error'))
+  post.mockRejectedValueOnce(new ApiError(502, 'not_sent'))
+  post.mockResolvedValueOnce({ state: 'SENT' })
+  show([due(1, 'Acme', 'jobs@acme.example')])
+  const again = async () => {
+    await press(/^Send 1 email$/)
+    await press(/Yes, send/)
+  }
+  await again()
+  expect(await screen.findByText(/JobBear can’t tell if it went out/)).toBeInTheDocument()
+  expect(screen.queryByText(/not sent\./)).toBeNull()
+  await again()
+  expect(await screen.findByText(/Gmail didn’t take it/)).toBeInTheDocument()
+  await again()
+  await screen.findByText('Sent')
+  const keys = bodies(post).map((body) => body.request_key)
+  expect(keys[1]).toBe(keys[0])
+  expect(keys[2]).not.toBe(keys[0])
+})
+
+it('does not promise a reminder for an email that may not have gone out', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue({ state: 'UNKNOWN' })
+  show([due(1, 'Acme', 'jobs@acme.example')])
+  await press(/^Send 1 email$/)
+  await press(/Yes, send/)
+  expect(await screen.findByText(/stay due/)).toBeInTheDocument()
+  expect(screen.queryByText(/reminders count from today/)).toBeNull()
+})
+
+it('forgets the typed address and asks again when the company changes', async () => {
+  const row = due(1, 'Acme', 'jobs@acme.example')
+  show([row])
+  cleanup()
+  const client = new QueryClient()
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <FollowUps />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  fireEvent.change(await screen.findByLabelText('To'), { target: { value: 'ana@acme.example' } })
+  await press(/^Send 1 email$/)
+  const moved = due(1, 'Nimbus', 'hr@nimbus.example')
+  act(() => {
+    client.setQueryData(queryKeys.followUps.all, [
+      { ...moved, application: { ...moved.application, company_id: 99 } },
+    ])
+  })
+  expect(await screen.findByDisplayValue('hr@nimbus.example')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Yes, send/ })).toBeNull()
+})
+
+it('uses the saved address over an older search', async () => {
+  const contact = { address: null, source: null, page: null, can_search: true }
+  vi.spyOn(api, 'post').mockResolvedValue({ ...contact, address: 'old@acme.example' })
+  show([due(1, 'Acme', null, { contact })])
+  cleanup()
+  const client = new QueryClient()
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <FollowUps />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await screen.findByDisplayValue('old@acme.example')
+  act(() => {
+    client.setQueryData(queryKeys.followUps.all, [due(1, 'Acme', 'new@acme.example')])
+  })
+  expect(await screen.findByDisplayValue('new@acme.example')).toBeInTheDocument()
 })

@@ -34,6 +34,7 @@ class SentEmail(Base):
 
     The row is what stops a second copy: the page gives each confirmed email its own
     request_key, and a key is only ever sent once. Without the text: that is in their Gmail.
+    It outlives its application, or deleting one would give the daily limit back.
     """
 
     __tablename__ = "sent_emails"
@@ -45,10 +46,12 @@ class SentEmail(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    application_id: Mapped[int] = mapped_column(
-        ForeignKey("applications.id", ondelete="CASCADE"), index=True
+    application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), index=True
     )
     request_key: Mapped[str] = mapped_column(String(64))
+    # Of the whole message, to notice an edited one under the same key.
+    fingerprint: Mapped[str] = mapped_column(String(64))
     to_address: Mapped[str] = mapped_column(String(320))
     subject: Mapped[str] = mapped_column(String(300))
     state: Mapped[str] = mapped_column(String(10), default=SendState.SENDING)
