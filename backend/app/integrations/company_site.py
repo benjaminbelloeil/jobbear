@@ -18,6 +18,7 @@ import ipaddress
 import logging
 import re
 import socket
+import string
 import threading
 import time
 import zlib
@@ -63,6 +64,8 @@ _ADDRESS = re.compile(
     # "jobs@acme.com..evil.com" is no address, "jobs@acme.com." is one at the end of a sentence.
     r"@[A-Za-z0-9-]++(?:\.[A-Za-z0-9-]++)++(?!\.+[A-Za-z0-9-]|[@_])"
 )
+# What an address is made of, also when half of it is written as "&#46;".
+_UNFINISHED = string.ascii_letters + string.digits + "._%+-@&#"
 # The longest address mail servers accept.
 _MAX_ADDRESS = 254
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -88,7 +91,8 @@ class SiteAddress:
 @dataclass(frozen=True)
 class _Page:
     url: str
-    html: str
+    links: list[str]
+    text: str
 
 
 def site_host(website: str) -> str | None:
@@ -168,8 +172,8 @@ def _public_address(host: str, lookup: Lookup) -> str:
     return str(min(found, key=lambda ip: ip.version))
 
 
-def _read(response: httpx.Response, deadline: float) -> bytes:
-    """The page, unpacked, up to MAX_BYTES: the start of a long page is still worth reading.
+def _read(response: httpx.Response, deadline: float) -> tuple[bytes, bool]:
+    """The page, unpacked, up to MAX_BYTES, and whether that is all of it.
 
     Unpacked here and not by httpx, which unpacks each piece whole: a few kilobytes can hold
     gigabytes.
@@ -185,10 +189,19 @@ def _read(response: httpx.Response, deadline: float) -> bytes:
         if len(body) >= MAX_BYTES or time.monotonic() > deadline:
             break
     else:
-        if unpacker is None or unpacker.eof:
-            return body
-    # Cut off, maybe in the middle of an address: "jobs@acme.com" of "jobs@acme.com.evil.com".
-    return body[: max(body.rfind(end) for end in (b" ", b"\n", b"<", b">")) + 1]
+        return body, unpacker is None or unpacker.eof
+    return body, False
+
+
+def _page(url: str, html: str, whole: bool) -> _Page:
+    """What the page says. The start of a long one is still worth reading, but not an address it
+    may end in the middle of: "jobs@acme.com" of "jobs@acme.com.evil.com", with a tag anywhere."""
+    if not whole and html.rfind("<") > html.rfind(">"):
+        html = html[: html.rfind("<")]  # half a tag
+    links, text = links_and_text(html)
+    if not whole:
+        text = text.rstrip(_UNFINISHED)
+    return _Page(url, links, text)
 
 
 def _open_now(url: str, site: str, client: httpx.Client, lookup: Lookup, deadline: float) -> _Page:
@@ -223,8 +236,9 @@ def _open_now(url: str, site: str, client: httpx.Client, lookup: Lookup, deadlin
                 kind = response.headers.get("content-type", "")
                 if response.status_code != 200 or not kind.startswith("text/html"):
                     raise SiteRefusedError("no page there")
-                body = _read(response, deadline)
-                return _Page(page, body.decode(response.encoding or "utf-8", errors="replace"))
+                body, whole = _read(response, deadline)
+                html = body.decode(response.encoding or "utf-8", errors="replace")
+                return _page(page, html, whole)
         # ValueError: a redirect to "https://[". LookupError: an encoding that doesn't exist.
         except (httpx.HTTPError, httpx.InvalidURL, LookupError, ValueError, zlib.error) as e:
             raise SiteRefusedError("the website didn't answer") from e
@@ -284,10 +298,10 @@ def best_address(addresses: list[str], domain: str) -> str | None:
     return min(ranked, key=lambda found: found[0])[1] if ranked else None
 
 
-def _likely_pages(home: _Page, links: list[str], site: str) -> list[str]:
+def _likely_pages(home: _Page, site: str) -> list[str]:
     """The pages the home page links that may have an address, the most promising first."""
     found: dict[str, int] = {}
-    for link in links:
+    for link in home.links:
         try:
             url = urljoin(home.url, link).partition("#")[0]
             path = unquote(urlsplit(url).path).lower()
@@ -318,18 +332,16 @@ def find_address(
     own = client or httpx.Client(timeout=TIMEOUT_SECONDS, trust_env=False)
     try:
         home = _open(f"https://{host}/", site, own, lookup, deadline)
-        links, _ = links_and_text(home.html)
-        waiting = _likely_pages(home, links, site)
+        waiting = _likely_pages(home, site)
         general: SiteAddress | None = None
         page: _Page | None = home
         while page is not None:
-            links, text = links_and_text(page.html)
             mailto = [
                 unquote(link[7:].partition("?")[0])
-                for link in links
+                for link in page.links
                 if link.lower().startswith("mailto:")
             ]
-            best = best_address(addresses_in(" ".join([*mailto, text])), site)
+            best = best_address(addresses_in(" ".join([*mailto, page.text])), site)
             if best is not None:
                 if _rank(best) == 0:
                     return SiteAddress(best, page.url)

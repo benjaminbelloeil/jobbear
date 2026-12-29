@@ -356,12 +356,32 @@ def test_a_slow_answer_counts_toward_the_time_limit(monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize("packed", [False, True])
-def test_an_address_cut_off_by_the_size_limit_is_not_used(packed: bool) -> None:
-    start = b"jobs@acme.com"
-    page = b" " * (MAX_BYTES - len(start)) + start + b".evil.com"
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("jobs@acme.com", ".evil.com"),
+        ("jobs@acme.com<b>", ".evil.com</b>"),
+        ("jobs@acme.com<b class='x", "'>.evil.com</b>"),
+        ("<b>jobs@acme.com</b>", ".evil.com"),
+        ("jobs@acme.com&#4", "6;evil.com"),
+        ("<a href='mailto:jobs@acme.com", ".evil.com'>x</a>"),
+        ("jobs@acme.com<", "span></span>.evil.com"),
+    ],
+)
+def test_an_address_cut_off_by_the_size_limit_is_not_used(
+    before: str, after: str, packed: bool
+) -> None:
+    start = "<p>info@acme.com</p>"
+    page = (start + " " * (MAX_BYTES - len(start + before)) + before + after).encode()
     headers = {**HTML, "content-encoding": "gzip"} if packed else HTML
     body = Body(gzip.compress(page) if packed else page)
-    assert (
-        web({"acme.com/": httpx.Response(200, headers=headers, stream=body)}).find("acme.com")
-        is None
-    )
+    found = web({"acme.com/": httpx.Response(200, headers=headers, stream=body)}).find("acme.com")
+    # What came whole before it still counts.
+    assert found == SiteAddress("info@acme.com", "https://acme.com/")
+
+
+def test_a_whole_address_just_before_the_cut_still_counts() -> None:
+    end = "jobs@acme.com,unfinished"
+    page = (" " * (MAX_BYTES - len(end)) + end + " word").encode()
+    site = web({"acme.com/": httpx.Response(200, headers=HTML, stream=Body(page))})
+    assert site.find("acme.com") == SiteAddress("jobs@acme.com", "https://acme.com/")
