@@ -68,15 +68,22 @@ forward with other candidates."
 - OA_INVITE: an invitation to an online assessment, coding challenge or take-home test.
   Example: "Please complete the HackerRank assessment within 7 days."
 - INTERVIEW_INVITE: an invitation to an interview or a request for availability to talk, \
-including a recruiter asking when you are free for a call.
+including a recruiter asking when you are free for a call, and an interview you record \
+on video yourself. \
+A call or meeting counts whatever its topic. A question to answer by email is OTHER.
   Example: "We'd love to set up a 30-minute call with the team. What times work next week?"
 - OFFER: a job offer, or a message saying an offer is coming.
   Example: "We're thrilled to offer you the Software Engineer Intern position."
-- CONFIRMATION: an automatic acknowledgement that the application was received. \
+- CONFIRMATION: an automatic or personal acknowledgement that the application was received \
+or is still being reviewed. \
 This is not an assessment or an interview, even if it mentions next steps.
   Example: "We have received your application for Backend Engineer and will review it."
-- OTHER: anything else: newsletters, job alerts, marketing, account emails.
+- OTHER: anything else: newsletters, job alerts, marketing, account emails. \
+Also a message about an application that brings no news: the company asks for information \
+(references, documents, salary expectations), or says after an interview that a decision \
+is still to come.
   Example: "10 new jobs matching 'python developer' in Zurich."
+  Example: "Could you send us a copy of your diploma?"
 
 Confidence is how plainly the email says it, from 0 to 1. Use 1.0 when the email states \
 it outright, around 0.5 when you are guessing between labels, and lower when unsure.

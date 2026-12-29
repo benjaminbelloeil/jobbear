@@ -7,7 +7,8 @@ A wrong answer is not always as bad, so they are counted apart:
     - unsure (below the threshold): it waits in the review inbox. Costs a click.
     - wrong change: sure, wrong, and it changes the application's status without asking.
     - missed news: sure that nothing happened, when the company rejected, invited or offered.
-    - the rest (CONFIRMATION for OTHER or back) changes nothing.
+    - the rest (CONFIRMATION for OTHER or back) changes no status. A missed confirmation can
+      still mean that its application is not added.
 
 This measures the model alone. The sync has more rules on top (services.email_sync: unknown
 senders, applications that were not finished), so it is stricter than these numbers.
