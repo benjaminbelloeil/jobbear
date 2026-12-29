@@ -1,0 +1,378 @@
+"""Sending from the user's own Gmail. Google is a fake transport; nothing leaves the machine."""
+
+import json
+from collections.abc import Callable, Iterator
+from datetime import UTC, date, datetime, timedelta
+from email import message_from_bytes
+from email.message import EmailMessage
+from email.policy import default
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import httpx
+import jwt
+import pytest
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.mailbox import google_client
+from app.config import settings
+from app.integrations.gmail_send import SEND_SCOPE
+from app.main import app
+from app.models import (
+    Application,
+    ApplicationStatus,
+    Company,
+    MailboxConnection,
+    Resume,
+    SentEmail,
+    User,
+)
+from app.services import mailbox
+from app.services.account import export_data
+
+CLIENT_ID = "send-1.apps.googleusercontent.com"
+KEY = "0123456789abcdef-1"
+
+
+class FakeGoogle:
+    def __init__(self) -> None:
+        self.claims: dict[str, Any] = {}
+        self.scope = f"openid email {SEND_SCOPE}"
+        self.refresh: httpx.Response | None = None
+        self.on_send: Callable[[], httpx.Response] = lambda: httpx.Response(200, json={"id": "1"})
+        self.sent: list[EmailMessage] = []
+        self.revoked: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "gmail.googleapis.com":
+            assert request.headers["authorization"] == "Bearer short-lived"
+            message = message_from_bytes(request.content, policy=default)
+            assert isinstance(message, EmailMessage)
+            self.sent.append(message)
+            return self.on_send()
+        form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
+        if request.url.path == "/revoke":
+            self.revoked.append(form["token"])
+            return httpx.Response(200)
+        if form["grant_type"] == "refresh_token":
+            assert form["refresh_token"] == "lasting-key"
+            return self.refresh or httpx.Response(200, json={"access_token": "short-lived"})
+        id_token = jwt.encode(self.claims, "k" * 32, algorithm="HS256")
+        return httpx.Response(
+            200, json={"id_token": id_token, "refresh_token": "lasting-key", "scope": self.scope}
+        )
+
+
+@pytest.fixture
+def google(auth_settings: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeGoogle]:
+    monkeypatch.setattr(settings, "gmail_send_client_id", CLIENT_ID)
+    monkeypatch.setattr(settings, "gmail_send_client_secret", "not-a-real-secret")
+    monkeypatch.setattr(settings, "mailbox_encryption_key", Fernet.generate_key().decode())
+    monkeypatch.setattr(settings, "app_url", "https://app.example")
+    fake = FakeGoogle()
+    with httpx.Client(transport=httpx.MockTransport(fake)) as client:
+        app.dependency_overrides[google_client] = lambda: client
+        yield fake
+        app.dependency_overrides.pop(google_client, None)
+
+
+def connect(client: TestClient, google: FakeGoogle, **changes: str) -> httpx.Response:
+    begun = client.post("/mailbox/connect/start").json()
+    query = parse_qs(urlsplit(begun["url"]).query)
+    google.claims = {
+        "iss": "https://accounts.google.com",
+        "aud": CLIENT_ID,
+        "exp": datetime.now(UTC) + timedelta(hours=1),
+        "sub": "google-1",
+        "email": "Sam@gmail.example",
+        "nonce": query["nonce"][0],
+    }
+    body = {"code": "once", "state": query["state"][0], "flow": begun["flow"], **changes}
+    response: httpx.Response = client.post(  # type: ignore[assignment]
+        "/mailbox/connect/finish", json=body
+    )
+    return response
+
+
+@pytest.fixture
+def application(db_session: Session, user: User) -> Application:
+    """Applied a month ago without an answer, so the follow-up is due."""
+    user.name = "Sam Lee"
+    row = Application(
+        user_id=user.id,
+        company=Company(user_id=user.id, name="Nimbus", contact_email="jobs@nimbus.example"),
+        position="Engineer",
+        applied_at=date.today() - timedelta(days=30),
+        status=ApplicationStatus.APPLIED,
+    )
+    db_session.add(row)
+    db_session.commit()
+    return row
+
+
+def send(client: TestClient, application: Application, **changes: Any) -> httpx.Response:
+    body = {
+        "request_key": KEY,
+        "to": "jobs@nimbus.example",
+        "subject": "Following up: Engineer application",
+        "body": "Hello,\n\n¿Any news? 🐻",
+        "follow_up": True,
+        **changes,
+    }
+    response: httpx.Response = client.post(  # type: ignore[assignment]
+        f"/applications/{application.id}/send-email", json=body
+    )
+    return response
+
+
+# --- Connecting ---
+
+
+def test_off_without_its_settings(client: TestClient, application: Application) -> None:
+    assert client.get("/mailbox").json() == {"available": False, "email": None}
+    assert client.post("/mailbox/connect/start").status_code == 404
+    assert send(client, application).status_code == 404
+
+
+def test_connects_with_permission_to_send_and_nothing_else(
+    client: TestClient, google: FakeGoogle, db_session: Session, user: User
+) -> None:
+    url = client.post("/mailbox/connect/start").json()["url"]
+    query = parse_qs(urlsplit(url).query)
+    assert query["scope"] == [f"openid email {SEND_SCOPE}"]
+    assert query["redirect_uri"] == ["https://app.example/auth/gmail"]
+
+    assert connect(client, google).json() == {"available": True, "email": "sam@gmail.example"}
+    assert client.get("/mailbox").json()["email"] == "sam@gmail.example"
+
+    row = db_session.get(MailboxConnection, user.id)
+    assert row is not None
+    assert b"lasting-key" not in row.refresh_token
+    exported = export_data(db_session, user, datetime.now(UTC))
+    assert "lasting-key" not in json.dumps(exported, default=str)
+
+
+def test_a_connection_started_by_somebody_else_is_refused(
+    client: TestClient, google: FakeGoogle, db_session: Session
+) -> None:
+    other = User(email="other@example.com")
+    db_session.add(other)
+    db_session.commit()
+    theirs = mailbox.start(settings, other, datetime.now(UTC))
+    state = parse_qs(urlsplit(theirs.url).query)["state"][0]
+    refused = connect(client, google, flow=theirs.flow, state=state)
+    assert (refused.status_code, refused.json()["detail"]) == (400, "expired")
+    assert connect(client, google, state="another").status_code == 400
+
+
+def test_says_so_when_sending_was_not_allowed(client: TestClient, google: FakeGoogle) -> None:
+    google.scope = "openid email"
+    refused = connect(client, google)
+    assert (refused.status_code, refused.json()["detail"]) == (403, "permission")
+    assert client.get("/mailbox").json()["email"] is None
+
+
+def test_disconnecting_gives_the_permission_back(client: TestClient, google: FakeGoogle) -> None:
+    connect(client, google)
+    assert client.delete("/mailbox").status_code == 204
+    assert google.revoked == ["lasting-key"]
+    assert client.get("/mailbox").json()["email"] is None
+    assert client.delete("/mailbox").status_code == 204
+
+
+# --- Sending ---
+
+
+def test_sends_with_the_resume_and_starts_the_wait_again(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+) -> None:
+    connect(client, google)
+    resume = Resume(
+        user_id=application.user_id, name="A", file_name="sam.pdf", size_bytes=6, data=b"%PDF-\xff"
+    )
+    db_session.add(resume)
+    db_session.commit()
+    (due,) = client.get("/follow-ups").json()
+    assert due["application"]["id"] == application.id
+    assert due["contact"]["address"] == "jobs@nimbus.example"
+
+    assert send(client, application, resume_id=resume.id).json() == {"state": "SENT"}
+
+    (message,) = google.sent
+    assert message["To"] == "jobs@nimbus.example"
+    assert message["From"] == "Sam Lee <sam@gmail.example>"
+    assert message["Bcc"] is None
+    text = message.get_body()
+    assert text is not None
+    assert text.get_content().replace("\r\n", "\n").strip() == "Hello,\n\n¿Any news? 🐻"
+    (attached,) = message.iter_attachments()
+    assert (attached.get_filename(), attached.get_content()) == ("sam.pdf", b"%PDF-\xff")
+    assert client.get("/follow-ups").json() == []
+
+
+def test_the_same_email_is_sent_once(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    for _ in range(3):
+        assert send(client, application).json() == {"state": "SENT"}
+    assert len(google.sent) == 1
+
+
+def test_a_follow_up_that_is_no_longer_due_is_refused(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    send(client, application)
+    again = send(client, application, request_key="another-tab-000001")
+    assert (again.status_code, again.json()["detail"]) == (409, "not_due")
+    assert len(google.sent) == 1
+    # Written by hand on the application's page, it may go out any day.
+    own = send(client, application, request_key="by-hand-0000000001", follow_up=False)
+    assert own.json() == {"state": "SENT"}
+
+
+@pytest.mark.parametrize("lost", ["timeout", "server error"])
+def test_when_the_answer_is_lost_it_never_tries_again(
+    client: TestClient, google: FakeGoogle, application: Application, lost: str
+) -> None:
+    connect(client, google)
+
+    def answer() -> httpx.Response:
+        if lost == "timeout":
+            raise httpx.ReadTimeout("no answer")
+        return httpx.Response(503)
+
+    google.on_send = answer
+    for _ in range(2):
+        assert send(client, application).json() == {"state": "UNKNOWN"}
+    assert len(google.sent) == 1
+    (row,) = client.get("/follow-ups").json()
+    assert row["maybe_sent"] is True
+
+
+def test_a_refused_email_stays_due(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    google.on_send = lambda: httpx.Response(400)
+    assert send(client, application).status_code == 502
+    (row,) = client.get("/follow-ups").json()
+    assert row["maybe_sent"] is False
+    google.on_send = lambda: httpx.Response(200)
+    assert send(client, application, request_key="second-try-000001").json() == {"state": "SENT"}
+
+
+def test_a_permission_taken_back_asks_to_connect_again(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    google.refresh = httpx.Response(400, json={"error": "invalid_grant"})
+    refused = send(client, application)
+    assert (refused.status_code, refused.json()["detail"]) == (409, "not_connected")
+    assert client.get("/mailbox").json()["email"] is None
+    assert google.sent == []
+
+
+def test_needs_a_mailbox(client: TestClient, google: FakeGoogle, application: Application) -> None:
+    assert send(client, application).json()["detail"] == "not_connected"
+
+
+def test_another_encryption_key_means_connecting_again(
+    client: TestClient,
+    google: FakeGoogle,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    monkeypatch.setattr(settings, "mailbox_encryption_key", Fernet.generate_key().decode())
+    assert send(client, application).json()["detail"] == "not_connected"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"subject": "Hi\r\nBcc: everyone@example.com"},
+        {"subject": " "},
+        {"to": "jobs@nimbus.example, more@example.com"},
+        {"to": "jobs@nimbus.example\nBcc: more@example.com"},
+        {"body": ""},
+        {"request_key": "short"},
+    ],
+)
+def test_nobody_can_be_added_to_the_email(
+    client: TestClient, google: FakeGoogle, application: Application, changes: dict[str, str]
+) -> None:
+    connect(client, google)
+    assert send(client, application, **changes).status_code == 422
+    assert google.sent == []
+
+
+def test_only_your_own_applications_and_resumes(
+    client: TestClient, google: FakeGoogle, db_session: Session, application: Application
+) -> None:
+    connect(client, google)
+    other = User(email="other@example.com")
+    db_session.add(other)
+    db_session.flush()
+    resume = Resume(user_id=other.id, name="A", file_name="x.pdf", size_bytes=1, data=b"x")
+    db_session.add(resume)
+    db_session.commit()
+    assert send(client, application, resume_id=resume.id).status_code == 404
+    application.user_id = other.id
+    db_session.commit()
+    assert send(client, application).status_code == 404
+    assert client.get("/follow-ups").json() == []
+    assert google.sent == []
+
+
+def test_a_daily_limit(
+    client: TestClient,
+    google: FakeGoogle,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(mailbox, "MAX_PER_DAY", 1)
+    connect(client, google)
+    send(client, application)
+    again = send(client, application, request_key="one-too-many-0001", follow_up=False)
+    assert again.status_code == 429
+    assert len(google.sent) == 1
+
+
+def test_a_send_cut_off_halfway_counts_as_maybe_sent(
+    client: TestClient, google: FakeGoogle, db_session: Session, application: Application
+) -> None:
+    connect(client, google)
+    db_session.add(
+        SentEmail(
+            user_id=application.user_id,
+            application_id=application.id,
+            request_key=KEY,
+            to_address="jobs@nimbus.example",
+            subject="Hi",
+            created_at=datetime.now(UTC) - timedelta(minutes=5),
+        )
+    )
+    db_session.commit()
+    assert send(client, application).json() == {"state": "UNKNOWN"}
+    assert google.sent == []
+
+
+def test_deleting_the_account_gives_the_permission_back(
+    client: TestClient, google: FakeGoogle, db_session: Session, user: User
+) -> None:
+    connect(client, google)
+    assert (
+        client.post("/account/delete", json={"confirm_email": "wrong@x.example"}).status_code == 400
+    )
+    assert google.revoked == []
+    assert client.post("/account/delete", json={"confirm_email": user.email}).status_code == 204
+    assert google.revoked == ["lasting-key"]
+    assert db_session.scalars(select(MailboxConnection)).all() == []

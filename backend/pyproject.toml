@@ -24,6 +24,7 @@ dependencies = [
     "sentry-sdk[fastapi]>=2",
     "boto3>=1.45.7",
     "icalendar>=6",
+    "cryptography>=45",
 ]
 
 [dependency-groups]

@@ -40,13 +40,18 @@ def follow_up_day(db: Session, user_id: int) -> ColumnElement[date]:
     return func.coalesce(last_day, Application.applied_at) + (chosen or FOLLOW_UP_AFTER_DAYS)
 
 
+def follow_up_due(db: Session, user_id: int, now: datetime) -> ColumnElement[bool]:
+    """SQL for "a follow-up whose day has come"."""
+    today = now.astimezone(user_zone(db, user_id)).date()
+    return and_(
+        or_(WAITING_FOR_REPLY, Application.next_action == NextAction.FOLLOW_UP),
+        follow_up_day(db, user_id) <= today,
+    )
+
+
 def needs_the_user(db: Session, user_id: int, now: datetime) -> ColumnElement[bool]:
     """SQL for "the next step is yours": a step to take, or a follow-up whose day has come."""
-    today = now.astimezone(user_zone(db, user_id)).date()
     return or_(
         Application.next_action.in_(NEEDS_YOU - {NextAction.FOLLOW_UP}),
-        and_(
-            or_(WAITING_FOR_REPLY, Application.next_action == NextAction.FOLLOW_UP),
-            follow_up_day(db, user_id) <= today,
-        ),
+        follow_up_due(db, user_id, now),
     )

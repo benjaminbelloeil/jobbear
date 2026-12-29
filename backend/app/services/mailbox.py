@@ -1,0 +1,340 @@
+"""Send an email from the user's own Gmail, after they confirmed it.
+
+JobBear prepares follow-ups by itself, but every email that goes out is one the user saw and
+confirmed: only POST /applications/{id}/send-email gets here, and no scheduled job does.
+
+Never twice. The row in sent_emails is saved before Google is called, under the key the page gave
+the confirmed email. The same key again (a double click, a retry after a lost connection) returns
+what happened the first time. If Google's answer gets lost, the state is UNKNOWN and nothing is
+tried again: the user looks in their Sent folder.
+
+Connecting works like signing in with Google (services.google_signin): the signed `flow` also
+names the user, so nobody can be tricked into connecting somebody else's mailbox.
+"""
+
+import base64
+import hashlib
+import hmac
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from email.utils import formataddr
+
+import httpx
+import jwt
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import Settings
+from app.integrations import gmail_send
+from app.integrations.gmail_send import AccessLostError, Attachment, MailboxError, MaybeSentError
+from app.models import Application, MailboxConnection, Resume, SendState, SentEmail, User
+from app.schemas.application import ApplicationRead
+from app.schemas.mailbox import DueFollowUp, SendEmailRequest
+from app.services.contact import find_contact
+from app.services.follow_ups import follow_up_due
+from app.services.status_rules import set_followed_up
+
+FLOW_AUDIENCE = "connect-gmail"
+FLOW_MINUTES = 10
+# Far more than anyone follows up in a day; keeps a stolen session from sending spam.
+MAX_PER_DAY = 50
+# A row still SENDING after this belongs to a server that stopped halfway.
+STUCK_AFTER = timedelta(minutes=2)
+MAX_DUE = 50
+
+
+class InvalidFlowError(Exception):
+    """This user didn't start this connection in this browser, or started it too long ago."""
+
+
+class NotConnectedError(Exception):
+    """No mailbox to send from."""
+
+
+class NotDueError(Exception):
+    """The follow-up was already sent, or the company answered meanwhile."""
+
+
+class DailyLimitError(Exception):
+    """MAX_PER_DAY emails in the last 24 hours."""
+
+
+@dataclass(frozen=True)
+class Start:
+    url: str
+    flow: str
+
+
+def valid_key(settings: Settings) -> bool:
+    try:
+        Fernet(settings.mailbox_encryption_key)
+    except ValueError:
+        return False
+    return True
+
+
+def available(settings: Settings) -> bool:
+    return bool(
+        settings.gmail_send_client_id
+        and settings.gmail_send_client_secret
+        and settings.mailbox_encryption_key
+    )
+
+
+def connection(db: Session, user_id: int) -> MailboxConnection | None:
+    return db.get(MailboxConnection, user_id)
+
+
+def start(settings: Settings, user: User, now: datetime) -> Start:
+    state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+    flow = jwt.encode(
+        {
+            "aud": FLOW_AUDIENCE,
+            "sub": str(user.id),
+            "exp": now + timedelta(minutes=FLOW_MINUTES),
+            "state": state,
+            "nonce": nonce,
+            "verifier": verifier,
+        },
+        settings.jwt_secret,
+        algorithm=settings.jwt_algorithm,
+    )
+    url = gmail_send.authorize_url(
+        settings, state=state, nonce=nonce, code_challenge=challenge.rstrip(b"=").decode()
+    )
+    return Start(url=url, flow=flow)
+
+
+def finish(
+    db: Session,
+    settings: Settings,
+    user: User,
+    *,
+    code: str,
+    state: str,
+    flow: str,
+    client: httpx.Client,
+) -> MailboxConnection:
+    """Keep the key to the mailbox. Raises InvalidFlowError or a MailboxError."""
+    try:
+        claims = jwt.decode(
+            flow,
+            settings.jwt_secret,
+            algorithms=[settings.jwt_algorithm],
+            audience=FLOW_AUDIENCE,
+            options={"require": ["aud", "sub", "exp", "state", "nonce", "verifier"]},
+        )
+    except jwt.InvalidTokenError as e:
+        raise InvalidFlowError from e
+    if claims["sub"] != str(user.id) or not hmac.compare_digest(
+        str(claims["state"]).encode(), state.encode()
+    ):
+        raise InvalidFlowError
+    connected = gmail_send.connect(
+        settings, code=code, code_verifier=claims["verifier"], nonce=claims["nonce"], client=client
+    )
+    row = db.merge(
+        MailboxConnection(
+            user_id=user.id,
+            email=connected.email,
+            refresh_token=_locked(settings, connected.refresh_token),
+        )
+    )
+    db.commit()
+    return row
+
+
+def key_of(db: Session, settings: Settings, user_id: int) -> str | None:
+    row = connection(db, user_id)
+    return _unlocked(settings, row.refresh_token) if row is not None else None
+
+
+def disconnect(db: Session, settings: Settings, user_id: int, client: httpx.Client) -> None:
+    """Forget the mailbox, and tell Google that the key is no longer needed."""
+    token = key_of(db, settings, user_id)
+    db.execute(delete(MailboxConnection).where(MailboxConnection.user_id == user_id))
+    db.commit()
+    if token is not None:
+        gmail_send.revoke(token, client)
+
+
+def _locked(settings: Settings, token: str) -> bytes:
+    return Fernet(settings.mailbox_encryption_key).encrypt(token.encode())
+
+
+def _unlocked(settings: Settings, token: bytes) -> str | None:
+    """None if MAILBOX_ENCRYPTION_KEY is another one than when it was saved."""
+    try:
+        return Fernet(settings.mailbox_encryption_key).decrypt(token).decode()
+    except (InvalidToken, ValueError):
+        return None
+
+
+def due_follow_ups(db: Session, user_id: int, now: datetime) -> list[DueFollowUp]:
+    """Every follow-up whose day has come, with who to write to, the longest wait first."""
+    applications = db.scalars(
+        select(Application)
+        .where(Application.user_id == user_id, follow_up_due(db, user_id, now))
+        .options(selectinload(Application.company), selectinload(Application.emails))
+        .order_by(Application.applied_at, Application.id)
+        .limit(MAX_DUE)
+    ).all()
+    unsure = set(
+        db.scalars(
+            select(SentEmail.application_id).where(
+                SentEmail.user_id == user_id,
+                SentEmail.application_id.in_([row.id for row in applications]),
+                SentEmail.state.in_([SendState.UNKNOWN, SendState.SENDING]),
+            )
+        )
+    )
+    return [
+        DueFollowUp(
+            application=ApplicationRead.model_validate(row),
+            contact=find_contact(row, now),
+            maybe_sent=row.id in unsure,
+        )
+        for row in applications
+    ]
+
+
+def send(
+    db: Session,
+    settings: Settings,
+    user: User,
+    application: Application,
+    email: SendEmailRequest,
+    now: datetime,
+    client: httpx.Client,
+) -> SentEmail:
+    """Send one confirmed email. The row says how it went; the errors mean nothing was tried."""
+    earlier = _with_key(db, user.id, email.request_key)
+    if earlier is not None:
+        return _settled(db, earlier, now)
+    mailbox = connection(db, user.id)
+    token = key_of(db, settings, user.id)
+    if mailbox is None or token is None:
+        raise NotConnectedError
+    # One at a time per account: two requests at once would both pass the checks below.
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    if _sent_today(db, user.id, now) >= MAX_PER_DAY:
+        raise DailyLimitError
+    if email.follow_up and not _is_due(db, user.id, application.id, now):
+        raise NotDueError
+    attachment = _resume(db, user.id, email.resume_id)
+    message = gmail_send.build_message(
+        sender=formataddr((user.name or "", mailbox.email)),
+        to=email.to,
+        subject=email.subject,
+        body=email.body,
+        attachment=attachment,
+    )
+    row = SentEmail(
+        user_id=user.id,
+        application_id=application.id,
+        request_key=email.request_key,
+        to_address=email.to,
+        subject=email.subject,
+        created_at=now,
+    )
+    db.add(row)
+    try:
+        # Saved before Google hears about it. Also gives the connection back meanwhile.
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        first = _with_key(db, user.id, email.request_key)
+        if first is None:
+            raise
+        return _settled(db, first, now)
+
+    row_id, application_id = row.id, application.id
+    state = SendState.UNKNOWN
+    try:
+        gmail_send.send(settings, token, message, client)
+        state = SendState.SENT
+    except AccessLostError:
+        state = SendState.FAILED
+        lost = connection(db, user.id)
+        # Only the one that failed: they may have connected again meanwhile.
+        if lost is not None and _unlocked(settings, lost.refresh_token) == token:
+            db.delete(lost)
+        raise
+    except MailboxError:
+        state = SendState.FAILED
+        raise
+    except MaybeSentError:
+        pass
+    finally:
+        saved = db.get(SentEmail, row_id)
+        if saved is not None:  # None: the application was deleted meanwhile
+            saved.state = state
+        written = db.get(Application, application_id)
+        if written is not None and state == SendState.SENT:
+            set_followed_up(written, now)
+        db.commit()
+    return row
+
+
+def _with_key(db: Session, user_id: int, key: str) -> SentEmail | None:
+    return db.scalar(
+        select(SentEmail).where(SentEmail.user_id == user_id, SentEmail.request_key == key)
+    )
+
+
+def _settled(db: Session, row: SentEmail, now: datetime) -> SentEmail:
+    if row.state == SendState.SENDING and now - row.created_at > STUCK_AFTER:
+        row.state = SendState.UNKNOWN
+        db.commit()
+    return row
+
+
+def _sent_today(db: Session, user_id: int, now: datetime) -> int:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(SentEmail)
+            .where(
+                SentEmail.user_id == user_id,
+                SentEmail.created_at > now - timedelta(days=1),
+                SentEmail.state != SendState.FAILED,
+            )
+        )
+        or 0
+    )
+
+
+def _is_due(db: Session, user_id: int, application_id: int, now: datetime) -> bool:
+    """Still due, and no other tab is sending it right now."""
+    due = db.scalar(
+        select(Application.id).where(
+            Application.id == application_id,
+            Application.user_id == user_id,
+            follow_up_due(db, user_id, now),
+        )
+    )
+    sending = db.scalar(
+        select(SentEmail.id).where(
+            SentEmail.application_id == application_id,
+            SentEmail.state == SendState.SENDING,
+            SentEmail.created_at > now - STUCK_AFTER,
+        )
+    )
+    return due is not None and sending is None
+
+
+class ResumeNotFoundError(Exception):
+    """Not one of this user's resumes."""
+
+
+def _resume(db: Session, user_id: int, resume_id: int | None) -> Attachment | None:
+    if resume_id is None:
+        return None
+    resume = db.scalar(select(Resume).where(Resume.id == resume_id, Resume.user_id == user_id))
+    if resume is None:
+        raise ResumeNotFoundError
+    return Attachment(resume.file_name, resume.data)
