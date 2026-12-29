@@ -277,6 +277,10 @@ set; without them, JobBear opens a draft in the person's own mailbox. It asks fo
 only, which can send and can't read. Google calls that scope *sensitive*: it needs a review, but
 not the yearly security assessment that reading a mailbox needs.
 
+**First, tell people.** Google becomes a new company that sees their email, so the privacy policy
+promises account holders an email at least 14 days before (`noticeDays` in
+`frontend/src/pages/legal/legal.ts`). Send it, wait, and only then set the variables in step 6.
+
 1. [Google Cloud console](https://console.cloud.google.com/) → **APIs & Services → Library →
    Gmail API → Enable**.
 2. **Clients → Create client → Web application**, separate from the sign-in one. Authorized
