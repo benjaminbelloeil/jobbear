@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
+import DeleteApplication from '../components/application/DeleteApplication'
 import EditDetailsForm from '../components/application/EditDetailsForm'
 import FinishNotice from '../components/application/FinishNotice'
 import KeywordPanel from '../components/application/KeywordPanel'
@@ -188,6 +189,10 @@ function Detail({ app }: { app: Application }) {
             onUndone={() => setUndos((count) => count + 1)}
           />
         )}
+      </div>
+
+      <div className="mt-6">
+        <DeleteApplication key={`delete-${app.id}`} app={app} />
       </div>
     </>
   )
