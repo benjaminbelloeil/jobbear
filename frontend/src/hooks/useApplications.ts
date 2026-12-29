@@ -27,6 +27,9 @@ export function useApplications(filters: ApplicationFilters) {
     // Changing page or filter keeps showing the old rows until the new ones arrive, instead
     // of flashing the skeleton on every click.
     placeholderData: keepPreviousData,
+    // A follow-up becomes due overnight, with nothing else changing: look again when the user
+    // comes back to a tab left open.
+    refetchOnWindowFocus: normalized.needs_you ?? false,
   })
 }
 

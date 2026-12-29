@@ -139,6 +139,18 @@ export default function Dashboard() {
         what="your next dates"
         height="h-40"
       >
+        {Boolean(upcoming.error) && (
+          <p role="status" className="mb-3 text-sm text-bark-500">
+            Couldn’t refresh your calendar, so these dates may be out of date.{' '}
+            <button
+              type="button"
+              onClick={() => void upcoming.refetch()}
+              className="rounded-control font-medium text-bark underline underline-offset-2"
+            >
+              Try again
+            </button>
+          </p>
+        )}
         {upcoming.items && upcoming.items.length > 0 ? (
           <ComingUpList items={upcoming.items} wide={spot === 'below'} />
         ) : (

@@ -147,6 +147,14 @@ it('keeps your edits but not a promise of a resume you turned off', async () => 
   expect(message.value).toMatch(/^Hi Ana,[^]*My resume is attached\.\n\nThank you,/)
 })
 
+it('mentions the resume in a message you edited before the list loaded', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  const message = screen.getByLabelText('Message') as HTMLTextAreaElement
+  fireEvent.change(message, { target: { value: 'Hi Ana,\n\nAny news?\n\nThank you,\nSam' } })
+  await screen.findByText(/general\.pdf downloads/)
+  expect(message.value).toBe('Hi Ana,\n\nAny news? My resume is attached.\n\nThank you,\nSam')
+})
+
 it('warns that no resume downloads while they are still loading', async () => {
   show('ana@rd.example', {}, '#write', RESUMES)
   expect(screen.getByText(/before they load, none will download/)).toBeInTheDocument()

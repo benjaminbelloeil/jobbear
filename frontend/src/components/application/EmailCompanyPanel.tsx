@@ -92,12 +92,14 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     versions.find((version) => version.is_default)
   const resume =
     picked === undefined ? usual : versions.find((version) => String(version.id) === picked)
-  const pick = (value: string) => {
-    setPicked(value)
-    // An edited message is kept, but it mustn't promise a resume that isn't coming.
-    const attach = value !== ''
-    if (typed.body !== undefined && attach !== Boolean(resume)) {
-      setTyped({ ...typed, body: mentionResume(typed.body, attach) })
+  // An edited message is kept, but what it says about a resume follows the one going with it:
+  // picked by the user, or by JobBear once the list has loaded.
+  const attached = Boolean(resume)
+  const [wasAttached, setWasAttached] = useState(attached)
+  if (attached !== wasAttached) {
+    setWasAttached(attached)
+    if (typed.body !== undefined) {
+      setTyped({ ...typed, body: mentionResume(typed.body, attached) })
     }
   }
   const openMailbox = () => {
@@ -106,7 +108,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   }
 
   const found = contact.data?.address
-  const first = firstDraft(app, account.data?.name ?? null, Boolean(resume))
+  const first = firstDraft(app, account.data?.name ?? null, attached)
   const draft = {
     to: (typed.to ?? found ?? '').trim(),
     subject: typed.subject ?? first.subject,
@@ -187,7 +189,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             label="Resume"
             icon="file"
             value={resume ? String(resume.id) : ''}
-            onChange={pick}
+            onChange={setPicked}
             options={[
               { value: '', label: 'Don’t attach one' },
               ...versions.map((version) => ({
