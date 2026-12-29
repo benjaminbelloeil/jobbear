@@ -43,7 +43,9 @@ _WHITESPACE = re.compile(r"\s+")
 
 # A link written out in the text, bare or in brackets: "[https://cdn.example/logo.png]".
 # HTML emails turned into text often start with a few of these (logos, tracking images).
-_LINK_TEXT = re.compile(r"\[?\s*https?://\S+?\s*\]|https?://\S+")
+# Each part can only end in one place, so any text is read once, however long.
+_CLOSED_LINK = r"https?://\S[^\s\]]*\s*\]"
+_LINK_TEXT = re.compile(rf"\[\s*{_CLOSED_LINK}|{_CLOSED_LINK}|https?://\S+")
 
 
 def make_snippet(text: str, length: int = SNIPPET_LENGTH) -> str | None:

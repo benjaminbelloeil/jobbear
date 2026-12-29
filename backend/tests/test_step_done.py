@@ -5,6 +5,7 @@ stayed "Prepare for OA" under "Needs you", with its deadline on the calendar.
 """
 
 from datetime import UTC, datetime, timedelta
+from time import perf_counter
 from typing import Any
 
 import pytest
@@ -120,10 +121,18 @@ def test_emails_that_say_it_is_done(text: str) -> None:
         "Thank you for completing your application.",
         "Thank you for completing the assessment. Next, please schedule your interview.",
         "Thank you for completing your interview. You still need to take the coding test.",
+        "Interview completed. When you can, now or later, please go on and book your next call.",
     ],
 )
 def test_emails_that_do_not(text: str) -> None:
     assert not is_step_done(Email(subject="An update", body_text=text))
+
+
+@pytest.mark.parametrize("junk", ["please ", "now start ", "please complete the "])
+def test_step_done_stays_fast_on_long_junk(junk: str) -> None:
+    started = perf_counter()
+    is_step_done(Email(subject="An update", body_text=f"{DONE} {junk * 2_000}"[:20_000]))
+    assert perf_counter() - started < 0.5
 
 
 @pytest.mark.parametrize("status", [ApplicationStatus.OA, ApplicationStatus.INTERVIEWING])

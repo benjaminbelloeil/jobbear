@@ -1,8 +1,10 @@
 """Tests for review_queue.is_settled, cleaner snippets, and the rematch script."""
 
 from datetime import UTC, date, datetime, timedelta
+from time import perf_counter
 from typing import Any
 
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -122,6 +124,27 @@ def test_snippet_drops_links() -> None:
         "[https://cdn.example/logo.png] Hi Alex, thanks https://x.example/track?id=1 for applying."
     )
     assert make_snippet(text) == "Hi Alex, thanks for applying."
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Hi [ https://x.example/a ] there", "Hi there"),
+        ("Hi   https://x.example/a ] there", "Hi there"),
+        ("Hi [https://x.example/a]there", "Hi there"),
+        ("Hi [https://x.example/a there", "Hi [ there"),
+        ("Hi [1] there", "Hi [1] there"),
+    ],
+)
+def test_snippet_drops_links_in_brackets(text: str, expected: str) -> None:
+    assert make_snippet(text) == expected
+
+
+@pytest.mark.parametrize("junk", [" ", "[", "[ ", "http://", "http://a "])
+def test_snippet_stays_fast_on_long_junk(junk: str) -> None:
+    started = perf_counter()
+    make_snippet("[" + junk * 60_000 + "x")
+    assert perf_counter() - started < 0.5
 
 
 def test_rematch_links_without_touching_status(db_session: Session) -> None:
