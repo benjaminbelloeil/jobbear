@@ -3,6 +3,7 @@ import {
   GHOST_AFTER_DAYS,
   goingQuietFrom,
   insightsFrom,
+  MOST_DATES,
   nearlyGhosted,
   needsYouFrom,
 } from '../lib/dashboard'
@@ -31,7 +32,6 @@ import { useWeeklyStats } from './useStats'
 /** How many "Needs you" rows the panel shows; the header pill counts them all. */
 const NEEDS_YOU_SHOWN = 6
 const GOING_QUIET_SHOWN = 5
-const COMING_UP_SHOWN = 4
 
 /** "Needs you": applications whose next step is yours, follow-ups that are due included. */
 export function useNeedsYou() {
@@ -84,13 +84,13 @@ export function useGoingQuiet() {
   }
 }
 
-/** "Coming up": the next dates after today, from the calendar. */
+/** "Coming up": the next dates after today. The page shows as many as fit (comingUpSpot). */
 export function useComingUp() {
   const query = useCalendar()
   // The demo's calendar stands still on the week its samples were written for.
   const today = isDemo() ? parseDay(SAMPLE_TODAY) : new Date()
   return {
-    items: query.data && comingUp(query.data.events, today, COMING_UP_SHOWN),
+    items: query.data && comingUp(query.data.events, today, MOST_DATES),
     isPending: query.isPending,
     error: query.error,
     refetch: query.refetch,

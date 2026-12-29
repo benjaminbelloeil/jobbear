@@ -171,14 +171,63 @@ export function goingQuietFrom(apps: Application[], now: Date, limit = 5): Quiet
     .slice(0, limit)
 }
 
-/**
- * Where "Coming up" goes, from how many rows the two cards above it have. A difference this big
- * leaves room for it under the shorter one.
+/*
+ * How tall the cards on "Today" are on a wide screen, in pixels: the frame and title, then the
+ * rows. Close is enough, because the last card in the shorter column stretches over what is left.
  */
-export function comingUpSpot(needsYou: number, goingQuiet: number): 'left' | 'right' | 'below' {
-  if (needsYou - goingQuiet >= 3) return 'right'
-  if (goingQuiet - needsYou >= 3) return 'left'
-  return 'below'
+const COLUMN_GAP = 24
+const needsYouHeight = (groups: number[]) =>
+  groups.length === 0 ? 190 : 103 + groups.reduce((sum, rows) => sum + 32 + rows * 67, 0)
+const goingQuietHeight = (rows: number) => (rows === 0 ? 224 : 133 + rows * 57)
+const comingUpHeight = (rows: number) => (rows === 0 ? 170 : 107 + rows * 61)
+
+const FEWEST_DATES = 2
+const DATES_ACROSS = 4
+/** The most dates "Coming up" ever shows. */
+export const MOST_DATES = 7
+
+export interface ComingUpSpot {
+  /** Under a column, across both, or instead of a "Going quiet" card with nothing in it. */
+  spot: 'left' | 'right' | 'below' | 'instead'
+  /** How many dates fit there. */
+  rows: number
+}
+
+/**
+ * Where "Coming up" goes and how many dates it shows, so that both columns end at about the same
+ * height and no empty space is left under one of them.
+ *
+ * @param needsYou how many rows each group in "Needs you" has
+ * @param dates how many dates there are to show
+ */
+export function comingUpSpot(needsYou: number[], goingQuiet: number, dates: number): ComingUpSpot {
+  const left = needsYouHeight(needsYou)
+  const right = goingQuietHeight(goingQuiet)
+  const options: (ComingUpSpot & { uneven: number })[] = []
+
+  const most = Math.min(MOST_DATES, dates)
+  for (let rows = Math.min(FEWEST_DATES, dates); rows <= most; rows++) {
+    const height = comingUpHeight(rows)
+    if (goingQuiet === 0 && needsYou.length > 0) {
+      options.push({ spot: 'instead', rows, uneven: Math.abs(left - height) })
+    }
+    options.push({
+      spot: left > right ? 'right' : 'left',
+      rows,
+      uneven: Math.abs(Math.abs(left - right) - COLUMN_GAP - height),
+    })
+  }
+  options.push({
+    spot: 'below',
+    rows: Math.min(DATES_ACROSS, dates),
+    uneven: Math.abs(left - right),
+  })
+
+  // The first of equals wins, so the order above is also the order of preference.
+  const { spot, rows } = options.reduce((best, option) =>
+    option.uneven < best.uneven ? option : best,
+  )
+  return { spot, rows }
 }
 
 /**

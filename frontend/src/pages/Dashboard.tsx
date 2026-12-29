@@ -26,6 +26,7 @@ import { useReviewQueue } from '../hooks/useReviewQueue'
 import { useSourceStats, useStatsSummary, useWeeklyStats } from '../hooks/useStats'
 import { comingUpSpot, quietFromDay, toMetrics, toStatusCounts } from '../lib/dashboard'
 import { firstNameOf } from '../lib/firstName'
+import { groupSizes } from '../lib/needsYouGroups'
 
 /** Arrival order for the dashboard's one entrance (see .dash-in in index.css). */
 const order = (i: number) => ({ '--i': i }) as CSSProperties
@@ -107,12 +108,21 @@ export default function Dashboard() {
   const total = summary.data?.total ?? 0
   const isNew = summary.isSuccess && total === 0
 
-  // Under the shorter card, or across both when they are about as tall, so neither leaves a gap.
-  // Not before both have loaded: it would jump from one place to another.
-  const spot =
-    isNew || needsYou.isPending || goingQuiet.isPending
-      ? null
-      : comingUpSpot(needsYou.items.length, goingQuiet.items.length)
+  // Wherever it leaves both columns about as tall. Not before all three have loaded: it would
+  // jump from one place to another.
+  const { spot, rows } =
+    isNew || needsYou.isPending || goingQuiet.isPending || upcoming.isPending
+      ? { spot: null, rows: 0 }
+      : comingUpSpot(
+          groupSizes(needsYou.items),
+          // A card that failed to load stays, with its "Try again".
+          goingQuiet.error ? 1 : goingQuiet.items.length,
+          upcoming.items?.length ?? 0,
+        )
+  const nothingQuiet =
+    goingQuiet.daysQuiet.length === 0
+      ? 'Nothing is waiting on a first reply.'
+      : `Nothing has been quiet for long. An application shows up here after ${quietFromDay(goingQuiet.ghostAfterDays)} days without a reply.`
   const comingUpPanel = (
     <Panel
       title="Coming up"
@@ -152,7 +162,7 @@ export default function Dashboard() {
           </p>
         )}
         {upcoming.items && upcoming.items.length > 0 ? (
-          <ComingUpList items={upcoming.items} wide={spot === 'below'} />
+          <ComingUpList items={upcoming.items.slice(0, rows)} wide={spot === 'below'} />
         ) : (
           <p className="text-sm text-bark-500">
             Nothing after today. Interviews, deadlines and follow-ups show up here.
@@ -258,16 +268,11 @@ export default function Dashboard() {
         style={order(2)}
       />
 
-      <TabPanel
-        key={tab}
-        id={tab}
-        className={`mt-6 grid gap-6 xl:grid-cols-12 ${
-          tab === 'today' && spot !== 'below' ? 'items-start' : 'items-stretch'
-        }`}
-      >
+      <TabPanel key={tab} id={tab} className="mt-6 grid items-stretch gap-6 xl:grid-cols-12">
         {tab === 'today' && (
           <>
-            <div className="grid min-w-0 gap-6 xl:col-span-7">
+            {/* The last card in each column takes what is left, so both end at the same height. */}
+            <div className="flex min-w-0 flex-col gap-6 xl:col-span-7 [&>:last-child]:grow">
               <Panel
                 id="needs-you"
                 title="Needs you"
@@ -305,34 +310,40 @@ export default function Dashboard() {
               {spot === 'left' && comingUpPanel}
             </div>
 
-            <div className="grid min-w-0 gap-6 xl:col-span-5">
-              <Panel
-                title="Going quiet"
-                description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
-                icon="hourglass"
-                className="dash-in panel-hover"
-                style={order(6)}
-              >
-                <PanelData query={goingQuiet} what="quiet applications" height="h-56">
-                  {goingQuiet.items.length > 0 ? (
-                    <GoingQuietList
-                      items={goingQuiet.items}
-                      ghostAfterDays={goingQuiet.ghostAfterDays}
-                    />
-                  ) : (
-                    <p className="py-6 text-sm text-bark-500">
-                      {isNew
-                        ? 'Applications without a reply show up here before they go cold.'
-                        : goingQuiet.daysQuiet.length === 0
-                          ? 'Nothing is waiting on a first reply.'
-                          : `Nothing has been quiet for long. An application shows up here after ${quietFromDay(goingQuiet.ghostAfterDays)} days without a reply.`}
-                    </p>
-                  )}
-                </PanelData>
-              </Panel>
-              {spot === 'right' && comingUpPanel}
+            <div className="flex min-w-0 flex-col gap-6 xl:col-span-5 [&>:last-child]:grow">
+              {spot !== 'instead' && (
+                <Panel
+                  title="Going quiet"
+                  description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
+                  icon="hourglass"
+                  className="dash-in panel-hover"
+                  style={order(6)}
+                >
+                  <PanelData query={goingQuiet} what="quiet applications" height="h-56">
+                    {goingQuiet.items.length > 0 ? (
+                      <GoingQuietList
+                        items={goingQuiet.items}
+                        ghostAfterDays={goingQuiet.ghostAfterDays}
+                      />
+                    ) : (
+                      <p className="py-6 text-sm text-bark-500">
+                        {isNew
+                          ? 'Applications without a reply show up here before they go cold.'
+                          : nothingQuiet}
+                      </p>
+                    )}
+                  </PanelData>
+                </Panel>
+              )}
+              {(spot === 'right' || spot === 'instead') && comingUpPanel}
             </div>
             {spot === 'below' && comingUpPanel}
+            {spot === 'instead' && (
+              <p className="flex items-start gap-2 text-sm text-bark-500 xl:col-span-12">
+                <Icon name="hourglass" size={16} className="mt-0.5 shrink-0" />
+                {nothingQuiet}
+              </p>
+            )}
           </>
         )}
         {tab === 'progress' && (
