@@ -58,7 +58,7 @@ _PAGES = (
     *("karriere", "kontakt", "impressum", "ueber-uns"),
 )
 _ADDRESS = re.compile(
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}"
+    r"(?<![A-Za-z0-9._%+@-])[A-Za-z0-9._%+-]{1,64}"
     # "++" never gives a character back, so what follows is checked after the whole domain:
     # "jobs@acme.com..evil.com" is no address, "jobs@acme.com." is one at the end of a sentence.
     r"@[A-Za-z0-9-]++(?:\.[A-Za-z0-9-]++)++(?!\.+[A-Za-z0-9-]|[@_])"
