@@ -28,7 +28,7 @@ from urllib.parse import SplitResult, unquote, urljoin, urlsplit
 import httpx
 
 from app.integrations.email_parsing import links_and_text
-from app.integrations.matching import candidate_domains, own_domain
+from app.integrations.matching import own_domain
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,10 @@ _PAGES = (
     *("karriere", "kontakt", "impressum", "ueber-uns"),
 )
 _ADDRESS = re.compile(
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}"
+    # "++" never gives a character back, so what follows is checked after the whole domain:
+    # "jobs@acme.com..evil.com" is no address, "jobs@acme.com." is one at the end of a sentence.
+    r"@[A-Za-z0-9-]++(?:\.[A-Za-z0-9-]++)++(?!\.+[A-Za-z0-9-]|[@_])"
 )
 # The longest address mail servers accept.
 _MAX_ADDRESS = 254
@@ -66,8 +69,8 @@ _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 # Found anywhere in the part before the @, punctuation dropped: "careers.no-reply".
 _AUTOMATIC = ("noreply", "donotreply", "notification", "mailerdaemon", "postmaster")
 
-# IPv4 addresses inside IPv6 ones, for networks that only have IPv6.
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+# IPv4 addresses inside IPv6 ones: for networks that only have IPv6, and an old way to write them.
+_IPV4_INSIDE = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("::/96"))
 
 type Lookup = Callable[[str], list[str]]
 
@@ -119,15 +122,19 @@ def _time_left(deadline: float) -> float:
     return left
 
 
-def _lookup_in_time(host: str, lookup: Lookup, deadline: float) -> list[str]:
-    """The lookup's answer. The system's own has no time limit, so it runs in a thread that is
-    left behind when it takes too long."""
-    answer: list[list[str]] = []
+def _in_time[T](work: Callable[[], T], deadline: float) -> T:
+    """The work's answer, or SiteRefusedError when the deadline passes first.
+
+    A name lookup has no time limit, and httpx has one per wait, not for a whole request: a site
+    that sends a byte now and then would never reach it. So the work runs in a thread, which is
+    left behind if it takes too long and stops at its next step.
+    """
+    answer: list[T] = []
     errors: list[Exception] = []
 
     def run() -> None:
         try:
-            answer.append(lookup(host))
+            answer.append(work())
         except Exception as e:  # raised again below, in the thread that asked
             errors.append(e)
 
@@ -141,11 +148,10 @@ def _lookup_in_time(host: str, lookup: Lookup, deadline: float) -> list[str]:
     return answer[0]
 
 
-def _public_address(host: str, lookup: Lookup, deadline: float) -> str:
+def _public_address(host: str, lookup: Lookup) -> str:
     """One IP address of the host, after checking that all of them are public."""
     try:
-        ips = _lookup_in_time(host, lookup, deadline)
-        found = [ipaddress.ip_address(ip.partition("%")[0]) for ip in ips]
+        found = [ipaddress.ip_address(ip.partition("%")[0]) for ip in lookup(host)]
     except (OSError, ValueError, UnicodeError) as e:
         raise SiteRefusedError("no such website") from e
     # is_global is False for private, loopback, link-local and reserved ones. The old ways to
@@ -154,7 +160,7 @@ def _public_address(host: str, lookup: Lookup, deadline: float) -> str:
         ip.is_global
         and not ip.is_multicast
         and not (ip.version == 6 and (ip.ipv4_mapped or ip.sixtofour or ip.teredo))
-        and ip not in _NAT64
+        and not any(ip in network for network in _IPV4_INSIDE)
         for ip in found
     ):
         raise SiteRefusedError("not a public website")
@@ -181,13 +187,13 @@ def _read(response: httpx.Response, deadline: float) -> bytes:
     return body
 
 
-def _open(url: str, site: str, client: httpx.Client, lookup: Lookup, deadline: float) -> _Page:
+def _open_now(url: str, site: str, client: httpx.Client, lookup: Lookup, deadline: float) -> _Page:
     for _ in range(MAX_REDIRECTS + 1):
         host = site_host(url)
         # A redirect to another company's site is not this company's.
         if host is None or own_domain(host) != site:
             raise SiteRefusedError("left the website")
-        address = _public_address(host, lookup, deadline)
+        address = _public_address(host, lookup)
         parts = urlsplit(url)
         netloc = f"[{address}]" if ":" in address else address
         target = SplitResult("https", netloc, parts.path or "/", parts.query, "").geturl()
@@ -219,6 +225,10 @@ def _open(url: str, site: str, client: httpx.Client, lookup: Lookup, deadline: f
         except (httpx.HTTPError, httpx.InvalidURL, LookupError, ValueError, zlib.error) as e:
             raise SiteRefusedError("the website didn't answer") from e
     raise SiteRefusedError("too many redirects")
+
+
+def _open(url: str, site: str, client: httpx.Client, lookup: Lookup, deadline: float) -> _Page:
+    return _in_time(lambda: _open_now(url, site, client, lookup, deadline), deadline)
 
 
 def _rank(address: str) -> int | None:
@@ -263,7 +273,7 @@ def best_address(addresses: list[str], domain: str) -> str | None:
     ranked = [
         (rank, address)
         for address in addresses
-        if domain in candidate_domains(address.split("@")[1])
+        if own_domain(address.split("@")[1]) == domain
         and not automatic_mailbox(address)
         and (rank := _rank(address)) is not None
     ]

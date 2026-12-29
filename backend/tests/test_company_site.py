@@ -100,6 +100,7 @@ def test_a_general_mailbox_is_better_than_none() -> None:
         "careers-noreply@acme.com jobs.do-not-reply@acme.com",  # nobody reads it
         f"jobs@{'a' * 320}.acme.com jobs@-x.acme.com jobs@{'a.' * 150}acme.com",  # no real address
         "jobs..x@acme.com",
+        "jobs@acme.com..evil.com jobs@acme.com@evil.com jobs@acme.com_evil.com",
     ],
 )
 def test_never_an_address_that_may_be_wrong(text: str) -> None:
@@ -147,6 +148,8 @@ def test_follows_the_site_to_its_own_www() -> None:
         "::ffff:10.0.0.5",
         "64:ff9b::a00:5",
         "2002:a00:5::",
+        "::a00:5",  # 10.0.0.5 and 127.0.0.1, written the oldest way
+        "::7f00:1",
     ],
 )
 def test_a_name_that_points_inside_is_never_opened(ip: str) -> None:
@@ -316,3 +319,33 @@ def test_each_request_waits_no_longer_than_what_is_left(monkeypatch: pytest.Monk
     with httpx.Client(transport=httpx.MockTransport(answer)) as client:
         find_address("acme.com", client, lambda host: [PUBLIC])
     assert 0 < waits[0] <= 2
+
+
+def test_an_address_on_someone_else_s_part_of_the_domain_is_not_the_company_s() -> None:
+    # s3.amazonaws.com is a shared ending: whoever has bob.s3.amazonaws.com is not Amazon.
+    text = "jobs@bob.s3.amazonaws.com"
+    assert web({"amazonaws.com/": text}).find("amazonaws.com") is None
+
+
+def test_the_end_of_a_sentence_is_not_part_of_the_address() -> None:
+    text = "Write to jobs@acme.com. Or (hr@acme.com), talent@acme.com..."
+    assert addresses_in(text) == ["jobs@acme.com", "hr@acme.com", "talent@acme.com"]
+
+
+def test_a_slow_answer_counts_toward_the_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each wait is short enough for httpx, whose limit is per wait, but together they are not."""
+    monkeypatch.setattr("app.integrations.company_site.MAX_SECONDS", 0.3)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/careers":
+            for _ in range(10):
+                time.sleep(0.1)
+        page = b'info@acme.com <a href="/careers">Jobs</a>'
+        return httpx.Response(200, headers=HTML, stream=Body(page))
+
+    started = time.monotonic()
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        found = find_address("acme.com", client, lambda host: [PUBLIC])
+    assert time.monotonic() - started < 0.7
+    # What was found before the time ran out still counts.
+    assert found == SiteAddress("info@acme.com", "https://acme.com/")
