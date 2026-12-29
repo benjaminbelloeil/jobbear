@@ -368,6 +368,21 @@ export const demoApi = {
     return link
   },
 
+  deleteApplication(id: number): void {
+    const others = (row: { application_id: number | null }) => row.application_id !== id
+    db.applications = db.applications.filter((app) => app.id !== id)
+    db.events = db.events.filter(others)
+    db.calendar.events = db.calendar.events.filter(others)
+    db.calendar.questions = db.calendar.questions.filter(others)
+    // Like the API: its emails stay, but they no longer ask about it.
+    db.emails = db.emails.map((email) =>
+      email.application_id === id
+        ? { ...email, application_id: null, reviewed_at: email.reviewed_at ?? nowIso() }
+        : email,
+    )
+    addedLinks.delete(id)
+  },
+
   removeLink(id: number, linkId: number): void {
     addedLinks.set(
       id,

@@ -87,6 +87,40 @@ export function useUpdateApplication(id: number) {
   })
 }
 
+/**
+ * DELETE /applications/{id}. Its history and links go with it; the emails about it stay, marked
+ * as handled.
+ */
+export function useDeleteApplication(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      async () => {
+        try {
+          await api.delete(`/applications/${id}`)
+        } catch (error) {
+          // Already deleted in another tab: what the user asked for is done.
+          if (!(error instanceof ApiError && error.status === 404)) throw error
+        }
+      },
+      () => demoApi.deleteApplication(id),
+    ),
+    onSuccess: () => {
+      // Its own page is still open for a moment. Reading it again now would show "not found"
+      // on the way out, so it is only marked as out of date.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.applications.detail(id),
+        refetchType: 'none',
+      })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.resumes.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
+    },
+  })
+}
+
 /** POST /applications/{id}/links: keep a link of the user's own with the application. */
 export function useAddLink(id: number) {
   const queryClient = useQueryClient()
