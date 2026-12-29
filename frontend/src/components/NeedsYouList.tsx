@@ -83,7 +83,14 @@ const isToday = (item: NeedsYouItem) => item.when.toLowerCase() === 'today'
  * honey block, then the rest, most recent first, split into "This week" and "Earlier".
  * Follow-ups go last, although they are for today: a nudge can wait, an interview can't.
  */
-export default function NeedsYouList({ items }: { items: NeedsYouItem[] }) {
+export default function NeedsYouList({
+  items,
+  canSend = false,
+}: {
+  items: NeedsYouItem[]
+  /** This server can send email: the follow-ups get a link to send them together. */
+  canSend?: boolean
+}) {
   const followUps = items.filter((item) => item.writeEmail)
   const steps = items.filter((item) => !item.writeEmail)
   const today = steps.filter(isToday)
@@ -139,9 +146,19 @@ export default function NeedsYouList({ items }: { items: NeedsYouItem[] }) {
       )}
       {followUps.length > 0 && (
         <section aria-labelledby="needs-follow-up">
-          <h3 id="needs-follow-up" className="px-0 text-xs font-semibold text-bark-500">
-            Follow-ups
-          </h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="needs-follow-up" className="px-0 text-xs font-semibold text-bark-500">
+              Follow-ups
+            </h3>
+            {canSend && (
+              <Link
+                to="/follow-ups"
+                className="text-sm font-medium underline underline-offset-4 hover:text-honey-800"
+              >
+                Review and send all
+              </Link>
+            )}
+          </div>
           <ol className="list-in -mx-2 mt-1 space-y-1">
             {followUps.map((item, index) => (
               <Row key={item.id} item={item} index={steps.length + index} />

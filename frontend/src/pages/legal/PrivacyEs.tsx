@@ -35,6 +35,16 @@ const COMPANIES = [
     sees: 'que entraste a JobBear. Nos da tu correo, tu nombre y tu número de cuenta de Google, y guardamos el correo y el número. No podemos ver tu Gmail',
   },
   {
+    name: 'Google (Gmail)',
+    does: 'Envía los correos que confirmas, solo si conectas tu Gmail',
+    sees: 'cada correo que envías desde JobBear, con el currículum que adjuntes. Nos da tu dirección de correo y una clave que solo permite enviar. No podemos leer tu Gmail',
+  },
+  {
+    name: 'Las empresas a las que escribes',
+    does: 'Reciben los correos que les envías. JobBear también abre su sitio web público para buscar una dirección de contacto',
+    sees: 'el correo que confirmaste, desde tu propia dirección. Su sitio web ve una visita de nuestro servidor, sin nada sobre ti',
+  },
+  {
     name: 'Resend',
     does: 'Envía los correos de inicio de sesión y los avisos de renovación',
     sees: 'tu correo electrónico y el contenido de esos mensajes',
@@ -119,6 +129,13 @@ const SECTIONS: LegalSection[] = [
             entrevistas y los plazos que aparecen en el texto los lee el propio código de JobBear,
             no la IA. Las alertas de empleo y boletines conocidos, y los remitentes que bloqueas, se
             descartan sin guardarse.
+          </li>
+          <li>
+            <strong>Los correos que envías desde JobBear:</strong> a quién, el asunto y la hora,
+            pero no el texto. Si conectas tu Gmail, guardamos su dirección y una clave cifrada que
+            solo permite enviar, hasta que lo desconectes o elimines tu cuenta. Nada se envía hasta
+            que lo confirmas. De cada empresa guardamos también la dirección de contacto que
+            escribiste o que JobBear encontró en su sitio web.
           </li>
           <li>
             <strong>Pagos:</strong> qué pase compraste, cuándo, el importe, los reembolsos y si la

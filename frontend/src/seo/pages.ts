@@ -87,12 +87,14 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
  */
 export const APP_PATHS: readonly string[] = [
   '/auth/verify',
+  '/auth/gmail',
   '/auth/google',
   '/welcome',
   '/dashboard',
   '/applications',
   '/applications/*',
   '/calendar',
+  '/follow-ups',
   '/profile',
   '/resumes',
   '/report',

@@ -27,6 +27,12 @@ export const queryKeys = {
   calendar: {
     all: ['calendar'] as const,
   },
+  followUps: {
+    all: ['follow-ups'] as const,
+  },
+  mailbox: {
+    all: ['mailbox'] as const,
+  },
   companies: {
     all: ['companies'] as const,
   },

@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useCopy } from '../../hooks/useCopy'
+import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
 import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
@@ -16,6 +17,7 @@ import {
 } from '../../lib/emailDraft'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
+import ConnectGmailButton from '../email/ConnectGmail'
 import Select from '../form/Select'
 import Icon from '../Icon'
 import Panel from '../Panel'
@@ -56,7 +58,7 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
     <div ref={panel} className="scroll-mt-24">
       <Panel
         title={`Email ${app.company?.name ?? 'the company'}`}
-        description="You send it from your own mailbox, so replies come to you."
+        description="It goes out from your own mailbox, so replies come to you."
         actions={
           !writing && (
             <button
@@ -111,10 +113,27 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     }
   }
   const to = useRef<HTMLInputElement>(null)
-  const written = () => {
-    setOpened(true)
+  const mailbox = useMailbox().data
+  const from = mailbox?.email
+  const send = useSendEmail()
+  const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [outcome, setOutcome] = useState<SendOutcome>()
+  const sendNow = async () => {
+    if (sending) return
+    setSending(true)
+    keepAddress()
+    setOutcome(await send(app.id, draft, { resumeId: resume?.id ?? null, followUp: false }))
+    setSending(false)
+    setConfirming(false)
+  }
+  const keepAddress = () => {
     // Kept for the company, so the next email there doesn't ask again.
     if (draft.to && draft.to !== found && to.current?.validity.valid) saveContact.mutate(draft.to)
+  }
+  const written = () => {
+    setOpened(true)
+    keepAddress()
   }
   const openMailbox = () => {
     written()
@@ -141,6 +160,21 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         : contact.data?.address
           ? FOUND_IN[contact.data.source ?? 'EMAIL']
           : `JobBear found no address for ${company}. Type one, and it’s kept for next time.`
+
+  if (outcome?.state === 'sent') {
+    return (
+      <div role="status">
+        <p className="font-medium">Sent to {draft.to}.</p>
+        <p className="mt-1 text-sm text-bark-500">
+          It’s in your Sent folder, and replies come to {from}. Your next reminder counts from
+          today.
+        </p>
+        <button type="button" onClick={onClose} className="btn-soft mt-3">
+          Close
+        </button>
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -237,8 +271,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           />
           {resume && (
             <p className="mt-1.5 text-sm text-bark-500">
-              {resume.file_name} downloads when you open your mailbox. Attach it there: JobBear
-              can’t do that for you.
+              {from
+                ? `${resume.file_name} goes with the email.`
+                : `${resume.file_name} downloads when you open your mailbox. Attach it there: JobBear can’t do that for you.`}
             </p>
           )}
           <p role="alert" className="mt-1.5 text-sm font-medium text-berry empty:hidden">
@@ -249,13 +284,72 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      {from && (
+        <div className="mt-5">
+          {confirming ? (
+            <div role="group" aria-label="Confirm">
+              <p className="font-medium wrap-anywhere">
+                Send this to {draft.to} from {from}
+                {resume ? `, with ${resume.file_name}` : ', without a resume'}?
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  aria-disabled={sending || undefined}
+                  onClick={() => void sendNow()}
+                  className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+                >
+                  <Icon name="send" size={15} />
+                  {sending ? 'Sending…' : 'Yes, send it'}
+                </button>
+                {!sending && (
+                  <button type="button" onClick={() => setConfirming(false)} className="btn-soft">
+                    Go back
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (to.current?.value && to.current.reportValidity() && draft.subject.trim()) {
+                  setOutcome(undefined)
+                  setConfirming(true)
+                } else to.current?.focus()
+              }}
+              className="btn-primary"
+            >
+              <Icon name="send" size={15} />
+              Send from {from}
+            </button>
+          )}
+          <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+            {outcome?.state === 'failed'
+              ? outcome.message
+              : outcome?.state === 'maybe'
+                ? 'Gmail didn’t answer, so it may have gone out. Look in your Sent folder.'
+                : ''}
+          </p>
+        </div>
+      )}
+      {mailbox?.available && !from && (
+        <div className="mt-5">
+          <ConnectGmailButton />
+        </div>
+      )}
+
+      {mailbox?.available && (
+        <p className="mt-5 text-sm text-bark-500">Or finish it in your own mailbox:</p>
+      )}
+      <div className={`flex flex-wrap gap-2 ${mailbox?.available ? 'mt-2' : 'mt-5'}`}>
         <a
           href={gmailLink(draft)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={openMailbox}
-          className="btn-primary"
+          className={mailbox?.available ? 'btn-soft' : 'btn-primary'}
         >
           Open in Gmail
           <Icon name="external" size={15} />

@@ -238,3 +238,29 @@ it('keeps the address you typed once you open your mailbox', async () => {
     expect(patch).toHaveBeenCalledWith('/applications/1/contact', { address: 'ana@rd.example' }),
   )
 })
+
+it('sends it from your Gmail after you confirm', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ state: 'SENT' })
+  show('ana@rd.example')
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation((path, options) =>
+    path === '/mailbox'
+      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      : get(path, options),
+  )
+  cleanup()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, position: 'Dev', company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, send it' }))
+  expect(await screen.findByText('Sent to ana@rd.example.')).toBeInTheDocument()
+  expect(post).toHaveBeenCalledOnce()
+  expect(post.mock.calls[0]![1]).toMatchObject({ to: 'ana@rd.example', follow_up: false })
+})

@@ -21,6 +21,7 @@ import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { DashboardSkeleton } from '../components/states/skeletons'
 import { useAccount } from '../hooks/useAccount'
+import { useMailbox } from '../hooks/useMailbox'
 import { useComingUp, useGoingQuiet, useInsights, useNeedsYou } from '../hooks/useDashboard'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import { useSourceStats, useStatsSummary, useWeeklyStats } from '../hooks/useStats'
@@ -96,6 +97,7 @@ export default function Dashboard() {
   // Same query (same key) as the sidebar badge and the Inbox page: one request for all three.
   const reviewQueue = useReviewQueue()
   const needsYou = useNeedsYou()
+  const mailbox = useMailbox()
   const goingQuiet = useGoingQuiet()
   const upcoming = useComingUp()
   const hidden = needsYou.count - needsYou.items.length
@@ -291,7 +293,7 @@ export default function Dashboard() {
               >
                 <PanelData query={needsYou} what="what needs you" height="h-56">
                   {needsYou.items.length > 0 ? (
-                    <NeedsYouList items={needsYou.items} />
+                    <NeedsYouList items={needsYou.items} canSend={mailbox.data?.available} />
                   ) : (
                     <p className="py-6 text-sm text-bark-500">
                       {isNew

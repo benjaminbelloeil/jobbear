@@ -17,7 +17,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Point JobBear at your inbox',
-    body: 'Read-only Gmail, or a forwarding address that works with any provider. JobBear never sends, deletes or replies.',
+    body: 'Read-only Gmail, or a forwarding address that works with any provider. JobBear never deletes anything, and sends an email only when you confirm it.',
     Scene: InboxScene,
   },
   {

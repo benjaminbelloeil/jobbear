@@ -467,6 +467,32 @@ export interface ApplicationContact {
   can_search: boolean
 }
 
+/** GET /mailbox: the Gmail account you send from. */
+export interface Mailbox {
+  /** This server can send from Gmail. */
+  available: boolean
+  /** The address you connected, or null. */
+  email: string | null
+}
+
+/** GET /follow-ups: one whose day has come, with who to write to. */
+export interface DueFollowUp {
+  application: Application
+  contact: ApplicationContact
+  /** An earlier try got no answer from Google, so it may be in your Sent folder already. */
+  maybe_sent: boolean
+}
+
+/** POST /applications/{id}/send-email: an email you confirmed. */
+export interface OutgoingEmail {
+  request_key: string
+  to: string
+  subject: string
+  body: string
+  resume_id: number | null
+  follow_up: boolean
+}
+
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */
 export interface ApplicationLink {
   /** ADDED: one the user put there. The others come from emails, or are the job posting. */
