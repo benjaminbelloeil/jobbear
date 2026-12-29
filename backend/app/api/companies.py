@@ -5,11 +5,10 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import CurrentUser, DbSession
 from app.models.company import Company
 from app.schemas.company import CompanyCreate, CompanyRead, CompanyUpdate
+from app.services.contact import forget_old_website
 from app.services.ownership import get_owned
 
 router = APIRouter(prefix="/companies", tags=["companies"])
-
-SITE = ("website", "domain")
 
 
 @router.get("", response_model=list[CompanyRead])
@@ -61,7 +60,7 @@ def update_company(
             status_code=404,
             detail=f"Company with id '{company_id}' not found.",
         )
-    # Locked and read again: an address the user is saving right now must not be cleared below.
+    # Locked and read again: an address the user is saving right now must be kept.
     db.refresh(db_company, with_for_update=True)
     changes = payload.model_dump(exclude_unset=True)
     if "name" in changes and changes["name"] is None:
@@ -70,12 +69,7 @@ def update_company(
             detail="Company name cannot be null.",
         )
 
-    if any(changes.get(at, getattr(db_company, at)) != getattr(db_company, at) for at in SITE):
-        # Another website: an address found on the old one is no longer the company's.
-        db_company.contact_searched_at = None
-        if db_company.contact_page is not None:
-            db_company.contact_email = db_company.contact_page = None
-
+    forget_old_website(db_company, changes)
     for field, value in changes.items():
         setattr(db_company, field, value)
 

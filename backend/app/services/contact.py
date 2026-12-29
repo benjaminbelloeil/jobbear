@@ -18,7 +18,9 @@ The Reply-To is tried before the sender: hiring tools send from no-reply and put
 there. The sender can write anything in it, so the same rules apply.
 """
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -41,6 +43,9 @@ from app.integrations.matching import (
 from app.models import Application, Company
 from app.schemas.application import ContactRead, ContactSource
 from app.services.email_applications import at_saved_domain, known_sender, vouched_for
+
+# The two places a company's website can be saved in.
+_SITE = ("website", "domain")
 
 # A website without an address may get one, but not today.
 SEARCH_AGAIN_AFTER = timedelta(days=30)
@@ -147,6 +152,18 @@ def search_website(db: Session, application: Application) -> ContactRead:
     db.expire(application)
     current = db.get(Application, application_id)
     return find_contact(current) if current else ContactRead(address=None)
+
+
+def forget_old_website(company: Company, changes: Mapping[str, Any]) -> None:
+    """Before saving `changes`: an address found on another website is no longer the company's.
+
+    One the user typed stays.
+    """
+    if all(changes.get(at, getattr(company, at)) == getattr(company, at) for at in _SITE):
+        return
+    company.contact_searched_at = None
+    if company.contact_page is not None:
+        company.contact_email = company.contact_page = None
 
 
 def save_contact(db: Session, application: Application, address: str) -> ContactRead:
