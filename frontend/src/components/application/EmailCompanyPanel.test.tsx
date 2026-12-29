@@ -317,3 +317,30 @@ it('forgets the address you typed when the company changes, but not your message
   expect(screen.getByLabelText('To')).toHaveValue('')
   expect(screen.getByLabelText('Message')).toHaveValue('Hello')
 })
+
+it('asks again before sending when the company changes', async () => {
+  const post = vi.spyOn(api, 'post')
+  show('ana@rd.example')
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation((path, options) =>
+    path === '/mailbox'
+      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      : get(path, options),
+  )
+  cleanup()
+  const client = new QueryClient()
+  const page = (company_id: number) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, company_id, company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const { rerender } = render(page(1))
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
+  rerender(page(2))
+  expect(screen.queryByRole('button', { name: 'Yes, send it' })).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+})

@@ -89,12 +89,6 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const { copied, copy } = useCopy()
   // Only what the user changed: the address and their name may arrive after the form is shown.
   const [typed, setTyped] = useState<{ to?: string; subject?: string; body?: string }>({})
-  // An address typed for one company is not another's. The message can stay.
-  const [companyId, setCompanyId] = useState(app.company_id)
-  if (companyId !== app.company_id) {
-    setCompanyId(app.company_id)
-    setTyped({ ...typed, to: undefined })
-  }
   // Opened in a mailbox, or copied to paste into one: the user may have sent it.
   const [opened, setOpened] = useState(false)
 
@@ -125,6 +119,14 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
   const [outcome, setOutcome] = useState<SendOutcome>()
+  // An address typed for one company is not another's. The message can stay,
+  // but a question already open was about the old one.
+  const [companyId, setCompanyId] = useState(app.company_id)
+  if (companyId !== app.company_id) {
+    setCompanyId(app.company_id)
+    setTyped({ ...typed, to: undefined })
+    setConfirming(false)
+  }
   const sendNow = async () => {
     if (sending) return
     setSending(true)
