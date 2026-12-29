@@ -118,6 +118,7 @@ class ApplicationSort(StrEnum):
     APPLIED_AT_ASC = "applied_at"
     LAST_ACTIVITY_DESC = "-last_activity_at"
     COMPANY_ASC = "company"
+    OWN_STEPS_FIRST = "own_steps"
 
 
 class ApplicationPage(BaseModel):

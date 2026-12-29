@@ -17,12 +17,19 @@ const COMPANY = {
   created_at: '2026-12-01T09:00:00Z',
 }
 
-function show(address: string | null, app: Partial<Application> = {}, hash = '#write') {
+function show(
+  address: string | null,
+  app: Partial<Application> = {},
+  hash = '#write',
+  resumes: unknown[] = [],
+) {
   vi.spyOn(api, 'get').mockImplementation((path) =>
     Promise.resolve(
       path === '/account'
         ? { email: 'sam@example.com', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' }
-        : { address },
+        : path === '/resumes'
+          ? resumes
+          : { address },
     ),
   )
   render(
@@ -94,6 +101,90 @@ it('also asks after you copy the message to paste it yourself', async () => {
   show('ana@rd.example', { next_action: 'WAITING' })
   fireEvent.click(await screen.findByRole('button', { name: 'Copy message' }))
   expect(await screen.findByRole('button', { name: 'I sent it' })).toBeInTheDocument()
+})
+
+const RESUMES = [
+  { id: 1, name: 'General', file_name: 'general.pdf', is_default: true },
+  { id: 2, name: 'Backend', file_name: 'backend.pdf', is_default: false },
+]
+
+it('downloads the resume you sent there, to attach it', async () => {
+  const blob = vi.spyOn(api, 'blob').mockResolvedValue(new Blob(['%PDF-']))
+  URL.createObjectURL = vi.fn(() => 'blob:x')
+  URL.revokeObjectURL = vi.fn()
+  show('ana@rd.example', { resume_id: 2 }, '#write', RESUMES)
+  expect(await screen.findByText(/backend\.pdf downloads/)).toBeInTheDocument()
+  expect(new URL(href(/Gmail/)).searchParams.get('body')).toMatch(/My resume is attached\./)
+  expect(blob).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  await waitFor(() => expect(blob).toHaveBeenCalledExactlyOnceWith('/resumes/2/file'))
+})
+
+it('sends no resume when you say so', async () => {
+  const blob = vi.spyOn(api, 'blob')
+  show('ana@rd.example', {}, '#write', RESUMES)
+  await screen.findByText(/general\.pdf downloads/)
+  fireEvent.click(screen.getByRole('combobox', { name: /Resume/ }))
+  fireEvent.click(screen.getByRole('option', { name: 'Don’t attach one' }))
+  expect(new URL(href(/Gmail/)).searchParams.get('body')).not.toMatch(/attached/)
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  expect(blob).not.toHaveBeenCalled()
+})
+
+it('keeps your edits but not a promise of a resume you turned off', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  await screen.findByText(/general\.pdf downloads/)
+  const message = screen.getByLabelText('Message') as HTMLTextAreaElement
+  fireEvent.change(message, { target: { value: message.value.replace('Hello,', 'Hi Ana,') } })
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByRole('combobox', { name: /Resume/ }))
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }))
+  }
+  choose('Don’t attach one')
+  expect(message.value).toMatch(/^Hi Ana,/)
+  expect(message.value).not.toMatch(/attached/)
+  choose('Backend')
+  expect(message.value).toMatch(/^Hi Ana,[^]*My resume is attached\.\n\nThank you,/)
+})
+
+it('mentions the resume in a message you edited before the list loaded', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  const message = screen.getByLabelText('Message') as HTMLTextAreaElement
+  fireEvent.change(message, { target: { value: 'Hi Ana,\n\nAny news?\n\nThank you,\nSam' } })
+  await screen.findByText(/general\.pdf downloads/)
+  expect(message.value).toBe('Hi Ana,\n\nAny news? My resume is attached.\n\nThank you,\nSam')
+})
+
+it('warns that no resume downloads while they are still loading', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  expect(screen.getByText(/before they load, none will download/)).toBeInTheDocument()
+  await screen.findByText(/general\.pdf downloads/)
+  expect(screen.queryByText(/before they load/)).toBeNull()
+})
+
+it('says so when your resumes don’t load, and lets you try again', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  cleanup()
+  const get = vi.mocked(api.get)
+  const answer = get.getMockImplementation()!
+  let broken = true
+  get.mockImplementation((path, options) =>
+    path === '/resumes' && broken ? Promise.reject(new Error('offline')) : answer(path, options),
+  )
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText(/Couldn’t load your resumes/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Gmail/ })).toBeInTheDocument()
+  broken = false
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText(/general\.pdf downloads/)).toBeInTheDocument()
 })
 
 it('stays closed until you want to write', () => {

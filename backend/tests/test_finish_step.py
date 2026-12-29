@@ -252,6 +252,8 @@ def test_the_list_can_show_only_what_needs_you(
     def total() -> int:
         return int(client.get("/applications", params={"needs_you": True}).json()["total"])
 
+    application.last_activity_at = datetime.now(UTC)
+    db_session.commit()
     assert total() == 0  # waiting on the company
     application.next_action = NextAction.FINISH_APPLICATION
     db_session.commit()

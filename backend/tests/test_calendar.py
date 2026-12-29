@@ -443,6 +443,58 @@ def test_an_evening_follow_up_counts_from_the_users_own_day(
     assert [event["day"] for event in events] == ["2027-01-05"]
 
 
+def test_a_due_follow_up_needs_you_until_you_send_it(
+    client: TestClient, application: Application, db_session: Session
+) -> None:
+    def needs_you() -> int:
+        return int(client.get("/applications", params={"needs_you": True}).json()["total"])
+
+    now = datetime.now(UTC)
+    # Waiting on the company, which is where every application starts.
+    assert application.next_action == NextAction.WAITING
+    application.last_activity_at = now - timedelta(days=6)
+    db_session.commit()
+    assert needs_you() == 0
+    application.last_activity_at = now - timedelta(days=7)
+    db_session.commit()
+    assert needs_you() == 1
+
+    client.patch("/preferences", json={"follow_up_after_days": 10})
+    assert needs_you() == 0
+    client.patch("/preferences", json={"follow_up_after_days": 5})
+    assert needs_you() == 1
+    client.post(f"/applications/{application.id}/followed-up")
+    assert needs_you() == 0
+    # Still no answer: time for the next one.
+    application.followed_up_at = now - timedelta(days=5)
+    db_session.commit()
+    assert needs_you() == 1
+
+
+def test_your_own_steps_come_before_due_follow_ups_on_a_full_page(
+    client: TestClient, application: Application, db_session: Session
+) -> None:
+    now = datetime.now(UTC)
+    application.next_action = NextAction.PREPARE_OA
+    application.last_activity_at = now - timedelta(days=30)
+    due = Application(
+        user_id=application.user_id,
+        company_id=application.company_id,
+        position="Newer, but only a nudge",
+        applied_at=application.applied_at,
+        next_action=NextAction.WAITING,
+        last_activity_at=now - timedelta(days=8),
+    )
+    db_session.add(due)
+    db_session.commit()
+
+    page = client.get(
+        "/applications", params={"needs_you": True, "sort": "own_steps", "page_size": 1}
+    ).json()
+    assert page["total"] == 2
+    assert [item["id"] for item in page["items"]] == [application.id]
+
+
 def test_a_follow_up_leaves_other_steps_alone(
     client: TestClient, application: Application, db_session: Session
 ) -> None:

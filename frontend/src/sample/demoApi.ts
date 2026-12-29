@@ -311,6 +311,18 @@ function setFinished(id: number, finished: boolean) {
   }
 }
 
+/** Same rule as the backend's services/follow_ups.py, on the day the samples were written for. */
+function needsTheUser(app: Application): boolean {
+  const nudge =
+    app.next_action === 'FOLLOW_UP' || (app.status === 'APPLIED' && app.next_action === 'WAITING')
+  if (!nudge) return NEEDS_YOU.includes(app.next_action)
+  const days = [app.last_activity_at, app.followed_up_at].flatMap((moment) =>
+    moment ? [toDay(new Date(moment))] : [],
+  )
+  const last = days.sort().at(-1) ?? app.applied_at
+  return toDay(addDays(parseDay(last), db.preferences.follow_up_after_days)) <= SAMPLE_TODAY
+}
+
 /** Links added in the demo, by application id. */
 const addedLinks = new Map<number, ApplicationLink[]>()
 
@@ -329,7 +341,7 @@ export const demoApi = {
         `${app.position}\n${app.company?.name ?? ''}`.toLowerCase().includes(word),
       )
     }
-    if (filters.needs_you) rows = rows.filter((app) => NEEDS_YOU.includes(app.next_action))
+    if (filters.needs_you) rows = rows.filter((app) => needsTheUser(app))
     if (filters.applied_from) rows = rows.filter((app) => app.applied_at >= filters.applied_from!)
     if (filters.applied_to) rows = rows.filter((app) => app.applied_at <= filters.applied_to!)
     rows = [...rows].sort(compareBy(filters.sort ?? '-applied_at'))
@@ -1138,6 +1150,11 @@ function compareBy(sort: NonNullable<ApplicationFilters['sort']>) {
         return a.applied_at.localeCompare(b.applied_at) || a.id - b.id
       case '-last_activity_at':
         return (b.last_activity_at ?? '').localeCompare(a.last_activity_at ?? '') || b.id - a.id
+      case 'own_steps': {
+        const nudge = (app: Application) =>
+          Number(app.next_action === 'WAITING' || app.next_action === 'FOLLOW_UP')
+        return nudge(a) - nudge(b) || compareBy('-last_activity_at')(a, b)
+      }
       case 'company':
         return (a.company?.name ?? '').localeCompare(b.company?.name ?? '') || b.id - a.id
       default:
