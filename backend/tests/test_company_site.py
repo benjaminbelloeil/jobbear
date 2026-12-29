@@ -216,7 +216,10 @@ def test_addresses_in_a_text() -> None:
 
 
 def test_a_wrong_address_does_not_hide_the_right_one() -> None:
-    text = f"careers-noreply@acme.com jobs@{'a' * 320}.acme.com talent@acme.com"
+    text = (
+        f"careers-noreply@acme.com jobs@{'a' * 320}.acme.com jobs@jobs.com@acme.com "
+        "jobs@acme.com..evil.com talent@acme.com"
+    )
     found = web({"acme.com/": text}).find("acme.com")
     assert found is not None and found.address == "talent@acme.com"
 
