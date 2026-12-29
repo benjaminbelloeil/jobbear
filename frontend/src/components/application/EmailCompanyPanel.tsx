@@ -171,7 +171,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           <p role="status">
             {resumes.isError
               ? 'Couldn’t load your resumes, so none will download with this email.'
-              : 'Loading your resumes…'}
+              : 'Loading your resumes… If you open your mailbox before they load, none will download.'}
           </p>
           {resumes.isError && (
             <button type="button" onClick={() => void resumes.refetch()} className="btn-soft">

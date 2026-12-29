@@ -147,6 +147,13 @@ it('keeps your edits but not a promise of a resume you turned off', async () => 
   expect(message.value).toMatch(/^Hi Ana,[^]*My resume is attached\.\n\nThank you,/)
 })
 
+it('warns that no resume downloads while they are still loading', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  expect(screen.getByText(/before they load, none will download/)).toBeInTheDocument()
+  await screen.findByText(/general\.pdf downloads/)
+  expect(screen.queryByText(/before they load/)).toBeNull()
+})
+
 it('says so when your resumes don’t load, and lets you try again', async () => {
   show('ana@rd.example', {}, '#write', RESUMES)
   cleanup()
@@ -165,7 +172,7 @@ it('says so when your resumes don’t load, and lets you try again', async () =>
       </MemoryRouter>
     </QueryClientProvider>,
   )
-  expect(await screen.findByText(/none will download/)).toBeInTheDocument()
+  expect(await screen.findByText(/Couldn’t load your resumes/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Gmail/ })).toBeInTheDocument()
   broken = false
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
