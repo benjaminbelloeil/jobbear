@@ -184,7 +184,11 @@ def _read(response: httpx.Response, deadline: float) -> bytes:
         body += unpacker.decompress(piece, room) if unpacker else piece[:room]
         if len(body) >= MAX_BYTES or time.monotonic() > deadline:
             break
-    return body
+    else:
+        if unpacker is None or unpacker.eof:
+            return body
+    # Cut off, maybe in the middle of an address: "jobs@acme.com" of "jobs@acme.com.evil.com".
+    return body[: max(body.rfind(end) for end in (b" ", b"\n", b"<", b">")) + 1]
 
 
 def _open_now(url: str, site: str, client: httpx.Client, lookup: Lookup, deadline: float) -> _Page:

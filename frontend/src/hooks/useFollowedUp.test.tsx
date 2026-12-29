@@ -118,3 +118,24 @@ it('drops a search for the old company when the company changes', async () => {
   })
   expect(result.current.contact.data?.address).toBeNull()
 })
+
+it('does not show the old company’s saved address after the company changes', async () => {
+  const detail = queryKeys.applications.detail(15)
+  const contact = queryKeys.applications.contact(15)
+  let answer: (saved: unknown) => void = () => {}
+  vi.spyOn(api, 'patch').mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve
+    }),
+  )
+  client.setQueryData(detail, makeApplication({ id: 15, company_id: 1 }))
+  const { result } = renderHook(() => useSaveContact(15), { wrapper })
+  act(() => result.current.mutate('ana@old.example'))
+  client.setQueryData(detail, makeApplication({ id: 15, company_id: 2 }))
+  client.setQueryData(contact, { ...CONTACT, address: 'jobs@new.example' })
+  await act(async () => {
+    answer({ ...CONTACT, address: 'ana@old.example' })
+    await wait()
+  })
+  expect(client.getQueryData(contact)).toMatchObject({ address: 'jobs@new.example' })
+})

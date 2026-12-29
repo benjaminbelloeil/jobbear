@@ -298,3 +298,22 @@ it('says so when the typed address isn’t kept, and tries again', async () => {
   await waitFor(() => expect(screen.queryByText(/didn’t keep this address/)).toBeNull())
   expect(patch).toHaveBeenCalledTimes(2)
 })
+
+it('forgets the address you typed when the company changes, but not your message', async () => {
+  show(null)
+  cleanup()
+  const page = (company_id: number) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, company_id, company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const client = new QueryClient()
+  const { rerender } = render(page(1))
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@old.example' } })
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } })
+  rerender(page(2))
+  expect(screen.getByLabelText('To')).toHaveValue('')
+  expect(screen.getByLabelText('Message')).toHaveValue('Hello')
+})

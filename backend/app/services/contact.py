@@ -129,7 +129,7 @@ def search_website(db: Session, application: Application) -> ContactRead:
         return known
     # The search takes seconds: give the connection back, so a few slow websites can't use up
     # the database's connections.
-    company_id = company.id
+    company_id, application_id = company.id, application.id
     db.commit()
     try:
         found = find_address(website)
@@ -138,14 +138,15 @@ def search_website(db: Session, application: Application) -> ContactRead:
     fresh = db.get(Company, company_id, with_for_update=True, populate_existing=True)
     if fresh is None:  # deleted meanwhile
         return ContactRead(address=None)
-    if _website(fresh) != website:  # the user corrected it meanwhile: this is the old one's
-        db.commit()
-        return find_contact(application)
-    fresh.contact_searched_at = datetime.now(UTC)
-    if found is not None and fresh.contact_email is None:  # the user may have typed one meanwhile
-        fresh.contact_email, fresh.contact_page = found.address, found.page[:1000]
+    if _website(fresh) == website:  # else the user corrected it, and this is the old one's
+        fresh.contact_searched_at = datetime.now(UTC)
+        if found is not None and fresh.contact_email is None:  # they may have typed one meanwhile
+            fresh.contact_email, fresh.contact_page = found.address, found.page[:1000]
     db.commit()
-    return find_contact(application)
+    # Read again: meanwhile the application may have moved to another company, or be gone.
+    db.expire(application)
+    current = db.get(Application, application_id)
+    return find_contact(current) if current else ContactRead(address=None)
 
 
 def save_contact(db: Session, application: Application, address: str) -> ContactRead:

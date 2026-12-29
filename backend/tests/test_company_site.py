@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.integrations.company_site import (
+    MAX_BYTES,
     SiteAddress,
     SiteRefusedError,
     addresses_in,
@@ -352,3 +353,15 @@ def test_a_slow_answer_counts_toward_the_time_limit(monkeypatch: pytest.MonkeyPa
     assert time.monotonic() - started < 0.7
     # What was found before the time ran out still counts.
     assert found == SiteAddress("info@acme.com", "https://acme.com/")
+
+
+@pytest.mark.parametrize("packed", [False, True])
+def test_an_address_cut_off_by_the_size_limit_is_not_used(packed: bool) -> None:
+    start = b"jobs@acme.com"
+    page = b" " * (MAX_BYTES - len(start)) + start + b".evil.com"
+    headers = {**HTML, "content-encoding": "gzip"} if packed else HTML
+    body = Body(gzip.compress(page) if packed else page)
+    assert (
+        web({"acme.com/": httpx.Response(200, headers=headers, stream=body)}).find("acme.com")
+        is None
+    )
