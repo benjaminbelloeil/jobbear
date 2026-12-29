@@ -87,8 +87,8 @@ def _title_with_place(job: _Job, wanted: str) -> bool:
     """The title with only the job's own place added: "Engineer - México Only", in Mexico."""
     title, start = (_words(text) for text in (job.title, wanted))
     added = {_SHORT_PLACES.get(word, word) for word in title[len(start) :]}
-    places = _place_words(job.places) - _PLACE_FILLER
-    return bool(start and added & places) and (
+    places = _place_words(job.places)
+    return bool(start and added & (places - _PLACE_FILLER)) and (
         title[: len(start)] == start and added <= places | _WORK_MODES | {"only", "solo"}
     )
 
