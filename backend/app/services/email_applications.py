@@ -475,13 +475,34 @@ _NOT_DONE_YET = re.compile(
     r"|si|cuando|despu[eé]s|una vez|no)\b|n't\b",
     re.IGNORECASE,
 )
-# Something else to do in the same email: then it is still the user's turn.
-_MORE_TO_DO = re.compile(
-    r"\b(?:please|next|now|still|need to|have to|must|invite you to|por favor|debes)\b[^.!?]*?"
-    r"\b(?:complete|finish|take|start|schedule|book|submit|completa|agenda|realiza)\b[^.!?]*?"
-    rf"\b(?:{_STEP}|call|llamada)\b",
-    re.IGNORECASE,
+# Something else to do in the same email: then it is still the user's turn. Three things said in
+# this order: "please ... schedule ... interview".
+_MORE_TO_DO = tuple(
+    re.compile(rf"\b(?:{words})\b", re.IGNORECASE)
+    for words in (
+        "please|next|now|still|need to|have to|must|invite you to|por favor|debes",
+        "complete|finish|take|start|schedule|book|submit|completa|agenda|realiza",
+        rf"{_STEP}|call|llamada",
+    )
 )
+
+
+def _asks_for_more(sentence: str) -> bool:
+    """True if one part of the sentence, between ". ! ?", has all of _MORE_TO_DO in order.
+
+    Three searches, each from where the last one ended, read the text once. As a single regex
+    it tried every combination of the three.
+    """
+    for part in re.split(r"[.!?]", sentence):
+        position = 0
+        for words in _MORE_TO_DO:
+            found = words.search(part, position)
+            if found is None:
+                break
+            position = found.end()
+        else:
+            return True
+    return False
 
 
 def is_step_done(email: Email) -> bool:
@@ -494,7 +515,7 @@ def is_step_done(email: Email) -> bool:
     return any(
         _DONE_WORDS.search(sentence) and not _NOT_DONE_YET.search(sentence)
         for sentence in sentences
-    ) and not any(_MORE_TO_DO.search(sentence) for sentence in sentences)
+    ) and not any(map(_asks_for_more, sentences))
 
 
 def note_done(db: Session, email: Email, application: Application) -> None:
