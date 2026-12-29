@@ -1,0 +1,30 @@
+name: Release source
+
+# main is production: Railway and Cloudflare deploy every commit on it. This check fails a pull
+# request into main unless it comes from this repository's `dev` branch or a `hotfix/*` branch.
+# GitHub's branch rules can't say "only from this branch", so a required check does it.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  release-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only dev or hotfix/* may go to main
+        # Branch names are written by whoever opens the pull request. Passing them as
+        # environment variables keeps them as text, so a crafted name can't run as a command.
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [[ "$HEAD_REPO" == "$GITHUB_REPOSITORY" && ( "$HEAD_REF" == "dev" || "$HEAD_REF" == hotfix/* ) ]]; then
+            echo "OK: this branch may be released to main."
+          else
+            echo "::error::Pull requests go to dev. Change this pull request's base branch from main to dev."
+            exit 1
+          fi
