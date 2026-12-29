@@ -1,14 +1,17 @@
 """Finding who to write to when no email says: the posting, the website, and the user."""
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.integrations.company_site import SiteAddress, SiteRefusedError
 from app.models import Application, Company, Email, User
 from app.services import contact
+from app.services.ownership import get_owned
 
 
 @pytest.fixture
@@ -166,6 +169,48 @@ def test_another_website_forgets_what_the_old_one_said(
     client.patch(company, json={"website": "https://nimbus.test"})
     assert client.get(url).json()["address"] is None
     assert client.get(url).json()["can_search"] is True
+
+
+def test_a_result_for_the_old_website_is_dropped(
+    client: TestClient,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def find(website: str) -> SiteAddress | None:
+        # The user corrects the website while the old one is being searched.
+        client.patch(f"/companies/{application.company_id}", json={"website": "nimbus.test"})
+        return SiteAddress("careers@nimbus.example", "https://nimbus.example/careers")
+
+    monkeypatch.setattr(contact, "find_address", find)
+    body = client.post(f"/applications/{application.id}/contact/search").json()
+    assert (body["address"], body["can_search"]) == (None, True)
+    db_session.refresh(application.company)
+    assert application.company.contact_searched_at is None
+
+
+def test_an_address_typed_during_a_website_change_is_kept(
+    client: TestClient,
+    db_session: Session,
+    application: Application,
+    searched: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.post(f"/applications/{application.id}/contact/search")
+    real = get_owned
+
+    def get_then_someone_types(*args: Any) -> Any:
+        row = real(*args)
+        # Another request saves an address after this one has read the company.
+        db_session.execute(
+            text("UPDATE companies SET contact_email = 'ana@nimbus.example', contact_page = NULL")
+        )
+        return row
+
+    monkeypatch.setattr("app.api.companies.get_owned", get_then_someone_types)
+    client.patch(f"/companies/{application.company_id}", json={"website": "https://nimbus.test"})
+    body = client.get(f"/applications/{application.id}/contact").json()
+    assert (body["address"], body["source"]) == ("ana@nimbus.example", "SAVED")
 
 
 def test_only_a_real_address_and_only_your_own(

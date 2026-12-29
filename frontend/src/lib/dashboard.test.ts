@@ -149,10 +149,30 @@ describe('needsYouFrom', () => {
   })
 })
 
-it('comingUpSpot fills the space under the shorter card', () => {
-  expect(comingUpSpot(5, 2)).toBe('right')
-  expect(comingUpSpot(1, 4)).toBe('left')
-  expect(comingUpSpot(1, 2)).toBe('below')
+describe('comingUpSpot', () => {
+  it('takes the place of an empty Going quiet card, as tall as Needs you', () => {
+    // One step this week and two follow-ups: the dashboard that had a gap on 2026-12-29.
+    expect(comingUpSpot([1, 2], 0, 10)).toEqual({ spot: 'instead', rows: 4 })
+  })
+
+  it('keeps the Going quiet card when there are too few dates to fill its place', () => {
+    expect(comingUpSpot([1, 2], 0, 0).spot).toBe('right')
+  })
+
+  it('goes under the shorter card when that evens them out', () => {
+    expect(comingUpSpot([6], 1, 10)).toEqual({ spot: 'right', rows: 4 })
+    expect(comingUpSpot([], 5, 10)).toEqual({ spot: 'left', rows: 2 })
+  })
+
+  it('goes across both when they are about as tall', () => {
+    expect(comingUpSpot([2], 2, 10)).toEqual({ spot: 'below', rows: 4 })
+    expect(comingUpSpot([], 0, 10)).toEqual({ spot: 'below', rows: 4 })
+    expect(comingUpSpot([1], 0, 10)).toEqual({ spot: 'below', rows: 4 })
+  })
+
+  it('never asks for more dates than there are', () => {
+    expect(comingUpSpot([2], 2, 1).rows).toBe(1)
+  })
 })
 
 it('goingQuietFrom keeps APPLIED only, longest silence first', () => {

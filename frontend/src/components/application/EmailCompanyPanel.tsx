@@ -157,9 +157,13 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       ? 'Couldn’t look up the address. You can type it.'
       : contact.isSearching
         ? `Looking for an address on ${company}’s website…`
-        : contact.data?.address
-          ? FOUND_IN[contact.data.source ?? 'EMAIL']
-          : `JobBear found no address for ${company}. Type one, and it’s kept for next time.`
+        : !found
+          ? `JobBear found no address for ${company}. Type one, and it’s kept for next time.`
+          : draft.to === found
+            ? FOUND_IN[contact.data?.source ?? 'EMAIL']
+            : draft.to
+              ? 'The address you typed. It’s kept for next time once you open your mailbox.'
+              : 'Type an address to write to.'
 
   if (outcome?.state === 'sent') {
     return (
@@ -196,7 +200,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       />
       <p id={`${id}-hint`} role="status" className="mt-1.5 min-h-5 text-sm text-bark-500">
         {hint}
-        {found && contact.data?.page && (
+        {found && draft.to === found && contact.data?.page && (
           <>
             {' '}
             <a
@@ -211,6 +215,18 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           </>
         )}
       </p>
+      <div role="alert" className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+        {saveContact.isError && saveContact.variables === draft.to && (
+          <>
+            <p className="text-sm font-medium text-berry">
+              JobBear didn’t keep this address for next time. You can still send your email.
+            </p>
+            <button type="button" onClick={() => saveContact.mutate(draft.to)} className="btn-soft">
+              Try again
+            </button>
+          </>
+        )}
+      </div>
       <label htmlFor={`${id}-subject`} className="mt-3 block label">
         Subject
       </label>

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 
+import { groupsOf, isToday } from '../lib/needsYouGroups'
 import Icon, { type IconName } from './Icon'
 
 export interface NeedsYouItem {
@@ -15,9 +16,6 @@ export interface NeedsYouItem {
   /** A follow-up: the row opens the application with the email ready to write. */
   writeEmail?: boolean
 }
-
-/** Older than this, a step is filed under "Earlier" instead of "This week". */
-const THIS_WEEK_DAYS = 7
 
 // Each tone is a kind of task, shown by its icon: honey = a scheduled interview,
 // heather = an assessment, pine = a decision, berry = an application to finish, bark = a nudge you send.
@@ -76,8 +74,6 @@ function Row({ item, index }: { item: NeedsYouItem; index: number }) {
   )
 }
 
-const isToday = (item: NeedsYouItem) => item.when.toLowerCase() === 'today'
-
 /**
  * The short list of things to do next. Your own steps come first: anything due today in its own
  * honey block, then the rest, most recent first, split into "This week" and "Earlier".
@@ -91,13 +87,7 @@ export default function NeedsYouList({
   /** This server can send email: the follow-ups get a link to send them together. */
   canSend?: boolean
 }) {
-  const followUps = items.filter((item) => item.writeEmail)
-  const steps = items.filter((item) => !item.writeEmail)
-  const today = steps.filter(isToday)
-  const rest = steps.filter((item) => !isToday(item))
-  // Honest headings: a step waiting since August is not "later this week".
-  const thisWeek = rest.filter((item) => (item.daysWaiting ?? 0) <= THIS_WEEK_DAYS)
-  const earlier = rest.filter((item) => (item.daysWaiting ?? 0) > THIS_WEEK_DAYS)
+  const { today, thisWeek, earlier, followUps } = groupsOf(items)
 
   return (
     <div className="space-y-4">
@@ -161,7 +151,7 @@ export default function NeedsYouList({
           </div>
           <ol className="list-in -mx-2 mt-1 space-y-1">
             {followUps.map((item, index) => (
-              <Row key={item.id} item={item} index={steps.length + index} />
+              <Row key={item.id} item={item} index={items.length - followUps.length + index} />
             ))}
           </ol>
         </section>

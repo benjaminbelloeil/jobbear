@@ -61,6 +61,8 @@ def update_company(
             status_code=404,
             detail=f"Company with id '{company_id}' not found.",
         )
+    # Locked and read again: an address the user is saving right now must not be cleared below.
+    db.refresh(db_company, with_for_update=True)
     changes = payload.model_dump(exclude_unset=True)
     if "name" in changes and changes["name"] is None:
         raise HTTPException(

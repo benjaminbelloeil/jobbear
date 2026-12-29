@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { makeApplication } from '../test/fixtures'
-import { useApplication } from './useApplications'
-import { useFollowedUp, useUpdateApplication } from './useMutations'
+import { useApplication, useApplicationContact } from './useApplications'
+import { useFollowedUp, useSaveContact, useUpdateApplication } from './useMutations'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -46,4 +46,75 @@ it('looks for the address again when the company changes', async () => {
   const { result } = renderHook(() => useUpdateApplication(1), { wrapper })
   await act(() => result.current.mutateAsync({ company_id: 2 }))
   expect(client.getQueryState(contact)?.isInvalidated).toBe(true)
+})
+
+const CONTACT = { address: null, source: null, page: null, can_search: false }
+const wait = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+it('keeps the address you saved when an older read answers late', async () => {
+  let answer: (contact: unknown) => void = () => {}
+  vi.spyOn(api, 'get').mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve
+    }),
+  )
+  vi.spyOn(api, 'patch').mockResolvedValue({ ...CONTACT, address: 'ana@rd.example' })
+  const { result } = renderHook(
+    () => ({ contact: useApplicationContact(11), save: useSaveContact(11) }),
+    { wrapper },
+  )
+  await act(() => result.current.save.mutateAsync('ana@rd.example'))
+  await act(async () => {
+    answer(CONTACT)
+    await wait()
+  })
+  expect(result.current.contact.data?.address).toBe('ana@rd.example')
+})
+
+it('tells the company’s other applications about the address you saved', async () => {
+  vi.spyOn(api, 'patch').mockResolvedValue({ ...CONTACT, address: 'ana@rd.example' })
+  client.setQueryData(queryKeys.applications.contact(12), CONTACT)
+  client.setQueryData(queryKeys.applications.contact(13), CONTACT)
+  const { result } = renderHook(() => useSaveContact(12), { wrapper })
+  await act(() => result.current.mutateAsync('ana@rd.example'))
+  const invalidated = (id: number) =>
+    client.getQueryState(queryKeys.applications.contact(id))?.isInvalidated
+  expect([invalidated(12), invalidated(13)]).toEqual([false, true])
+})
+
+it('drops a search for the old company when the company changes', async () => {
+  const contact = queryKeys.applications.contact(14)
+  let answer: (contact: unknown) => void = () => {}
+  let company = 1
+  vi.spyOn(api, 'get').mockImplementation(() =>
+    Promise.resolve({ ...CONTACT, can_search: company === 1 }),
+  )
+  // Like the real client, a cancelled request fails instead of answering.
+  vi.spyOn(api, 'post').mockImplementation(
+    (_path, _body, options) =>
+      new Promise((resolve, reject) => {
+        answer = resolve
+        options?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      }),
+  )
+  vi.spyOn(api, 'patch').mockImplementation(() => {
+    company = 2
+    return Promise.resolve(makeApplication({ id: 14 }))
+  })
+  const { result } = renderHook(
+    () => ({ contact: useApplicationContact(14), update: useUpdateApplication(14) }),
+    { wrapper },
+  )
+  await waitFor(() => expect(result.current.contact.isSearching).toBe(true))
+  // Known by other means meanwhile, so the search is no longer wanted but still running.
+  await act(async () => {
+    client.setQueryData(contact, CONTACT)
+    await wait()
+  })
+  await act(() => result.current.update.mutateAsync({ company_id: 2 }))
+  await act(async () => {
+    answer({ ...CONTACT, address: 'jobs@old.example' })
+    await wait()
+  })
+  expect(result.current.contact.data?.address).toBeNull()
 })

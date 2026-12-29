@@ -264,3 +264,37 @@ it('sends it from your Gmail after you confirm', async () => {
   expect(post).toHaveBeenCalledOnce()
   expect(post.mock.calls[0]![1]).toMatchObject({ to: 'ana@rd.example', follow_up: false })
 })
+
+it('says where an address is from only while it is that address', async () => {
+  show('careers@rd.example', {}, '#write', [], {
+    source: 'WEBSITE',
+    page: 'https://rd.example/careers',
+  })
+  expect(await screen.findByText(/From the company’s website/)).toBeVisible()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@rd.example' } })
+  expect(screen.queryByText(/From the company’s website/)).toBeNull()
+  expect(screen.queryByRole('link', { name: /See the page/ })).toBeNull()
+  expect(screen.getByText(/The address you typed/)).toBeVisible()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } })
+  expect(screen.getByText('Type an address to write to.')).toBeVisible()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'careers@rd.example' } })
+  expect(screen.getByText(/From the company’s website/)).toBeVisible()
+})
+
+it('says so when the typed address isn’t kept, and tries again', async () => {
+  const patch = vi.spyOn(api, 'patch').mockRejectedValueOnce(new Error('offline'))
+  show(null)
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@rd.example' } })
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  expect(await screen.findByText(/didn’t keep this address/)).toBeVisible()
+  expect(screen.getByRole('link', { name: /Gmail/ })).toBeVisible()
+  patch.mockResolvedValueOnce({
+    address: 'ana@rd.example',
+    source: 'SAVED',
+    page: null,
+    can_search: false,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(screen.queryByText(/didn’t keep this address/)).toBeNull())
+  expect(patch).toHaveBeenCalledTimes(2)
+})

@@ -68,7 +68,7 @@ def show(model: str, report: Report) -> None:
     for title, answers in (
         ("Wrong change (a status would change without asking)", report.wrong_changes),
         ("Missed news (nobody would be told)", report.missed_news),
-        ("Other mistakes (unsure, or nothing would change)", report.other_mistakes),
+        ("Other mistakes (unsure, or no status would change)", report.other_mistakes),
     ):
         if answers:
             print(f"  {title}:")
