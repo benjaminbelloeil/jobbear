@@ -36,7 +36,7 @@ lines of recruiter emails go to your AI provider for classification.
 ## 1. Download and configure
 
 ```bash
-git clone https://github.com/benjaminbelloeil/jobbear.git
+git clone --branch main https://github.com/benjaminbelloeil/jobbear.git
 cd jobbear
 cp .env.example .env
 ```

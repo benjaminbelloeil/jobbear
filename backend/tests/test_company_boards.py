@@ -96,6 +96,15 @@ def test_the_title_as_written_wins_over_one_with_the_place() -> None:
     assert find(row(), row("Product Engineer - México Only", shortcode="B111111111")) == LINK
 
 
+def test_a_city_after_the_title_is_the_jobs_own_place() -> None:
+    """Metaview lists one job twice: "... (San Francisco)" and "... (London)"."""
+    here = row("Product Engineer (San Francisco)", "United States", city="San Francisco")
+    there = row("Product Engineer (London)", "UK", city="London", shortcode="B111111111")
+    assert find(here, there, place="San Francisco, CA") == LINK
+    # "San" alone is no place: this title is for another city.
+    assert find(here | {"title": "Product Engineer (San Diego)"}, place="San Francisco") is None
+
+
 def test_the_city_decides_between_two_places_in_one_state() -> None:
     """Twitch had one title open in San Francisco, CA and in Irvine, CA."""
     here = row(country="CA", city="Irvine")
