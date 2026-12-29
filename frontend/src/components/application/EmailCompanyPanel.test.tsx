@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api } from '../../api/client'
+import { queryKeys } from '../../api/queryKeys'
 import { makeApplication } from '../../test/fixtures'
 import type { Application } from '../../types'
 import EmailCompanyPanel from './EmailCompanyPanel'
@@ -22,6 +23,7 @@ function show(
   app: Partial<Application> = {},
   hash = '#write',
   resumes: unknown[] = [],
+  contact: object = {},
 ) {
   vi.spyOn(api, 'get').mockImplementation((path) =>
     Promise.resolve(
@@ -29,7 +31,13 @@ function show(
         ? { email: 'sam@example.com', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' }
         : path === '/resumes'
           ? resumes
-          : { address },
+          : {
+              address,
+              source: address ? 'EMAIL' : null,
+              page: null,
+              can_search: false,
+              ...contact,
+            },
     ),
   )
   render(
@@ -74,7 +82,7 @@ it('opens a ready follow-up in Gmail, Outlook or the mail app', async () => {
 
 it('lets you type the address when no email has one', async () => {
   show(null)
-  expect(await screen.findByText(/hasn’t seen an address/)).toBeInTheDocument()
+  expect(await screen.findByText(/found no address/)).toBeInTheDocument()
   // Typed text stays an address: it can't add a copy to someone else.
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a@b.example?cc=x@y.example' } })
   expect(href(/mail app/)).toMatch(/^mailto:a@b\.example%3Fcc%3Dx@y\.example\?subject=/)
@@ -192,4 +200,123 @@ it('stays closed until you want to write', () => {
   expect(screen.queryByLabelText('Message')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Write email' }))
   expect(screen.getByLabelText('Message')).toBeInTheDocument()
+})
+
+it('searches the company’s website when no address is known', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    address: 'careers@rd.example',
+    source: 'WEBSITE',
+    page: 'https://rd.example/careers',
+    can_search: false,
+  })
+  show(null, {}, '#write', [], { can_search: true })
+  expect(await screen.findByText(/Looking for an address on R&D Labs’s website/)).toBeVisible()
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('careers@rd.example'))
+  expect(href(/See the page/)).toBe('https://rd.example/careers')
+  expect(post).toHaveBeenCalledOnce()
+})
+
+it('asks you when the search fails', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(new Error('offline'))
+  show(null, {}, '#write', [], { can_search: true })
+  expect(await screen.findByText(/You can type it/)).toBeVisible()
+})
+
+it('keeps the address you typed once you open your mailbox', async () => {
+  const patch = vi.spyOn(api, 'patch').mockResolvedValue({
+    address: 'ana@rd.example',
+    source: 'SAVED',
+    page: null,
+    can_search: false,
+  })
+  show(null)
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'not an address' } })
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  expect(patch).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@rd.example' } })
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  await waitFor(() =>
+    expect(patch).toHaveBeenCalledWith('/applications/1/contact', { address: 'ana@rd.example' }),
+  )
+})
+
+it('says where an address is from only while it is that address', async () => {
+  show('careers@rd.example', {}, '#write', [], {
+    source: 'WEBSITE',
+    page: 'https://rd.example/careers',
+  })
+  expect(await screen.findByText(/From the company’s website/)).toBeVisible()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@rd.example' } })
+  expect(screen.queryByText(/From the company’s website/)).toBeNull()
+  expect(screen.queryByRole('link', { name: /See the page/ })).toBeNull()
+  expect(screen.getByText(/The address you typed/)).toBeVisible()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } })
+  expect(screen.getByText('Type an address to write to.')).toBeVisible()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'careers@rd.example' } })
+  expect(screen.getByText(/From the company’s website/)).toBeVisible()
+})
+
+it('says so when the typed address isn’t kept, and tries again', async () => {
+  const patch = vi.spyOn(api, 'patch').mockRejectedValueOnce(new Error('offline'))
+  show(null)
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@rd.example' } })
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  expect(await screen.findByText(/didn’t keep this address/)).toBeVisible()
+  expect(screen.getByRole('link', { name: /Gmail/ })).toBeVisible()
+  patch.mockResolvedValueOnce({
+    address: 'ana@rd.example',
+    source: 'SAVED',
+    page: null,
+    can_search: false,
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(screen.queryByText(/didn’t keep this address/)).toBeNull())
+  expect(patch).toHaveBeenCalledTimes(2)
+})
+
+it('forgets the address you typed when the company changes, but not your message', async () => {
+  show(null)
+  cleanup()
+  const page = (company_id: number) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, company_id, company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const client = new QueryClient()
+  const { rerender } = render(page(1))
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@old.example' } })
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } })
+  rerender(page(2))
+  expect(screen.getByLabelText('To')).toHaveValue('')
+  expect(screen.getByLabelText('Message')).toHaveValue('Hello')
+})
+
+it('forgets the typed address when the company and the resume change together', async () => {
+  show(null, {}, '#write', [])
+  cleanup()
+  const client = new QueryClient()
+  const resume = { id: 3, name: 'Old', file_name: 'old.pdf', is_default: false }
+  client.setQueryData(queryKeys.resumes.all, [resume])
+  const page = (company_id: number, resume_id: number | null) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel
+          app={makeApplication({ id: 1, company_id, resume_id, company: COMPANY })}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  vi.mocked(api.get).mockImplementation((path) =>
+    path === '/resumes' ? Promise.resolve([resume]) : new Promise(() => {}),
+  )
+  const { rerender } = render(page(1, resume.id))
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@old.example' } })
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'Hello.\n\nMy resume is attached.' },
+  })
+  rerender(page(2, null))
+  expect(screen.getByLabelText('To')).toHaveValue('')
+  expect(screen.getByLabelText('Message')).toHaveValue('Hello.')
 })

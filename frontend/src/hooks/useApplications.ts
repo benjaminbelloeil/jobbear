@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
 import { normalizeFilters, queryKeys } from '../api/queryKeys'
@@ -81,15 +81,39 @@ export function useApplicationLinks(id: number) {
   })
 }
 
-/** GET /applications/{id}/contact: the address to write to, found in its emails. */
+/**
+ * GET /applications/{id}/contact: the address to write to. When none is known, the company's
+ * website is searched right after (POST .../search, some seconds) and its answer takes over.
+ */
 export function useApplicationContact(id: number) {
-  return useQuery({
+  const queryClient = useQueryClient()
+  const contact = useQuery({
     queryKey: queryKeys.applications.contact(id),
     ...fromApiOrDemo(
       (signal) => api.get<ApplicationContact>(`/applications/${id}/contact`, { signal }),
       () => demoApi.contact(id),
     ),
   })
+  const search = useQuery({
+    queryKey: [...queryKeys.applications.contact(id), 'search'],
+    queryFn: async ({ signal }) => {
+      const found = await api.post<ApplicationContact>(
+        `/applications/${id}/contact/search`,
+        undefined,
+        { signal },
+      )
+      queryClient.setQueryData(queryKeys.applications.contact(id), found)
+      return found
+    },
+    enabled: contact.data?.can_search === true,
+    retry: false,
+  })
+  return {
+    data: contact.data,
+    isPending: contact.isPending,
+    isSearching: search.isFetching,
+    isError: contact.isError || (contact.data?.can_search === true && search.isError),
+  }
 }
 
 /** GET /companies, for the company filter and the new-application form. */

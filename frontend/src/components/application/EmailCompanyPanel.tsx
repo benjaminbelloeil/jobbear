@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useCopy } from '../../hooks/useCopy'
-import { useFollowedUp } from '../../hooks/useMutations'
+import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
 import {
@@ -24,6 +24,13 @@ import Panel from '../Panel'
 const WRITE = '#write'
 /** Longer drafts make links that some mail apps cut off. */
 const MAX_MESSAGE = 1500
+
+const FOUND_IN = {
+  EMAIL: 'From the emails about this application. Check it before you send.',
+  SAVED: 'The address you used for this company before.',
+  POSTING: 'From the job description. Check it before you send.',
+  WEBSITE: 'From the company’s website. Check it before you send.',
+}
 
 /** Write to the company from here, and send it from your own mailbox. */
 export default function EmailCompanyPanel({ app }: { app: Application }) {
@@ -76,9 +83,16 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const contact = useApplicationContact(app.id)
   const account = useAccount()
   const followedUp = useFollowedUp(app.id)
+  const saveContact = useSaveContact(app.id)
   const { copied, copy } = useCopy()
   // Only what the user changed: the address and their name may arrive after the form is shown.
   const [typed, setTyped] = useState<{ to?: string; subject?: string; body?: string }>({})
+  // An address typed for one company is not another's. The message can stay.
+  const [companyId, setCompanyId] = useState(app.company_id)
+  if (companyId !== app.company_id) {
+    setCompanyId(app.company_id)
+    setTyped((now) => ({ ...now, to: undefined }))
+  }
   // Opened in a mailbox, or copied to paste into one: the user may have sent it.
   const [opened, setOpened] = useState(false)
 
@@ -98,12 +112,18 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [wasAttached, setWasAttached] = useState(attached)
   if (attached !== wasAttached) {
     setWasAttached(attached)
-    if (typed.body !== undefined) {
-      setTyped({ ...typed, body: mentionResume(typed.body, attached) })
-    }
+    setTyped((now) =>
+      now.body === undefined ? now : { ...now, body: mentionResume(now.body, attached) },
+    )
+  }
+  const to = useRef<HTMLInputElement>(null)
+  const written = () => {
+    setOpened(true)
+    // Kept for the company, so the next email there doesn't ask again.
+    if (draft.to && draft.to !== found && to.current?.validity.valid) saveContact.mutate(draft.to)
   }
   const openMailbox = () => {
-    setOpened(true)
+    written()
     if (resume) download.mutate(resume)
   }
 
@@ -122,9 +142,15 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     ? ''
     : contact.isError
       ? 'Couldn’t look up the address. You can type it.'
-      : found
-        ? 'From the emails about this application. Check it before you send.'
-        : `JobBear hasn’t seen an address for ${company}. Try the job posting or their website.`
+      : contact.isSearching
+        ? `Looking for an address on ${company}’s website…`
+        : !found
+          ? `JobBear found no address for ${company}. Type one, and it’s kept for next time.`
+          : draft.to === found
+            ? FOUND_IN[contact.data?.source ?? 'EMAIL']
+            : draft.to
+              ? 'The address you typed. It’s kept for next time once you open your mailbox.'
+              : 'Type an address to write to.'
 
   return (
     <div>
@@ -132,6 +158,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         To
       </label>
       <input
+        ref={to}
         id={`${id}-to`}
         type="email"
         autoFocus
@@ -145,7 +172,33 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       />
       <p id={`${id}-hint`} role="status" className="mt-1.5 min-h-5 text-sm text-bark-500">
         {hint}
+        {found && draft.to === found && contact.data?.page && (
+          <>
+            {' '}
+            <a
+              href={contact.data.page}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-bark"
+            >
+              See the page
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </>
+        )}
       </p>
+      <div role="alert" className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+        {saveContact.isError && saveContact.variables === draft.to && (
+          <>
+            <p className="text-sm font-medium text-berry">
+              JobBear didn’t keep this address for next time. You can still send your email.
+            </p>
+            <button type="button" onClick={() => saveContact.mutate(draft.to)} className="btn-soft">
+              Try again
+            </button>
+          </>
+        )}
+      </div>
       <label htmlFor={`${id}-subject`} className="mt-3 block label">
         Subject
       </label>
@@ -248,7 +301,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           type="button"
           onClick={() => {
             void copy('message', draft.body)
-            setOpened(true)
+            written()
           }}
           className="btn-ghost"
         >

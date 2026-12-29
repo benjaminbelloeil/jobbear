@@ -2,7 +2,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.models.enums import ApplicationSource, ApplicationStatus, NextAction
 from app.schemas.company import CompanyRead
@@ -102,10 +102,28 @@ class ApplicationDetail(ApplicationRead):
     posting_source_url: str | None
 
 
+class ContactSource(StrEnum):
+    EMAIL = "EMAIL"  # someone at the company wrote from it
+    SAVED = "SAVED"  # the user typed it
+    POSTING = "POSTING"
+    WEBSITE = "WEBSITE"
+
+
 class ContactRead(BaseModel):
-    """Who to write to about an application. None when its emails name nobody to answer to."""
+    """Who to write to about an application, and how JobBear knows."""
 
     address: str | None
+    source: ContactSource | None = None
+    # The page of the company's website that has it.
+    page: str | None = None
+    # No address yet, but there is a website to search: POST /applications/{id}/contact/search.
+    can_search: bool = False
+
+
+class ContactUpdate(BaseModel):
+    """The address the user typed. It is kept for the whole company."""
+
+    address: EmailStr = Field(max_length=320)
 
 
 class StatusChangeRequest(BaseModel):
