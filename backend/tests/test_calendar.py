@@ -443,6 +443,34 @@ def test_an_evening_follow_up_counts_from_the_users_own_day(
     assert [event["day"] for event in events] == ["2027-01-05"]
 
 
+def test_a_due_follow_up_needs_you_until_you_send_it(
+    client: TestClient, application: Application, db_session: Session
+) -> None:
+    def needs_you() -> int:
+        return int(client.get("/applications", params={"needs_you": True}).json()["total"])
+
+    now = datetime.now(UTC)
+    # Waiting on the company, which is where every application starts.
+    assert application.next_action == NextAction.WAITING
+    application.last_activity_at = now - timedelta(days=6)
+    db_session.commit()
+    assert needs_you() == 0
+    application.last_activity_at = now - timedelta(days=7)
+    db_session.commit()
+    assert needs_you() == 1
+
+    client.patch("/preferences", json={"follow_up_after_days": 10})
+    assert needs_you() == 0
+    client.patch("/preferences", json={"follow_up_after_days": 5})
+    assert needs_you() == 1
+    client.post(f"/applications/{application.id}/followed-up")
+    assert needs_you() == 0
+    # Still no answer: time for the next one.
+    application.followed_up_at = now - timedelta(days=5)
+    db_session.commit()
+    assert needs_you() == 1
+
+
 def test_a_follow_up_leaves_other_steps_alone(
     client: TestClient, application: Application, db_session: Session
 ) -> None:

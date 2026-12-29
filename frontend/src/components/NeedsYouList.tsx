@@ -12,6 +12,8 @@ export interface NeedsYouItem {
   tone: 'honey' | 'pine' | 'heather' | 'berry' | 'bark'
   /** Days since the step became yours. Decides the group: this week, or earlier. */
   daysWaiting?: number
+  /** A follow-up: the row opens the application with the email ready to write. */
+  writeEmail?: boolean
 }
 
 /** Older than this, a step is filed under "Earlier" instead of "This week". */
@@ -33,7 +35,7 @@ function Row({ item, index }: { item: NeedsYouItem; index: number }) {
   return (
     <li style={{ '--i': index } as React.CSSProperties}>
       <Link
-        to={`/applications/${item.applicationId}`}
+        to={`/applications/${item.applicationId}${item.writeEmail ? '#write' : ''}`}
         className={`group flex items-center gap-3.5 rounded-control px-2 py-2.5 transition-colors duration-150 ${
           today ? 'hover:bg-honey-50' : 'hover:bg-white'
         }`}

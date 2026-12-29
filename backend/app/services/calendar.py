@@ -38,11 +38,11 @@ from app.models import (
     EmailClassification,
     NextAction,
 )
-from app.models.preferences import Preferences
 from app.schemas.calendar import CalendarItem, CalendarQuestion, CalendarRead, CurrentTime
 from app.services.email_applications import is_unfinished, known_sender
 from app.services.email_links import event_link
-from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
+from app.services.follow_ups import WAITING_FOR_REPLY, follow_up_day
+from app.services.user_settings import user_zone
 
 logger = logging.getLogger(__name__)
 
@@ -401,42 +401,14 @@ def _to_finish(db: Session, user_id: int, today: date) -> list[CalendarItem]:
 
 
 def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
-    """The day each quiet application reaches the user's own "follow up after" setting.
-
-    Counted from the last thing that happened, the user's own follow-up included, on the day it
-    was for the user: an evening in America is already tomorrow in UTC.
-    """
-    zone = user_zone(db, user_id)
-
-    def last_move(app: Application) -> date:
-        moments = [
-            m.astimezone(zone).date() for m in (app.last_activity_at, app.followed_up_at) if m
-        ]
-        return max(moments, default=app.applied_at)
-
-    chosen = db.scalar(
-        select(Preferences.follow_up_after_days).where(Preferences.user_id == user_id)
-    )
-    quiet_days = timedelta(days=chosen or FOLLOW_UP_AFTER_DAYS)
-    waiting = db.scalars(
-        select(Application)
-        .where(
-            Application.user_id == user_id,
-            Application.status == ApplicationStatus.APPLIED,
-            # Anything else is a next step the user picked instead of waiting.
-            Application.next_action.in_((NextAction.WAITING, NextAction.FOLLOW_UP)),
-        )
+    """Every application still waiting for an answer, on the day to follow up."""
+    waiting = db.execute(
+        select(Application, follow_up_day(db, user_id))
+        .where(Application.user_id == user_id, WAITING_FOR_REPLY)
         .options(joinedload(Application.company))
         .order_by(Application.id)
     )
-    return [
-        _worked_out(
-            app,
-            "FOLLOW_UP",
-            last_move(app) + quiet_days,
-        )
-        for app in waiting
-    ]
+    return [_worked_out(app, "FOLLOW_UP", day) for app, day in waiting]
 
 
 # --- The user's answers ---

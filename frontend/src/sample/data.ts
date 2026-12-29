@@ -177,6 +177,7 @@ export const sampleNeedsYou: {
   what: string
   when: string
   tone: NeedsYouTone
+  writeEmail?: boolean
 }[] = [
   {
     id: 4,
@@ -186,6 +187,7 @@ export const sampleNeedsYou: {
     what: 'no reply in 17 days',
     when: 'Today',
     tone: 'bark',
+    writeEmail: true,
   },
   {
     id: 5,

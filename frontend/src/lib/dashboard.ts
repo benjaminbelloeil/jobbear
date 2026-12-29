@@ -19,8 +19,6 @@ import { CHANNEL_IN_TEXT, compareChannels } from './report'
  * the default.
  */
 export const GHOST_AFTER_DAYS = 21
-/** Until the user picks their own in Settings: a week without a reply. */
-export const FOLLOW_UP_AFTER_DAYS = 7
 
 const DAY_MS = 86_400_000
 const percent = (rate: number) => `${Math.round(rate * 100)}%`
@@ -97,47 +95,63 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
   month: 'short',
 })
 
+/** Midnights between a date or timestamp and now: yesterday evening is one day ago. */
+function nightsSince(value: string, now: Date): number {
+  const then = parseApiDate(value)
+  const midnight = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+  return Math.max(0, Math.round((midnight(now) - midnight(then)) / DAY_MS))
+}
+
+/** "no reply in 9 days", or how long ago you last wrote, if that was after their last news. */
+function silence(app: Application, now: Date): string {
+  const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
+  const lastNews = app.last_activity_at ?? app.applied_at
+  const wrote = app.followed_up_at
+  return wrote && parseApiDate(wrote) > parseApiDate(lastNews)
+    ? `no reply since you wrote ${days(nightsSince(wrote, now))} ago`
+    : `no reply in ${days(nightsSince(lastNews, now))}`
+}
+
 /**
- * "Needs you": applications whose next step is yours, most recent first. WAITING and NONE are not. A follow-up
- * only counts once the application has been quiet for `followUpAfterDays`, otherwise every new application
- * would be on the list; those are due now, so they show under "Today".
+ * "Needs you", from what GET /applications?needs_you=true returned. The API decides which
+ * follow-ups are due (services/follow_ups.py), so an application here that is only waiting is one
+ * of them. Those are for today.
+ *
+ * Your own steps come first, most recent on top, then the follow-ups: there can be many, and a
+ * nudge can wait a day, an interview can't.
  */
-export function needsYouFrom(
-  apps: Application[],
-  now: Date,
-  followUpAfterDays = FOLLOW_UP_AFTER_DAYS,
-): NeedsYouItem[] {
-  const rows: { item: NeedsYouItem; rank: number; quiet: number }[] = []
+export function needsYouFrom(apps: Application[], now: Date): NeedsYouItem[] {
+  const rows: { item: NeedsYouItem; rank: number; quiet: number; followUp: boolean }[] = []
   for (const app of apps) {
-    const meta = NEEDS_YOU[app.next_action]
+    const action = app.next_action === 'WAITING' ? 'FOLLOW_UP' : app.next_action
+    const meta = NEEDS_YOU[action]
     if (!meta) continue
+    const followUp = action === 'FOLLOW_UP'
     const lastMove = app.last_activity_at ?? app.applied_at
     const quiet = daysSince(lastMove, now)
-    if (app.next_action === 'FOLLOW_UP' && quiet < followUpAfterDays) continue
-    const followUp = app.next_action === 'FOLLOW_UP'
     rows.push({
       rank: meta.rank,
       quiet,
+      followUp,
       item: {
         id: app.id,
         applicationId: app.id,
-        action: NEXT_ACTION_LABELS[app.next_action],
+        action: NEXT_ACTION_LABELS[action],
         who: app.company?.name ?? 'Unknown company',
-        what: followUp ? `no reply in ${quiet} days` : app.position,
-        when: followUp
-          ? 'Today'
-          : quiet === 0
-            ? 'Today'
-            : `Since ${shortDate.format(parseApiDate(lastMove))}`,
+        what: followUp ? silence(app, now) : app.position,
+        when:
+          followUp || quiet === 0 ? 'Today' : `Since ${shortDate.format(parseApiDate(lastMove))}`,
         tone: meta.tone,
         daysWaiting: followUp ? 0 : quiet,
+        writeEmail: followUp,
       },
     })
   }
-  // Most recent first: what moved lately is what's on your mind. The kind of step only
-  // breaks ties (a decision before an interview before an OA on the same day). Months-old
-  // items stay visible but sink, and NeedsYouList files them under "Earlier".
-  return rows.sort((a, b) => a.quiet - b.quiet || a.rank - b.rank).map((row) => row.item)
+  // The kind of step only breaks ties (a decision before an interview before an OA on the same
+  // day). Months-old items stay visible but sink, and NeedsYouList files them under "Earlier".
+  return rows
+    .sort((a, b) => Number(a.followUp) - Number(b.followUp) || a.quiet - b.quiet || a.rank - b.rank)
+    .map((row) => row.item)
 }
 
 /**
@@ -155,6 +169,16 @@ export function goingQuietFrom(apps: Application[], now: Date, limit = 5): Quiet
     }))
     .sort((a, b) => b.daysQuiet - a.daysQuiet)
     .slice(0, limit)
+}
+
+/**
+ * Where "Coming up" goes, from how many rows the two cards above it have. A difference this big
+ * leaves room for it under the shorter one.
+ */
+export function comingUpSpot(needsYou: number, goingQuiet: number): 'left' | 'right' | 'below' {
+  if (needsYou - goingQuiet >= 3) return 'right'
+  if (goingQuiet - needsYou >= 3) return 'left'
+  return 'below'
 }
 
 /**

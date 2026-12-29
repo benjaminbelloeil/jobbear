@@ -7,6 +7,7 @@ import SourceFunnel from '../components/charts/SourceFunnel'
 import StatusBreakdown from '../components/charts/StatusBreakdown'
 import WeeklyVolumeChart from '../components/charts/WeeklyVolumeChart'
 import { skyPhase } from '../components/skyPhase'
+import ComingUpList from '../components/ComingUpList'
 import GoingQuietList from '../components/GoingQuietList'
 import Icon from '../components/Icon'
 import InsightList from '../components/InsightList'
@@ -20,10 +21,10 @@ import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { DashboardSkeleton } from '../components/states/skeletons'
 import { useAccount } from '../hooks/useAccount'
-import { useGoingQuiet, useInsights, useNeedsYou } from '../hooks/useDashboard'
+import { useComingUp, useGoingQuiet, useInsights, useNeedsYou } from '../hooks/useDashboard'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import { useSourceStats, useStatsSummary, useWeeklyStats } from '../hooks/useStats'
-import { quietFromDay, toMetrics, toStatusCounts } from '../lib/dashboard'
+import { comingUpSpot, quietFromDay, toMetrics, toStatusCounts } from '../lib/dashboard'
 import { firstNameOf } from '../lib/firstName'
 
 /** Arrival order for the dashboard's one entrance (see .dash-in in index.css). */
@@ -96,6 +97,8 @@ export default function Dashboard() {
   const reviewQueue = useReviewQueue()
   const needsYou = useNeedsYou()
   const goingQuiet = useGoingQuiet()
+  const upcoming = useComingUp()
+  const hidden = needsYou.count - needsYou.items.length
   const account = useAccount()
   const firstName = account.data && firstNameOf(account.data)
   const insights = useInsights(summary.data, sources.data, weekly.data)
@@ -103,6 +106,49 @@ export default function Dashboard() {
   const waiting = reviewQueue.data?.length ?? 0
   const total = summary.data?.total ?? 0
   const isNew = summary.isSuccess && total === 0
+
+  // Under the shorter card, or across both when they are about as tall, so neither leaves a gap.
+  // Not before both have loaded: it would jump from one place to another.
+  const spot =
+    isNew || needsYou.isPending || goingQuiet.isPending
+      ? null
+      : comingUpSpot(needsYou.items.length, goingQuiet.items.length)
+  const comingUpPanel = (
+    <Panel
+      title="Coming up"
+      description="The next dates on your calendar."
+      icon="calendar"
+      className={`dash-in panel-hover ${spot === 'below' ? 'xl:col-span-12' : ''}`}
+      style={order(7)}
+      actions={
+        <Link
+          to="/calendar"
+          className="group inline-flex items-center gap-1 rounded-control text-sm font-medium text-bark-500 transition-colors hover:text-bark"
+        >
+          Calendar
+          <Icon
+            name="arrowRight"
+            size={14}
+            className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+          />
+        </Link>
+      }
+    >
+      <PanelData
+        query={{ ...upcoming, error: upcoming.items ? null : upcoming.error }}
+        what="your next dates"
+        height="h-40"
+      >
+        {upcoming.items && upcoming.items.length > 0 ? (
+          <ComingUpList items={upcoming.items} wide={spot === 'below'} />
+        ) : (
+          <p className="text-sm text-bark-500">
+            Nothing after today. Interviews, deadlines and follow-ups show up here.
+          </p>
+        )}
+      </PanelData>
+    </Panel>
+  )
 
   return (
     <PageState
@@ -200,67 +246,81 @@ export default function Dashboard() {
         style={order(2)}
       />
 
-      <TabPanel key={tab} id={tab} className="mt-6 grid items-stretch gap-6 xl:grid-cols-12">
+      <TabPanel
+        key={tab}
+        id={tab}
+        className={`mt-6 grid gap-6 xl:grid-cols-12 ${
+          tab === 'today' && spot !== 'below' ? 'items-start' : 'items-stretch'
+        }`}
+      >
         {tab === 'today' && (
           <>
-            <Panel
-              id="needs-you"
-              title="Needs you"
-              description="Today first, then the rest of the week."
-              icon="clock"
-              className="dash-in panel-hover xl:col-span-7"
-              style={order(2)}
-              actions={
-                <Link
-                  to="/applications"
-                  className="group inline-flex items-center gap-1 rounded-control text-sm font-medium text-bark-500 transition-colors hover:text-bark"
-                >
-                  All applications
-                  <Icon
-                    name="arrowRight"
-                    size={14}
-                    className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
-                  />
-                </Link>
-              }
-            >
-              <PanelData query={needsYou} what="what needs you" height="h-56">
-                {needsYou.items.length > 0 ? (
-                  <NeedsYouList items={needsYou.items} />
-                ) : (
-                  <p className="py-6 text-sm text-bark-500">
-                    {isNew
-                      ? 'Interviews to prepare, assessments and follow-ups show up here, most urgent first.'
-                      : 'Nothing waiting on you. Every open application is with the company.'}
-                  </p>
-                )}
-              </PanelData>
-            </Panel>
+            <div className="grid min-w-0 gap-6 xl:col-span-7">
+              <Panel
+                id="needs-you"
+                title="Needs you"
+                description="Today first, then the rest of the week."
+                icon="clock"
+                className="dash-in panel-hover"
+                style={order(2)}
+                actions={
+                  <Link
+                    to={hidden > 0 ? '/applications?needs_you=1' : '/applications'}
+                    className="group inline-flex items-center gap-1 rounded-control text-sm font-medium text-bark-500 transition-colors hover:text-bark"
+                  >
+                    {hidden > 0 ? `See all ${needsYou.count}` : 'All applications'}
+                    <Icon
+                      name="arrowRight"
+                      size={14}
+                      className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                    />
+                  </Link>
+                }
+              >
+                <PanelData query={needsYou} what="what needs you" height="h-56">
+                  {needsYou.items.length > 0 ? (
+                    <NeedsYouList items={needsYou.items} />
+                  ) : (
+                    <p className="py-6 text-sm text-bark-500">
+                      {isNew
+                        ? 'Interviews to prepare, assessments and follow-ups show up here, most urgent first.'
+                        : 'Nothing waiting on you. Every open application is with the company.'}
+                    </p>
+                  )}
+                </PanelData>
+              </Panel>
 
-            <Panel
-              title="Going quiet"
-              description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
-              icon="hourglass"
-              className="dash-in panel-hover xl:col-span-5"
-              style={order(6)}
-            >
-              <PanelData query={goingQuiet} what="quiet applications" height="h-56">
-                {goingQuiet.items.length > 0 ? (
-                  <GoingQuietList
-                    items={goingQuiet.items}
-                    ghostAfterDays={goingQuiet.ghostAfterDays}
-                  />
-                ) : (
-                  <p className="py-6 text-sm text-bark-500">
-                    {isNew
-                      ? 'Applications without a reply show up here before they go cold.'
-                      : goingQuiet.daysQuiet.length === 0
-                        ? 'Nothing is waiting on a first reply.'
-                        : `Nothing has been quiet for long. An application shows up here after ${quietFromDay(goingQuiet.ghostAfterDays)} days without a reply.`}
-                  </p>
-                )}
-              </PanelData>
-            </Panel>
+              {spot === 'left' && comingUpPanel}
+            </div>
+
+            <div className="grid min-w-0 gap-6 xl:col-span-5">
+              <Panel
+                title="Going quiet"
+                description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
+                icon="hourglass"
+                className="dash-in panel-hover"
+                style={order(6)}
+              >
+                <PanelData query={goingQuiet} what="quiet applications" height="h-56">
+                  {goingQuiet.items.length > 0 ? (
+                    <GoingQuietList
+                      items={goingQuiet.items}
+                      ghostAfterDays={goingQuiet.ghostAfterDays}
+                    />
+                  ) : (
+                    <p className="py-6 text-sm text-bark-500">
+                      {isNew
+                        ? 'Applications without a reply show up here before they go cold.'
+                        : goingQuiet.daysQuiet.length === 0
+                          ? 'Nothing is waiting on a first reply.'
+                          : `Nothing has been quiet for long. An application shows up here after ${quietFromDay(goingQuiet.ghostAfterDays)} days without a reply.`}
+                    </p>
+                  )}
+                </PanelData>
+              </Panel>
+              {spot === 'right' && comingUpPanel}
+            </div>
+            {spot === 'below' && comingUpPanel}
           </>
         )}
         {tab === 'progress' && (

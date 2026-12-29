@@ -6,8 +6,10 @@ import {
   nearlyGhosted,
   needsYouFrom,
 } from '../lib/dashboard'
+import { comingUp, parseDay } from '../lib/calendar'
 import { isDemo } from '../mode'
 import {
+  SAMPLE_TODAY,
   sampleGoals,
   sampleGoingQuiet,
   sampleInsights,
@@ -16,6 +18,7 @@ import {
 } from '../sample/data'
 import type { SourceStat, StatsSummary, WeeklyStats } from '../types'
 import { useApplications } from './useApplications'
+import { useCalendar } from './useCalendar'
 import { usePreferences } from './usePreferences'
 import { useWeeklyStats } from './useStats'
 
@@ -28,8 +31,9 @@ import { useWeeklyStats } from './useStats'
 /** How many "Needs you" rows the panel shows; the header pill counts them all. */
 const NEEDS_YOU_SHOWN = 6
 const GOING_QUIET_SHOWN = 5
+const COMING_UP_SHOWN = 4
 
-/** "Needs you": applications whose next step is yours. */
+/** "Needs you": applications whose next step is yours, follow-ups that are due included. */
 export function useNeedsYou() {
   const query = useApplications({
     status: ['APPLIED', 'OA', 'INTERVIEWING', 'OFFER'],
@@ -39,10 +43,7 @@ export function useNeedsYou() {
     sort: '-last_activity_at',
     page_size: 100,
   })
-  const preferences = usePreferences()
-  const all = isDemo()
-    ? sampleNeedsYou
-    : needsYouFrom(query.data?.items ?? [], new Date(), preferences.data?.follow_up_after_days)
+  const all = isDemo() ? sampleNeedsYou : needsYouFrom(query.data?.items ?? [], new Date())
   // Only the fields the page reads: spreading the whole result would subscribe the page to
   // every query field and re-render it on each change.
   return {
@@ -78,6 +79,19 @@ export function useGoingQuiet() {
     /** Days of silence for every application still waiting, longest first. */
     daysQuiet: quiet.map((item) => item.daysQuiet),
     ghostAfterDays,
+  }
+}
+
+/** "Coming up": the next dates after today, from the calendar. */
+export function useComingUp() {
+  const query = useCalendar()
+  // The demo's calendar stands still on the week its samples were written for.
+  const today = isDemo() ? parseDay(SAMPLE_TODAY) : new Date()
+  return {
+    items: query.data && comingUp(query.data.events, today, COMING_UP_SHOWN),
+    isPending: query.isPending,
+    error: query.error,
+    refetch: query.refetch,
   }
 }
 

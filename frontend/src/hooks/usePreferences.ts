@@ -51,6 +51,8 @@ export function useUpdatePreferences() {
       )
       void queryClient.invalidateQueries({ queryKey: queryKeys.preferences.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      // When to follow up decides which applications need you.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       // A new confidence changes which emails wait in the Inbox.
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
     },
