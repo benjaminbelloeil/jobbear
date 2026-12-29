@@ -613,35 +613,23 @@ def application_for_news(
     return fitting[0] if len(fitting) == 1 else None
 
 
-def at_company(domain: str, company: Company) -> bool:
-    """True if an email domain is the company's own.
+def at_saved_domain(domain: str, company: Company) -> bool:
+    """True if an email domain is the one saved for the company, or part of it."""
+    if not company.domain:
+        return False
+    known = company.domain.strip().rstrip(".").lower().removeprefix("www.")
+    return known in candidate_domains(domain) or domain in candidate_domains(known)
 
-    A company with no saved domain is recognised by its name: nimbus.io or nimbuslabs.com for
-    Nimbus Labs.
+
+def vouched_for(header: str, application: Application, besides: Email | None = None) -> bool:
+    """True if the user already trusted this sender for this application.
+
+    It wrote the email that added the application, or one they confirmed in the Inbox. `besides`
+    leaves out one email, so that it can't vouch for itself.
     """
-    if company.domain:
-        known = company.domain.strip().rstrip(".").lower().removeprefix("www.")
-        return known in candidate_domains(domain) or domain in candidate_domains(known)
-    words = _words(company.name)
-    names = {"".join(words[: end + 1]) for end in range(len(words))}
-    return any(d.split(".")[0].replace("-", "") in names for d in candidate_domains(domain))
-
-
-def known_sender(email: Email, application: Application) -> bool:
-    """True if the sender is one that would write about this application.
-
-    Either a hiring tool or test site, or the company's own domain (at_company). Otherwise, a
-    sender the user already vouched for: it wrote the email that added this application, or one
-    they confirmed in the Inbox. Reply-To doesn't count: the sender can write anything there.
-    """
-    domain = sender_domain(email.sender)
+    domain = sender_domain(header)
     if domain is None:
         return False
-    if is_ats(domain) or set(candidate_domains(domain)) & ASSESSMENT_SITES:
-        return True
-
-    if at_company(domain, application.company):
-        return True
 
     # A free mail domain is shared by everyone, so there the whole address must be the same.
     def writer(sender: str) -> str | None:
@@ -649,10 +637,35 @@ def known_sender(email: Email, application: Application) -> bool:
 
     added_by = {event.email_id for event in application.status_events if event.from_status is None}
     return any(
-        writer(other.sender) == writer(email.sender)
+        writer(other.sender) == writer(header)
         for other in application.emails
-        if other.id != email.id and (other.reviewed_at is not None or other.id in added_by)
+        if other is not besides and (other.reviewed_at is not None or other.id in added_by)
     )
+
+
+def known_sender(email: Email, application: Application) -> bool:
+    """True if the sender is one that would write about this application.
+
+    Either a hiring tool or test site, or the company's own domain. A company with no saved
+    domain is recognised by its name (nimbus.io or nimbuslabs.com for Nimbus Labs). Otherwise,
+    a sender the user already vouched for. Reply-To doesn't count: the sender can write anything
+    there.
+    """
+    domain = sender_domain(email.sender)
+    if domain is None:
+        return False
+    if is_ats(domain) or set(candidate_domains(domain)) & ASSESSMENT_SITES:
+        return True
+
+    company = application.company
+    if at_saved_domain(domain, company):
+        return True
+    if not company.domain:
+        words = _words(company.name)
+        names = {"".join(words[: end + 1]) for end in range(len(words))}
+        if any(d.split(".")[0].replace("-", "") in names for d in candidate_domains(domain)):
+            return True
+    return vouched_for(email.sender, application, besides=email)
 
 
 def find_or_add(

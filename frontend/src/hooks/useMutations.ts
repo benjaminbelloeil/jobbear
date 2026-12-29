@@ -78,6 +78,8 @@ export function useUpdateApplication(id: number) {
       // The job posting is one of the links.
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+      // Another company has another address to write to.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.contact(id) })
       // The source or the date may have changed, and both feed the stats.
       // What is on the calendar follows from the next step.
       void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
@@ -95,8 +97,11 @@ export function useFollowedUp(id: number) {
       () => api.post<Application>(`/applications/${id}/followed-up`),
       () => demoApi.followedUp(id),
     ),
-    onSuccess: (app: Application) => {
-      queryClient.setQueryData(queryKeys.applications.detail(id), app)
+    onSuccess: async (app: Application) => {
+      const detail = queryKeys.applications.detail(id)
+      // A read that started before the save would put the old answer back over this one.
+      await queryClient.cancelQueries({ queryKey: detail, exact: true })
+      queryClient.setQueryData(detail, app)
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
     },

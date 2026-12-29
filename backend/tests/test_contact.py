@@ -99,6 +99,36 @@ def test_nobody_to_write_to(
     assert contact(client, application) is None
 
 
+@pytest.mark.parametrize(
+    ("sender", "reply_to"),
+    [
+        ("ana@nimbus.attacker.example", None),
+        ("no-reply@greenhouse.io", "ana@nimbus.attacker.example"),
+    ],
+)
+def test_a_company_name_in_the_address_proves_nothing(
+    client: TestClient,
+    db_session: Session,
+    application: Application,
+    sender: str,
+    reply_to: str | None,
+) -> None:
+    application.company.domain = None
+    receive(db_session, application, sender, reply_to)
+    assert contact(client, application) is None
+
+
+def test_a_sender_you_confirmed_needs_no_saved_domain(
+    client: TestClient, db_session: Session, application: Application
+) -> None:
+    application.company.domain = None
+    receive(db_session, application, "ana@nimbus.example")
+    assert contact(client, application) is None
+    application.emails[0].reviewed_at = FIRST
+    db_session.commit()
+    assert contact(client, application) == "ana@nimbus.example"
+
+
 def test_no_emails_yet(client: TestClient, application: Application) -> None:
     assert contact(client, application) is None
 

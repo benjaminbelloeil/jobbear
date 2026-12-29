@@ -403,11 +403,15 @@ def _to_finish(db: Session, user_id: int, today: date) -> list[CalendarItem]:
 def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
     """The day each quiet application reaches the user's own "follow up after" setting.
 
-    Counted from the last thing that happened, the user's own follow-up included.
+    Counted from the last thing that happened, the user's own follow-up included, on the day it
+    was for the user: an evening in America is already tomorrow in UTC.
     """
+    zone = user_zone(db, user_id)
 
     def last_move(app: Application) -> date:
-        moments = [m.date() for m in (app.last_activity_at, app.followed_up_at) if m]
+        moments = [
+            m.astimezone(zone).date() for m in (app.last_activity_at, app.followed_up_at) if m
+        ]
         return max(moments, default=app.applied_at)
 
     chosen = db.scalar(

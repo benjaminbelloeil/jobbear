@@ -21,6 +21,12 @@ const MAX_MESSAGE = 1500
 export default function EmailCompanyPanel({ app }: { app: Application }) {
   const asked = useLocation().hash === WRITE
   const [writing, setWriting] = useState(asked)
+  // Also when the address changes to #write later, such as with the Back button.
+  const [wasAsked, setWasAsked] = useState(asked)
+  if (asked !== wasAsked) {
+    setWasAsked(asked)
+    if (asked) setWriting(true)
+  }
   const panel = useRef<HTMLDivElement>(null)
   const writeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -65,6 +71,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const { copied, copy } = useCopy()
   // Only what the user changed: the address and their name may arrive after the form is shown.
   const [typed, setTyped] = useState<{ to?: string; subject?: string; body?: string }>({})
+  // Opened in a mailbox, or copied to paste into one: the user may have sent it.
   const [opened, setOpened] = useState(false)
 
   const found = contact.data?.address
@@ -156,7 +163,10 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         </a>
         <button
           type="button"
-          onClick={() => void copy('message', draft.body)}
+          onClick={() => {
+            void copy('message', draft.body)
+            setOpened(true)
+          }}
           className="btn-ghost"
         >
           <Icon name={copied ? 'check' : 'note'} size={15} />

@@ -20,6 +20,7 @@ from app.models import (
     NextAction,
     User,
 )
+from app.models.preferences import Preferences
 from app.scripts.read_email_dates import read_email_dates
 from app.services.calendar import read_calendar
 from app.services.email_sync import sync_emails
@@ -429,6 +430,17 @@ def test_a_sent_follow_up_starts_the_wait_again(
     application.last_activity_at = sent + timedelta(days=3)
     db_session.commit()
     assert days() == [(sent.date() + timedelta(days=10)).isoformat()]
+
+
+def test_an_evening_follow_up_counts_from_the_users_own_day(
+    client: TestClient, application: Application, db_session: Session, user: User
+) -> None:
+    db_session.add(Preferences(user_id=user.id, time_zone="America/Los_Angeles"))
+    # 8:30 PM on December 29 in Los Angeles.
+    application.followed_up_at = datetime(2026, 12, 30, 4, 30, tzinfo=UTC)
+    db_session.commit()
+    events = client.get("/calendar").json()["events"]
+    assert [event["day"] for event in events] == ["2027-01-05"]
 
 
 def test_a_follow_up_leaves_other_steps_alone(

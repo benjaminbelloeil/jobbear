@@ -90,6 +90,12 @@ it('records a follow-up only when you say you sent it', async () => {
   await waitFor(() => expect(screen.queryByLabelText('Message')).toBeNull())
 })
 
+it('also asks after you copy the message to paste it yourself', async () => {
+  show('ana@rd.example', { next_action: 'WAITING' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy message' }))
+  expect(await screen.findByRole('button', { name: 'I sent it' })).toBeInTheDocument()
+})
+
 it('stays closed until you want to write', () => {
   show('ana@rd.example', {}, '')
   expect(screen.queryByLabelText('Message')).toBeNull()
