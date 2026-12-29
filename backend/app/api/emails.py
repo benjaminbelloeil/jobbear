@@ -41,7 +41,7 @@ from app.services.review_queue import (
     get_email,
     list_review_queue,
 )
-from app.services.same_application import application_by_link
+from app.services.same_application import suggested_application
 from app.services.status_rules import InvalidTransitionError
 
 router = APIRouter(prefix="/emails", tags=["emails"])
@@ -165,11 +165,7 @@ def review_queue(db: DbSession, user: CurrentUser) -> list[ReviewEmailRead]:
     waiting = []
     for email in list_review_queue(db, user.id):
         # Asked again on every load: the application may have been added after the email was read.
-        suggested = (
-            application_by_link(db, email, email.position_guess)
-            if email.application_id is None
-            else None
-        )
+        suggested = suggested_application(db, email) if email.application_id is None else None
         waiting.append(
             ReviewEmailRead.model_validate(email).model_copy(
                 update={

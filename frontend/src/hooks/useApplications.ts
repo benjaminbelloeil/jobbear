@@ -5,6 +5,7 @@ import { normalizeFilters, queryKeys } from '../api/queryKeys'
 import { demoApi } from '../sample/demoApi'
 import type {
   Application,
+  ApplicationEmail,
   ApplicationFilters,
   ApplicationPage,
   Company,
@@ -47,6 +48,18 @@ export function useApplicationEvents(id: number) {
     ...fromApiOrDemo(
       (signal) => api.get<StatusEvent[]>(`/applications/${id}/events`, { signal }),
       () => demoApi.events(id),
+    ),
+    enabled: Number.isInteger(id) && id > 0,
+  })
+}
+
+/** GET /applications/{id}/emails: newest first, without their text. */
+export function useApplicationEmails(id: number) {
+  return useQuery({
+    queryKey: queryKeys.applications.emails(id),
+    ...fromApiOrDemo(
+      (signal) => api.get<ApplicationEmail[]>(`/applications/${id}/emails`, { signal }),
+      () => demoApi.applicationEmails(id),
     ),
     enabled: Number.isInteger(id) && id > 0,
   })

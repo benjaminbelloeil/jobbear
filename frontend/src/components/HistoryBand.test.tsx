@@ -18,6 +18,7 @@ function makeEvent(overrides: Partial<StatusEvent>): StatusEvent {
     source: 'MANUAL',
     occurred_at: '2026-12-01T09:00:00Z',
     note: null,
+    email_id: null,
     undoes_id: null,
     ...overrides,
   }
