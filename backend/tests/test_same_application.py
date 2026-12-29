@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.integrations.classifier import ClassificationResult
-from app.models import Application, ApplicationStatus, Email, EmailClassification
+from app.models import Application, ApplicationStatus, Company, Email, EmailClassification
 from app.schemas.email import EmailSyncResult
 from app.services.email_sync import sync_emails
 from tests.conftest import default_user
@@ -26,7 +26,8 @@ def read(db: Session, email: Email, label: EmailClassification, company: str) ->
     email.user_id = default_user(db).id
     db.add(email)
     db.commit()
-    role = ROLE if ROLE in (email.body_text or "") else None
+    # Like the real AI: the role the email names, if it names one.
+    role = next((r for r in (ROLE, "Data Analyst") if r in (email.body_text or "")), None)
     result = ClassificationResult(
         classification=label, confidence=0.95, company_guess=company, position_guess=role
     )
@@ -144,5 +145,72 @@ def test_anything_less_does_not_connect_them(
     other = employer_email(sender, role)
     read(db_session, other, EmailClassification.OA_INVITE, "Employer")
     assert other.application_id is None
+    (waiting,) = client.get("/emails/review").json()
+    assert waiting["suggested_application_id"] is None
+
+
+HUB = "Talent Hub Team <notifications@mail.talenthub.example>"
+
+
+def saved_from_hub(db: Session, company: str, role: str = "Fullstack Engineer") -> Application:
+    user = default_user(db)
+    application = Application(
+        user_id=user.id,
+        company=Company(name=company, user_id=user.id),
+        position=role,
+        job_url="https://app.talenthub.example/job/matches/8420",
+        applied_at=NOW.date(),
+    )
+    db.add(application)
+    db.commit()
+    return application
+
+
+def hub_email(sender: str = HUB) -> Email:
+    """A hiring platform's no: it names neither the employer nor the role."""
+    body = "Thanks for your interest in Talent Hub. We did not find a match at this time."
+    return Email(
+        message_id="<hub@x>",
+        sender=sender,
+        subject="Thanks for connecting with Talent Hub!",
+        body_text=body,
+        snippet=body,
+        links=[],
+        received_at=NOW,
+    )
+
+
+def test_a_platforms_email_without_a_role_suggests_the_one_job_saved_from_its_site(
+    client: TestClient, db_session: Session
+) -> None:
+    application = saved_from_hub(db_session, "Skyways")
+    email = hub_email()
+    read(db_session, email, EmailClassification.REJECTION, "Talent Hub")
+    # Only suggested: it may be about the profile there and not about this job.
+    assert (email.application_id, application.status) == (None, ApplicationStatus.APPLIED)
+    (waiting,) = client.get("/emails/review").json()
+    assert waiting["suggested_application_id"] == application.id
+
+
+@pytest.mark.parametrize("label", [EmailClassification.CONFIRMATION, EmailClassification.REJECTION])
+def test_nothing_is_suggested_when_it_could_be_another_job(
+    client: TestClient, db_session: Session, label: EmailClassification
+) -> None:
+    saved_from_hub(db_session, "Skyways")
+    if label == EmailClassification.REJECTION:
+        saved_from_hub(db_session, "Railways", "Data Engineer")
+    # A confirmation without a role is most likely about an application not saved yet.
+    read(db_session, hub_email(), label, "Talent Hub")
+    (waiting,) = client.get("/emails/review").json()
+    assert waiting["suggested_application_id"] is None
+
+
+def test_a_role_that_is_not_the_saved_one_is_not_suggested(
+    client: TestClient, db_session: Session
+) -> None:
+    saved_from_hub(db_session, "Skyways")
+    email = hub_email()
+    email.body_text = f"We won't move forward with you for {ROLE}."
+    read(db_session, email, EmailClassification.REJECTION, "Talent Hub")
     (waiting,) = client.get("/emails/review").json()
     assert waiting["suggested_application_id"] is None

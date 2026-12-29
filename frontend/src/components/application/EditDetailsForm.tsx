@@ -121,6 +121,7 @@ export default function EditDetailsForm({ app, onDone }: { app: Application; onD
           </div>
           <Select
             id="edit-company_id"
+            searchable
             label="Company"
             icon="building"
             value={values.company_id}

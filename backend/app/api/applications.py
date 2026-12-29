@@ -2,13 +2,14 @@ from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
 from app.api.postings import check_lookup_limit
 from app.models.application import Application
 from app.models.company import Company
+from app.models.email import Email
 from app.models.enums import ApplicationStatus, EventSource
 from app.models.resume import Resume
 from app.models.status_event import StatusEvent
@@ -22,7 +23,7 @@ from app.schemas.application import (
     LinkCreate,
     StatusChangeRequest,
 )
-from app.schemas.email import LinkRead
+from app.schemas.email import ApplicationEmailRead, LinkRead
 from app.services import application_links, status_rules
 from app.services.ownership import get_owned
 from app.services.postings import find_and_save, forget_posting
@@ -46,6 +47,7 @@ def list_applications(
     company_id: int | None = None,
     resume_id: int | None = None,
     needs_you: bool = False,
+    q: Annotated[str, Query(max_length=100)] = "",
     applied_from: date | None = None,
     applied_to: date | None = None,
     sort: ApplicationSort = ApplicationSort.APPLIED_AT_DESC,
@@ -56,6 +58,7 @@ def list_applications(
 
     - `status` may be repeated (`?status=APPLIED&status=OA`).
     - `needs_you=true`: only those whose next step is the user's (status_rules.NEEDS_YOU).
+    - `q`: every word must be in the position or the company's name, in any order.
     - `applied_from` / `applied_to` are inclusive bounds on `applied_at`.
     - Return the total count *before* pagination so the UI can render page numbers.
     """
@@ -68,6 +71,15 @@ def list_applications(
         db_query = db_query.where(Application.resume_id == resume_id)
     if needs_you:
         db_query = db_query.where(Application.next_action.in_(status_rules.NEEDS_YOU))
+    for word in q.split():
+        # autoescape: a typed % or _ is looked for, not treated as "anything".
+        # EXISTS instead of a JOIN: sorting by company below already joins that table.
+        db_query = db_query.where(
+            or_(
+                Application.position.icontains(word, autoescape=True),
+                Application.company.has(Company.name.icontains(word, autoescape=True)),
+            )
+        )
     if applied_from is not None:
         db_query = db_query.where(Application.applied_at >= applied_from)
     if applied_to is not None:
@@ -159,6 +171,23 @@ def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[Li
             detail=f"Application with id '{application_id}' not found.",
         )
     return application_links.all_links(db, db_application)
+
+
+@router.get("/{application_id}/emails", response_model=list[ApplicationEmailRead])
+def list_emails(application_id: int, db: DbSession, user: CurrentUser) -> list[Email]:
+    """The emails about this application, newest first. GET /emails/{id}/body has the text."""
+    if get_owned(db, Application, application_id, user.id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    return list(
+        db.scalars(
+            select(Email)
+            .where(Email.application_id == application_id, Email.user_id == user.id)
+            .order_by(Email.received_at.desc(), Email.id.desc())
+        )
+    )
 
 
 @router.post(

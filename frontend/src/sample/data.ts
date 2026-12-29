@@ -9,6 +9,7 @@ import type {
   ApplicationStatus,
   CalendarItem,
   Email,
+  ApplicationEmail,
   ApplicationLink,
   StatusEvent,
   WeeklyStats,
@@ -247,6 +248,7 @@ export const sampleEvents: StatusEvent[] = [
     source: 'MANUAL',
     occurred_at: '2026-09-12T09:00:00Z',
     note: 'Applied through Lea’s referral link.',
+    email_id: null,
     undoes_id: null,
   },
   {
@@ -257,6 +259,7 @@ export const sampleEvents: StatusEvent[] = [
     source: 'EMAIL',
     occurred_at: '2026-09-20T11:05:00Z',
     note: 'Assessment invite from talent@northwind.example.',
+    email_id: 8,
     undoes_id: null,
   },
   {
@@ -267,6 +270,7 @@ export const sampleEvents: StatusEvent[] = [
     source: 'EMAIL',
     occurred_at: '2026-09-30T14:20:00Z',
     note: 'Recruiter invited you to a 45-minute technical screen.',
+    email_id: 9,
     undoes_id: null,
   },
 ]
@@ -324,6 +328,30 @@ export const sampleEmails: Email[] = [
     processed_at: '2026-10-01T17:45:00Z',
   },
 ]
+
+/** Emails already filed with an application (the ones above still wait in the Inbox). */
+export const sampleFiledEmails: Record<number, ApplicationEmail[]> = {
+  1: [
+    {
+      id: 9,
+      sender: 'Northwind Talent <talent@northwind.example>',
+      subject: 'Your technical screen with Northwind',
+      snippet:
+        'Hi! Nice work on the assessment. We would like to invite you to a 45-minute technical screen with two engineers from the team. Pick a time that suits you.',
+      received_at: '2026-09-30T14:20:00Z',
+      classification: 'INTERVIEW_INVITE',
+    },
+    {
+      id: 8,
+      sender: 'Northwind Talent <talent@northwind.example>',
+      subject: 'Next steps for your application',
+      snippet:
+        'Thanks for applying. The next step is a 90-minute online assessment. Please finish it within seven days.',
+      received_at: '2026-09-20T11:05:00Z',
+      classification: 'OA_INVITE',
+    },
+  ],
+}
 
 // --- Resume versions, saved postings and keyword match (that last one has no backend yet)
 

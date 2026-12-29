@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import EditDetailsForm from '../components/application/EditDetailsForm'
+import EmailsPanel from '../components/application/EmailsPanel'
 import FinishNotice from '../components/application/FinishNotice'
 import KeywordPanel from '../components/application/KeywordPanel'
 import LinksPanel from '../components/application/LinksPanel'
@@ -21,8 +22,13 @@ import { ApplicationNotFound } from '../components/states/empties'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { ApplicationDetailSkeleton } from '../components/states/skeletons'
-import { useApplication, useApplicationEvents } from '../hooks/useApplications'
+import {
+  useApplication,
+  useApplicationEmails,
+  useApplicationEvents,
+} from '../hooks/useApplications'
 import { useResumes } from '../hooks/useResumes'
+import { currentEvent, NEEDS_YOU } from '../lib/statusRules'
 import type { Application } from '../types'
 
 const plainDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
@@ -64,6 +70,22 @@ function Detail({ app }: { app: Application }) {
   const showNextStep = () => requestAnimationFrame(() => nextStep.current?.focus())
   // The history loads separately; the page shows as soon as the application is here.
   const events = useApplicationEvents(app.id)
+  const emails = useApplicationEmails(app.id)
+  const [openEmail, setOpenEmail] = useState<number | null>(null)
+  const showEmail = (emailId: number) => {
+    setOpenEmail(emailId)
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`email-${emailId}`)
+      row?.scrollIntoView({ block: 'center' })
+      row?.focus({ preventScroll: true })
+    })
+  }
+  // The email that put the application where it is now, so "Prepare for OA" leads to the test.
+  const askedBy = currentEvent(events.data ?? [])?.email_id
+  const stepEmail =
+    NEEDS_YOU.includes(app.next_action) && emails.data?.some(({ id }) => id === askedBy)
+      ? askedBy
+      : null
   // An undo changes where the application can go next, so the status form starts over.
   const [undos, setUndos] = useState(0)
   // And a new status makes the outcome of an earlier undo old news.
@@ -139,7 +161,14 @@ function Detail({ app }: { app: Application }) {
                   },
                   {
                     label: 'Next step',
-                    value: <NextStepValue app={app} ref={nextStep} onChanged={showNextStep} />,
+                    value: (
+                      <NextStepValue
+                        app={app}
+                        ref={nextStep}
+                        onChanged={showNextStep}
+                        onOpenEmail={stepEmail ? () => showEmail(stepEmail) : undefined}
+                      />
+                    ),
                   },
                   { label: 'Applied on', value: plainDate.format(new Date(app.applied_at)) },
                   {
@@ -152,6 +181,13 @@ function Detail({ app }: { app: Application }) {
               />
             </Panel>
           )}
+
+          <EmailsPanel
+            emails={emails.data ?? []}
+            failed={emails.isError}
+            open={openEmail}
+            onOpen={setOpenEmail}
+          />
 
           <PostingPanel key={`posting-${app.id}`} app={app} />
 
@@ -184,6 +220,8 @@ function Detail({ app }: { app: Application }) {
             key={`${app.id}-${changes}`}
             appId={app.id}
             events={events.data ?? []}
+            emails={emails.data}
+            onOpenEmail={showEmail}
             upNext={app.next_action === 'NONE' ? undefined : NEXT_ACTION_LABELS[app.next_action]}
             onUndone={() => setUndos((count) => count + 1)}
           />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import ApplicationRow from '../components/ApplicationRow'
@@ -45,6 +45,7 @@ function readFilters(params: URLSearchParams) {
   const page = Number(params.get('page'))
   return {
     status,
+    q: params.get('q') ?? '',
     needsYou: params.get('needs_you') === '1',
     companyId: Number.isInteger(company) && company > 0 ? company : undefined,
     page: Number.isInteger(page) && page > 1 ? page : 1,
@@ -55,11 +56,12 @@ export default function Applications() {
   // View choice is purely visual, so it lives here, not in the URL.
   const [view, setView] = useState<View>('table')
   const [params, setParams] = useSearchParams()
-  const { status, needsYou, companyId, page } = readFilters(params)
-  const filtered = status.length > 0 || needsYou || companyId !== undefined
+  const { status, q, needsYou, companyId, page } = readFilters(params)
+  const filtered = status.length > 0 || q.trim() !== '' || needsYou || companyId !== undefined
 
   const list = useApplications({
     status,
+    q,
     needs_you: needsYou,
     company_id: companyId,
     page,
@@ -78,6 +80,7 @@ export default function Applications() {
   }) => {
     const out = new URLSearchParams()
     for (const value of next.status ?? status) out.append('status', value)
+    if (q) out.set('q', q)
     if (next.needsYou ?? needsYou) out.set('needs_you', '1')
     const company = next.companyId === undefined ? companyId : next.companyId
     if (company) out.set('company', String(company))
@@ -107,7 +110,7 @@ export default function Applications() {
   const failedHere = narrowed && list.isError
   // Only "no applications at all" is the empty page; "nothing matches" keeps the filters on
   // screen so you can undo them.
-  const noApplicationsYet = list.isSuccess && total === 0 && !filtered
+  const noApplicationsYet = list.isSuccess && !list.isPlaceholderData && total === 0 && !filtered
 
   return (
     <PageState
@@ -156,8 +159,10 @@ export default function Applications() {
         }
       />
 
+      <SearchBox />
+
       {view === 'board' ? (
-        <Board />
+        <Board q={q} />
       ) : (
         <>
           <div className="mb-5 flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between">
@@ -180,6 +185,7 @@ export default function Applications() {
             </div>
             <Select
               label="Company"
+              searchable
               hideLabel
               icon="building"
               value={companyId ? String(companyId) : ''}
@@ -255,9 +261,78 @@ export default function Applications() {
   )
 }
 
+const SEARCH_DELAY_MS = 250
+
+/** Finds applications as you type. The words live in the URL (?q=), like the other filters. */
+function SearchBox() {
+  const [params, setParams] = useSearchParams()
+  const saved = params.get('q') ?? ''
+  // What is being typed, until it reaches the URL. null: nothing, so the URL decides.
+  const [draft, setDraft] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  // When the URL changes, it wins: "Clear filters" and Back must not be undone by an old draft.
+  // Except for letters typed while this box's own last search was on its way there.
+  const [seen, setSeen] = useState(saved)
+  const [sent, setSent] = useState(saved)
+  if (seen !== saved) {
+    setSeen(saved)
+    if (saved !== sent || draft === saved) setDraft(null)
+  }
+  const value = draft ?? saved
+
+  useEffect(() => {
+    const wanted = draft?.trim() ? draft : ''
+    if (draft === null || wanted === saved) return
+    const timer = setTimeout(() => {
+      setSent(wanted)
+      // Replace, so Back leaves the page instead of undoing one letter at a time.
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          if (wanted) next.set('q', wanted)
+          else next.delete('q')
+          next.delete('page')
+          return next
+        },
+        { replace: true },
+      )
+    }, SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [draft, saved, setParams])
+
+  return (
+    <div role="search" className="field-group mb-4">
+      <Icon name="search" size={17} className="field-icon" />
+      <input
+        ref={input}
+        type="search"
+        aria-label="Search applications"
+        placeholder="Search by company or role"
+        maxLength={100}
+        value={value}
+        onChange={(event) => setDraft(event.target.value)}
+        className="field pr-11 [&::-webkit-search-cancel-button]:hidden"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            setDraft('')
+            input.current?.focus()
+          }}
+          className="absolute top-1/2 right-1 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-control text-bark-500 hover:text-bark"
+        >
+          <Icon name="x" size={16} />
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** The board: every application (up to the API's page limit), grouped by status. */
-function Board() {
-  const board = useApplications({ sort: '-last_activity_at', page_size: BOARD_LIMIT })
+function Board({ q }: { q: string }) {
+  const board = useApplications({ q, sort: '-last_activity_at', page_size: BOARD_LIMIT })
   if (board.isPending) {
     return (
       <p role="status" className="text-sm text-bark-500">

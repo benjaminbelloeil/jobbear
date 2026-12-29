@@ -194,6 +194,7 @@ function LinkToApplication({
       <div className="grid grid-cols-1 gap-3 @lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Select
           id={pickerId}
+          searchable
           label="Application"
           icon="briefcase"
           placeholder="Which application?"

@@ -16,6 +16,7 @@ import {
 import type {
   Application,
   ApplicationCreate,
+  ApplicationEmail,
   Billing,
   ApplicationFilters,
   ApplicationPage,
@@ -64,6 +65,7 @@ import {
   sampleEmailLinks,
   sampleEmails,
   sampleEvents,
+  sampleFiledEmails,
   sampleFunnel,
   samplePostings,
   sampleProfile,
@@ -257,6 +259,7 @@ function moveStatus(
       source,
       occurred_at: nowIso(),
       note,
+      email_id: null,
       undoes_id: null,
     },
   ]
@@ -319,6 +322,11 @@ export const demoApi = {
     if (filters.resume_id !== undefined) {
       rows = rows.filter((app) => app.resume_id === filters.resume_id)
     }
+    for (const word of filters.q?.toLowerCase().split(/\s+/).filter(Boolean) ?? []) {
+      rows = rows.filter((app) =>
+        `${app.position}\n${app.company?.name ?? ''}`.toLowerCase().includes(word),
+      )
+    }
     if (filters.needs_you) rows = rows.filter((app) => NEEDS_YOU.includes(app.next_action))
     if (filters.applied_from) rows = rows.filter((app) => app.applied_at >= filters.applied_from!)
     if (filters.applied_to) rows = rows.filter((app) => app.applied_at <= filters.applied_to!)
@@ -342,6 +350,11 @@ export const demoApi = {
   events(id: number): StatusEvent[] {
     demoApi.application(id)
     return db.events.filter((event) => event.application_id === id)
+  },
+
+  applicationEmails(id: number): ApplicationEmail[] {
+    const linked = db.emails.filter((email) => email.application_id === id)
+    return [...linked, ...(sampleFiledEmails[id] ?? [])]
   },
 
   links(id: number): ApplicationLink[] {
@@ -459,7 +472,8 @@ export const demoApi = {
   },
 
   emailBody(id: number): EmailBody {
-    return { body_text: db.emails.find((email) => email.id === id)?.snippet ?? null }
+    const emails = [...db.emails, ...Object.values(sampleFiledEmails).flat()]
+    return { body_text: emails.find((email) => email.id === id)?.snippet ?? null }
   },
 
   /** A month of email for the Settings graphs, always ending today. */
@@ -633,6 +647,7 @@ export const demoApi = {
         source: 'MANUAL',
         occurred_at: nowIso(),
         note: null,
+        email_id: null,
         undoes_id: null,
       },
     ]
@@ -696,6 +711,7 @@ export const demoApi = {
         source: 'MANUAL',
         occurred_at: nowIso(),
         note: null,
+        email_id: null,
         undoes_id: eventId,
       },
     ]

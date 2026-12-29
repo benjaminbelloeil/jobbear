@@ -93,7 +93,7 @@ export function ApplicationsNoMatch({ onClear }: { onClear?: () => void }) {
         )
       }
     >
-      Try fewer statuses, or a wider date range.
+      Try another word, or fewer filters.
     </EmptyState>
   )
 }

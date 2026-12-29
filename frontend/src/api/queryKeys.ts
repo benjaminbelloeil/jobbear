@@ -20,6 +20,7 @@ export const queryKeys = {
       [...queryKeys.applications.lists(), normalizeFilters(filters)] as const,
     detail: (id: number) => [...queryKeys.applications.all, 'detail', id] as const,
     events: (id: number) => [...queryKeys.applications.detail(id), 'events'] as const,
+    emails: (id: number) => [...queryKeys.applications.detail(id), 'emails'] as const,
     links: (id: number) => [...queryKeys.applications.detail(id), 'links'] as const,
   },
   calendar: {
@@ -86,6 +87,8 @@ export function normalizeFilters(filters: ApplicationFilters): ApplicationFilter
   if (filters.status?.length) out.status = [...filters.status].sort()
   if (filters.company_id !== undefined) out.company_id = filters.company_id
   if (filters.resume_id !== undefined) out.resume_id = filters.resume_id
+  const q = filters.q?.trim().replace(/\s+/g, ' ')
+  if (q) out.q = q
   if (filters.needs_you) out.needs_you = true
   if (filters.applied_from) out.applied_from = filters.applied_from
   if (filters.applied_to) out.applied_to = filters.applied_to
