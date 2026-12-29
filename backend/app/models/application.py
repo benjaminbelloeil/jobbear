@@ -49,6 +49,9 @@ class Application(Base):
         index=True,
     )
     last_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the user last wrote to ask for news. Apart from last_activity_at, which is what the
+    # company did: a follow-up moves the next reminder, but the silence goes on (ghosting).
+    followed_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
     # The job description, as pasted. deferred: long, and only the detail page shows it.
     posting_text: Mapped[str | None] = mapped_column(Text, deferred=True)

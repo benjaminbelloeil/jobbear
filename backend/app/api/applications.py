@@ -20,11 +20,13 @@ from app.schemas.application import (
     ApplicationRead,
     ApplicationSort,
     ApplicationUpdate,
+    ContactRead,
     LinkCreate,
     StatusChangeRequest,
 )
 from app.schemas.email import ApplicationEmailRead, LinkRead
 from app.services import application_links, status_rules
+from app.services.contact import contact_address
 from app.services.ownership import get_owned
 from app.services.postings import find_and_save, forget_posting
 from app.services.resumes import default_resume_id
@@ -171,6 +173,33 @@ def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[Li
             detail=f"Application with id '{application_id}' not found.",
         )
     return application_links.all_links(db, db_application)
+
+
+@router.get("/{application_id}/contact", response_model=ContactRead)
+def get_contact(application_id: int, db: DbSession, user: CurrentUser) -> ContactRead:
+    """The address to write to about this application, found in its emails."""
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    return ContactRead(address=contact_address(db_application))
+
+
+@router.post("/{application_id}/followed-up", response_model=ApplicationDetail)
+def followed_up(application_id: int, db: DbSession, user: CurrentUser) -> ApplicationDetail:
+    """The user wrote to the company today: the next follow-up is counted from now."""
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    status_rules.set_followed_up(db_application, datetime.now(UTC))
+    db.commit()
+    db.refresh(db_application)
+    return ApplicationDetail.model_validate(db_application)
 
 
 @router.get("/{application_id}/emails", response_model=list[ApplicationEmailRead])

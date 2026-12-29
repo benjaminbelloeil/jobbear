@@ -87,6 +87,22 @@ export function useUpdateApplication(id: number) {
   })
 }
 
+/** POST /applications/{id}/followed-up: you wrote to the company, so the wait starts again. */
+export function useFollowedUp(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      () => api.post<Application>(`/applications/${id}/followed-up`),
+      () => demoApi.followedUp(id),
+    ),
+    onSuccess: (app: Application) => {
+      queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+    },
+  })
+}
+
 /**
  * DELETE /applications/{id}. Its history and links go with it; the emails about it stay, marked
  * as handled.

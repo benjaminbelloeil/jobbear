@@ -613,12 +613,25 @@ def application_for_news(
     return fitting[0] if len(fitting) == 1 else None
 
 
+def at_company(domain: str, company: Company) -> bool:
+    """True if an email domain is the company's own.
+
+    A company with no saved domain is recognised by its name: nimbus.io or nimbuslabs.com for
+    Nimbus Labs.
+    """
+    if company.domain:
+        known = company.domain.strip().rstrip(".").lower().removeprefix("www.")
+        return known in candidate_domains(domain) or domain in candidate_domains(known)
+    words = _words(company.name)
+    names = {"".join(words[: end + 1]) for end in range(len(words))}
+    return any(d.split(".")[0].replace("-", "") in names for d in candidate_domains(domain))
+
+
 def known_sender(email: Email, application: Application) -> bool:
     """True if the sender is one that would write about this application.
 
-    Either a hiring tool or test site, or the company's own domain. A company with no saved
-    domain is recognised by its name (nimbus.io or nimbuslabs.com for Nimbus Labs). Otherwise,
-    a sender the user already vouched for: it wrote the email that added this application, or one
+    Either a hiring tool or test site, or the company's own domain (at_company). Otherwise, a
+    sender the user already vouched for: it wrote the email that added this application, or one
     they confirmed in the Inbox. Reply-To doesn't count: the sender can write anything there.
     """
     domain = sender_domain(email.sender)
@@ -627,16 +640,8 @@ def known_sender(email: Email, application: Application) -> bool:
     if is_ats(domain) or set(candidate_domains(domain)) & ASSESSMENT_SITES:
         return True
 
-    company = application.company
-    if company.domain:
-        known = company.domain.strip().rstrip(".").lower().removeprefix("www.")
-        if known in candidate_domains(domain) or domain in candidate_domains(known):
-            return True
-    else:
-        words = _words(company.name)
-        names = {"".join(words[: end + 1]) for end in range(len(words))}
-        if any(d.split(".")[0].replace("-", "") in names for d in candidate_domains(domain)):
-            return True
+    if at_company(domain, application.company):
+        return True
 
     # A free mail domain is shared by everyone, so there the whole address must be the same.
     def writer(sender: str) -> str | None:

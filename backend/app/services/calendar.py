@@ -4,8 +4,9 @@ Where a date comes from, best first:
     1. A calendar invite in the email. Its events were read at intake (integrations.invites).
     2. Without one, the email's text (integrations.text_dates), if the email is an interview, a
        test, an offer, or says the application isn't finished.
-    3. Follow-ups, from the application's last activity, and applications to finish that have no
-       deadline (on today, until they are finished). Worked out on every read, never stored.
+    3. Follow-ups, from the last activity or the user's last follow-up, and applications to
+       finish that have no deadline (on today, until they are finished). Worked out on every
+       read, never stored.
 
 add_dates() runs once an email belongs to an application: in the sync, or when the user links it
 in the Inbox. What is sure goes on the calendar; what isn't waits as a question (state ASK).
@@ -400,7 +401,15 @@ def _to_finish(db: Session, user_id: int, today: date) -> list[CalendarItem]:
 
 
 def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
-    """The day each quiet application reaches the user's own "follow up after" setting."""
+    """The day each quiet application reaches the user's own "follow up after" setting.
+
+    Counted from the last thing that happened, the user's own follow-up included.
+    """
+
+    def last_move(app: Application) -> date:
+        moments = [m.date() for m in (app.last_activity_at, app.followed_up_at) if m]
+        return max(moments, default=app.applied_at)
+
     chosen = db.scalar(
         select(Preferences.follow_up_after_days).where(Preferences.user_id == user_id)
     )
@@ -420,7 +429,7 @@ def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
         _worked_out(
             app,
             "FOLLOW_UP",
-            (app.last_activity_at.date() if app.last_activity_at else app.applied_at) + quiet_days,
+            last_move(app) + quiet_days,
         )
         for app in waiting
     ]

@@ -1,0 +1,98 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import { api } from '../../api/client'
+import { makeApplication } from '../../test/fixtures'
+import type { Application } from '../../types'
+import EmailCompanyPanel from './EmailCompanyPanel'
+
+const COMPANY = {
+  id: 1,
+  name: 'R&D Labs',
+  domain: null,
+  website: null,
+  location: null,
+  created_at: '2026-12-01T09:00:00Z',
+}
+
+function show(address: string | null, app: Partial<Application> = {}, hash = '#write') {
+  vi.spyOn(api, 'get').mockImplementation((path) =>
+    Promise.resolve(
+      path === '/account'
+        ? { email: 'sam@example.com', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' }
+        : { address },
+    ),
+  )
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[`/applications/1${hash}`]}>
+        <EmailCompanyPanel
+          app={makeApplication({ id: 1, position: 'API Engineer', company: COMPANY, ...app })}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+const href = (name: RegExp) => screen.getByRole('link', { name }).getAttribute('href')!
+
+it('opens a ready follow-up in Gmail, Outlook or the mail app', async () => {
+  show('ana@rd.example')
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  await waitFor(() =>
+    expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toMatch(/Sam Lee$/),
+  )
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Q&A?\n50% + more' } })
+
+  const gmail = new URL(href(/Gmail/))
+  expect(gmail.origin).toBe('https://mail.google.com')
+  expect(gmail.searchParams.get('to')).toBe('ana@rd.example')
+  expect(gmail.searchParams.get('su')).toBe('Following up: API Engineer application')
+  expect(gmail.searchParams.get('body')).toBe('Q&A?\n50% + more')
+
+  const outlook = new URL(href(/Outlook/))
+  expect(outlook.searchParams.get('to')).toBe('ana@rd.example')
+  expect(outlook.searchParams.get('body')).toBe('Q&A?\n50% + more')
+
+  expect(href(/mail app/)).toBe(
+    'mailto:ana@rd.example?subject=Following%20up%3A%20API%20Engineer%20application&body=Q%26A%3F%0D%0A50%25%20%2B%20more',
+  )
+})
+
+it('lets you type the address when no email has one', async () => {
+  show(null)
+  expect(await screen.findByText(/hasn’t seen an address/)).toBeInTheDocument()
+  // Typed text stays an address: it can't add a copy to someone else.
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a@b.example?cc=x@y.example' } })
+  expect(href(/mail app/)).toMatch(/^mailto:a@b\.example%3Fcc%3Dx@y\.example\?subject=/)
+})
+
+it('does not call it a follow-up once you are interviewing', async () => {
+  show('ana@rd.example', { status: 'INTERVIEWING', next_action: 'PREPARE_INTERVIEW' })
+  expect(await screen.findByLabelText('Subject')).toHaveValue('API Engineer application')
+})
+
+it('records a follow-up only when you say you sent it', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue(makeApplication())
+  // The usual case: nothing on your list, only the calendar's reminder.
+  show('ana@rd.example', { next_action: 'WAITING' })
+  expect(screen.queryByRole('button', { name: 'I sent it' })).toBeNull()
+  fireEvent.click(await screen.findByRole('link', { name: /Gmail/ }))
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'I sent it' }))
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/applications/1/followed-up'))
+  await waitFor(() => expect(screen.queryByLabelText('Message')).toBeNull())
+})
+
+it('stays closed until you want to write', () => {
+  show('ana@rd.example', {}, '')
+  expect(screen.queryByLabelText('Message')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Write email' }))
+  expect(screen.getByLabelText('Message')).toBeInTheDocument()
+})

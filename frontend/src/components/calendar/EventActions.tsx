@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import { titleOf } from '../../lib/calendar'
 import { isWebLink } from '../../lib/webLink'
@@ -23,7 +24,7 @@ const action =
   'inline-flex min-h-8 items-center gap-1 rounded-md text-xs font-semibold underline-offset-2 hover:underline aria-disabled:cursor-wait aria-disabled:opacity-60 pointer-coarse:min-h-11'
 
 /**
- * The link to the call, test or application, and a way to take a wrong date off. Removing can't be undone, so it
+ * The link to the call, test or application, the email a follow-up is about, and a way to take a wrong date off. Removing can't be undone, so it
  * asks once more, in place.
  */
 export default function EventActions({
@@ -35,6 +36,17 @@ export default function EventActions({
 }: EventActionsProps) {
   const [asking, setAsking] = useState(false)
   const removeRef = useRef<HTMLButtonElement>(null)
+  if (item.kind === 'FOLLOW_UP') {
+    return (
+      <div className={`flex ${className}`}>
+        <Link to={`/applications/${item.application_id}#write`} className={action}>
+          <Icon name="mail" size={12} />
+          Write email
+          <span className="sr-only"> to {item.company}</span>
+        </Link>
+      </div>
+    )
+  }
   if (item.id === null) return null
   const name = `${titleOf(item)}, ${item.company}`
 

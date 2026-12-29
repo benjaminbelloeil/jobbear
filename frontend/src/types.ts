@@ -54,6 +54,8 @@ export interface Application {
   /** Plain date, "YYYY-MM-DD" (Python `date`). */
   applied_at: string
   last_activity_at: string | null
+  /** When you last wrote to the company. The next reminder counts from here. */
+  followed_up_at: string | null
   notes: string | null
   /** The resume version that was sent, if recorded. */
   resume_id: number | null
@@ -451,6 +453,11 @@ export interface PassPurchase {
   ends_at: string
   created_at: string
   refunded_at: string | null
+}
+
+/** GET /applications/{id}/contact: who to write to, or null when no email says. */
+export interface ApplicationContact {
+  address: string | null
 }
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */
