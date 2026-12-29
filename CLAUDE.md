@@ -87,5 +87,6 @@ The [Impeccable](https://github.com/pbakaus/impeccable) skill lives in `.claude/
 - Business logic lives in `services/`; routers stay thin
 - Every status change writes a `status_events` row
 - Run `ruff check`, `mypy`, and `pytest` before calling anything done
+- Branch from `dev` and open pull requests into `dev`. `main` is production: only a release pull request from `dev`, or a `hotfix/*`, goes there
 - Commit messages: `feat:`, `fix:`, `test:`, `chore:`, `docs:`
 - No secrets in code; everything goes through `config.py` and `.env`

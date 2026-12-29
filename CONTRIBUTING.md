@@ -43,9 +43,26 @@ New here? Start with a
 (including frontend-only on sample data) and the checks to run before a pull request. CI runs
 the same checks on every pull request.
 
+## Branches and releases
+
+| Branch | What it is | How code gets in |
+|---|---|---|
+| `dev` | Where finished work comes together. The default branch | A pull request from your branch, with CI passing |
+| `main` | Production. Every commit is deployed to jobbear.org | A release pull request from `dev`, or an urgent `hotfix/*` |
+
+1. Branch from `dev` (or fork the repository) and open your pull request into `dev`.
+2. CI has to pass and every review comment has to be resolved. The maintainer reviews and merges.
+3. To release, the maintainer opens a pull request from `dev` into `main` and merges it with a
+   **merge commit**. A squash would give the two branches different histories.
+4. For an urgent production bug, the maintainer branches `hotfix/<topic>` from `main`, opens the
+   pull request into `main`, then opens one from `main` into `dev` so the fix isn't lost.
+
+GitHub enforces this: nobody, the maintainer included, can push to `dev` or `main` directly,
+force-push them or delete them.
+
 ## Conventions
 
-- **Branches:** `feat/<topic>`, `fix/<topic>`, `docs/<topic>`, `chore/<topic>`. Never commit to `main` directly.
+- **Branches:** `feat/<topic>`, `fix/<topic>`, `docs/<topic>`, `chore/<topic>`. Always start from `dev`.
 - **Commits:** [Conventional Commits](https://www.conventionalcommits.org/) with an optional scope:
   `feat(frontend): …`, `fix(backend): …`, `docs: …`, `chore: …`, `test: …`. One logical change per commit.
 - **Pull requests:** small and focused, filled-in template, linked issue (`Closes #12`).

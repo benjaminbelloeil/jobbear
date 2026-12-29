@@ -48,6 +48,19 @@ The previous version keeps serving meanwhile, so fix the variable and redeploy.
 
 To run JobBear on your own machine instead, see [Self-hosting](self-hosting.md).
 
+## Releasing a new version
+
+Railway and Cloudflare deploy the `main` branch, so production changes only when `main` does.
+Daily work is merged into `dev`. To release it, open a pull request from `dev` into `main`,
+wait for CI, and merge it with a merge commit:
+
+```bash
+gh pr create --base main --head dev --title "release: <what is new>"
+```
+
+Urgent fixes and the rules on both branches are in
+[CONTRIBUTING.md](../CONTRIBUTING.md#branches-and-releases).
+
 ## 1. Railway: database and API
 
 1. **New project → Deploy from GitHub repo** → pick `jobbear`.

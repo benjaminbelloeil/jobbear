@@ -92,7 +92,7 @@ Every feature is in the open-source version. Cloud passes pay for convenience, n
 ## Quick start
 
 ```bash
-git clone https://github.com/benjaminbelloeil/jobbear.git && cd jobbear
+git clone --branch main https://github.com/benjaminbelloeil/jobbear.git && cd jobbear
 cp .env.example .env            # then fill in the values (see the self-hosting guide)
 docker compose up -d --build
 docker compose exec backend alembic upgrade head
@@ -170,7 +170,7 @@ How to start:
    short contributor license agreement (CLA) you accept in the pull request template.
 2. Set JobBear up locally with [docs/development.md](docs/development.md). You can run the
    frontend alone on sample data.
-3. Open a small, focused pull request. CI runs the same checks you can run locally.
+3. Open a small, focused pull request into `dev`. CI runs the same checks you can run locally.
 
 Please follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md). Report security problems
 privately, as described in [SECURITY.md](.github/SECURITY.md).

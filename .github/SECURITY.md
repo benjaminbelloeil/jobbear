@@ -18,4 +18,4 @@ committed to the repo, and dependency vulnerabilities with a real exploit path.
 
 ## Supported versions
 
-JobBear is pre-1.0. Only the latest `main` receives fixes.
+JobBear is pre-1.0. Only the latest `main` (the released version) receives fixes.
