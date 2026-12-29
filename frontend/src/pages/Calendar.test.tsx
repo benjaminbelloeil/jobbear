@@ -76,6 +76,10 @@ describe('Calendar', () => {
     expect(item).toHaveTextContent('Still to do')
     expect(item).toHaveAttribute('href', '/applications/7')
     expect(within(today()).queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument()
+    expect(within(today()).getByRole('link', { name: /Write email\s*to Nimbus/ })).toHaveAttribute(
+      'href',
+      '/applications/7#write',
+    )
   })
 
   it('puts an interview on its day, with its application and its call', async () => {

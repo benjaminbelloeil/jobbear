@@ -20,6 +20,7 @@ from app.models import (
     NextAction,
     User,
 )
+from app.models.preferences import Preferences
 from app.scripts.read_email_dates import read_email_dates
 from app.services.calendar import read_calendar
 from app.services.email_sync import sync_emails
@@ -404,6 +405,59 @@ def test_follow_ups_use_the_users_own_setting_and_go_with_activity(
     application.next_action = NextAction.NONE
     db_session.commit()
     assert days() == []
+
+
+def test_a_sent_follow_up_starts_the_wait_again(
+    client: TestClient, application: Application, db_session: Session
+) -> None:
+    def days() -> list[str]:
+        return [event["day"] for event in client.get("/calendar").json()["events"]]
+
+    application.next_action = NextAction.FOLLOW_UP
+    before = application.last_activity_at
+    db_session.commit()
+    saved = client.post(f"/applications/{application.id}/followed-up")
+    assert saved.status_code == 200
+    sent = moment(saved.json()["followed_up_at"])
+    assert abs(datetime.now(UTC) - sent) < timedelta(minutes=1)
+    assert saved.json()["next_action"] == "WAITING"
+    assert days() == [(sent.date() + timedelta(days=7)).isoformat()]
+    # Your own email is not news from the company, so it is still as quiet as it was.
+    assert application.last_activity_at == before
+    assert len(client.get(f"/applications/{application.id}/events").json()) == 0
+
+    # A later answer counts from the answer.
+    application.last_activity_at = sent + timedelta(days=3)
+    db_session.commit()
+    assert days() == [(sent.date() + timedelta(days=10)).isoformat()]
+
+
+def test_an_evening_follow_up_counts_from_the_users_own_day(
+    client: TestClient, application: Application, db_session: Session, user: User
+) -> None:
+    db_session.add(Preferences(user_id=user.id, time_zone="America/Los_Angeles"))
+    # 8:30 PM on December 29 in Los Angeles.
+    application.followed_up_at = datetime(2026, 12, 30, 4, 30, tzinfo=UTC)
+    db_session.commit()
+    events = client.get("/calendar").json()["events"]
+    assert [event["day"] for event in events] == ["2027-01-05"]
+
+
+def test_a_follow_up_leaves_other_steps_alone(
+    client: TestClient, application: Application, db_session: Session
+) -> None:
+    application.next_action = NextAction.PREPARE_INTERVIEW
+    db_session.commit()
+    saved = client.post(f"/applications/{application.id}/followed-up").json()
+    assert saved["next_action"] == "PREPARE_INTERVIEW"
+
+
+def test_only_your_own_follow_ups(
+    client: TestClient, application: Application, db_session: Session, other_user: User
+) -> None:
+    application.user_id = other_user.id
+    db_session.commit()
+    assert client.post(f"/applications/{application.id}/followed-up").status_code == 404
 
 
 def test_old_questions_about_past_days_are_not_asked(

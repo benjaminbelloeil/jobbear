@@ -5,6 +5,7 @@ import { normalizeFilters, queryKeys } from '../api/queryKeys'
 import { demoApi } from '../sample/demoApi'
 import type {
   Application,
+  ApplicationContact,
   ApplicationEmail,
   ApplicationFilters,
   ApplicationPage,
@@ -74,6 +75,17 @@ export function useApplicationLinks(id: number) {
       () => demoApi.links(id),
     ),
     enabled: Number.isInteger(id) && id > 0,
+  })
+}
+
+/** GET /applications/{id}/contact: the address to write to, found in its emails. */
+export function useApplicationContact(id: number) {
+  return useQuery({
+    queryKey: queryKeys.applications.contact(id),
+    ...fromApiOrDemo(
+      (signal) => api.get<ApplicationContact>(`/applications/${id}/contact`, { signal }),
+      () => demoApi.contact(id),
+    ),
   })
 }
 

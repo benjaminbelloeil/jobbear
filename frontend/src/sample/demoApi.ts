@@ -5,6 +5,7 @@
  */
 import { ApiError } from '../api/client'
 import { countOf } from '../lib/evidence'
+import { addDays, parseDay, toDay } from '../lib/calendar'
 import {
   defaultNextAction,
   isTransitionAllowed,
@@ -15,6 +16,7 @@ import {
 } from '../lib/statusRules'
 import type {
   Application,
+  ApplicationContact,
   ApplicationCreate,
   ApplicationEmail,
   Billing,
@@ -357,6 +359,12 @@ export const demoApi = {
     return [...linked, ...(sampleFiledEmails[id] ?? [])]
   },
 
+  /** Every sample company has a made-up address, on a domain that can't get email. */
+  contact(id: number): ApplicationContact {
+    const domain = demoApi.application(id).company?.domain
+    return { address: domain ? `talent@${domain}` : null }
+  },
+
   links(id: number): ApplicationLink[] {
     return [...(addedLinks.get(id) ?? []), ...(sampleEmailLinks[id] ?? [])]
   },
@@ -641,6 +649,7 @@ export const demoApi = {
       next_action: defaultNextAction('APPLIED'),
       applied_at: body.applied_at,
       last_activity_at: nowIso(),
+      followed_up_at: null,
       notes: body.notes ?? null,
       resume_id:
         body.resume_id === undefined
@@ -685,6 +694,25 @@ export const demoApi = {
       updated.posting_source_url = null
     }
     db.applications = db.applications.map((row) => (row.id === id ? updated : row))
+    return updated
+  },
+
+  /** Same rules as status_rules.set_followed_up, on the demo's own calendar week. */
+  followedUp(id: number): Application {
+    const { next_action } = demoApi.application(id)
+    const wasTheStep = next_action === 'FOLLOW_UP' || next_action === 'SEND_EMAIL'
+    const updated: Application = {
+      ...demoApi.application(id),
+      next_action: wasTheStep ? 'WAITING' : next_action,
+      followed_up_at: nowIso(),
+    }
+    db.applications = db.applications.map((row) => (row.id === id ? updated : row))
+    const next = addDays(parseDay(SAMPLE_TODAY), db.preferences.follow_up_after_days)
+    db.calendar.events = db.calendar.events.map((item) =>
+      item.application_id === id && item.kind === 'FOLLOW_UP'
+        ? { ...item, day: toDay(next), title: null }
+        : item,
+    )
     return updated
   },
 

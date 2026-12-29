@@ -145,6 +145,7 @@ export const sampleApplications: Application[] = ROWS.map(
     next_action: next,
     applied_at: applied,
     last_activity_at: last,
+    followed_up_at: null,
     notes:
       id === 1
         ? 'Referred by Lea (met at the HackZurich booth). Team works on the payments API; ask about their on-call rotation.'

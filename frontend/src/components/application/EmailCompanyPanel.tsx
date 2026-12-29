@@ -1,0 +1,214 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+
+import { useAccount } from '../../hooks/useAccount'
+import { useApplicationContact } from '../../hooks/useApplications'
+import { useCopy } from '../../hooks/useCopy'
+import { useFollowedUp } from '../../hooks/useMutations'
+import { errorMessage } from '../../lib/apiErrors'
+import { firstDraft, gmailLink, mailAppLink, outlookLink } from '../../lib/emailDraft'
+import type { Application } from '../../types'
+import AutoTextarea from '../form/AutoTextarea'
+import Icon from '../Icon'
+import Panel from '../Panel'
+
+/** Where "Write email" links go: the application page with this panel already open. */
+const WRITE = '#write'
+/** Longer drafts make links that some mail apps cut off. */
+const MAX_MESSAGE = 1500
+
+/** Write to the company from here, and send it from your own mailbox. */
+export default function EmailCompanyPanel({ app }: { app: Application }) {
+  const asked = useLocation().hash === WRITE
+  const [writing, setWriting] = useState(asked)
+  // Also when the address changes to #write later, such as with the Back button.
+  const [wasAsked, setWasAsked] = useState(asked)
+  if (asked !== wasAsked) {
+    setWasAsked(asked)
+    if (asked) setWriting(true)
+  }
+  const panel = useRef<HTMLDivElement>(null)
+  const writeButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (asked) panel.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' })
+  }, [asked])
+  const close = () => {
+    setWriting(false)
+    requestAnimationFrame(() => writeButton.current?.focus())
+  }
+
+  return (
+    <div ref={panel} className="scroll-mt-24">
+      <Panel
+        title={`Email ${app.company?.name ?? 'the company'}`}
+        description="You send it from your own mailbox, so replies come to you."
+        actions={
+          !writing && (
+            <button
+              ref={writeButton}
+              type="button"
+              onClick={() => setWriting(true)}
+              className="btn-soft"
+            >
+              <Icon name="mail" size={15} />
+              Write email
+            </button>
+          )
+        }
+        className={writing ? '' : '[&>div]:mb-0'}
+      >
+        {writing && <Compose app={app} onClose={close} />}
+      </Panel>
+    </div>
+  )
+}
+
+function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
+  const id = useId()
+  const contact = useApplicationContact(app.id)
+  const account = useAccount()
+  const followedUp = useFollowedUp(app.id)
+  const { copied, copy } = useCopy()
+  // Only what the user changed: the address and their name may arrive after the form is shown.
+  const [typed, setTyped] = useState<{ to?: string; subject?: string; body?: string }>({})
+  // Opened in a mailbox, or copied to paste into one: the user may have sent it.
+  const [opened, setOpened] = useState(false)
+
+  const found = contact.data?.address
+  const first = firstDraft(app, account.data?.name ?? null)
+  const draft = {
+    to: (typed.to ?? found ?? '').trim(),
+    subject: typed.subject ?? first.subject,
+    body: typed.body ?? first.body,
+  }
+  // Where a sent email changes something: a reminder starts again, or your next step is done.
+  const counts =
+    app.status === 'APPLIED' || app.next_action === 'FOLLOW_UP' || app.next_action === 'SEND_EMAIL'
+  const company = app.company?.name ?? 'this company'
+  const hint = contact.isPending
+    ? ''
+    : contact.isError
+      ? 'Couldn’t look up the address. You can type it.'
+      : found
+        ? 'From the emails about this application. Check it before you send.'
+        : `JobBear hasn’t seen an address for ${company}. Try the job posting or their website.`
+
+  return (
+    <div>
+      <label htmlFor={`${id}-to`} className="label">
+        To
+      </label>
+      <input
+        id={`${id}-to`}
+        type="email"
+        autoFocus
+        autoComplete="off"
+        maxLength={320}
+        value={typed.to ?? found ?? ''}
+        onChange={(event) => setTyped({ ...typed, to: event.target.value })}
+        aria-describedby={`${id}-hint`}
+        placeholder="name@company.com"
+        className="mt-1.5 field"
+      />
+      <p id={`${id}-hint`} role="status" className="mt-1.5 min-h-5 text-sm text-bark-500">
+        {hint}
+      </p>
+      <label htmlFor={`${id}-subject`} className="mt-3 block label">
+        Subject
+      </label>
+      <input
+        id={`${id}-subject`}
+        maxLength={300}
+        value={draft.subject}
+        onChange={(event) => setTyped({ ...typed, subject: event.target.value })}
+        className="mt-1.5 field"
+      />
+      <label htmlFor={`${id}-body`} className="mt-4 block label">
+        Message
+      </label>
+      <AutoTextarea
+        id={`${id}-body`}
+        minRows={6}
+        maxLength={MAX_MESSAGE}
+        value={draft.body}
+        onChange={(event) => setTyped({ ...typed, body: event.target.value })}
+        className="mt-1.5 field"
+      />
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        <a
+          href={gmailLink(draft)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setOpened(true)}
+          className="btn-primary"
+        >
+          Open in Gmail
+          <Icon name="external" size={15} />
+          <span className="sr-only">(opens in a new tab)</span>
+        </a>
+        <a
+          href={outlookLink(draft)}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setOpened(true)}
+          className="btn-soft"
+        >
+          Open in Outlook
+          <Icon name="external" size={15} />
+          <span className="sr-only">(opens in a new tab)</span>
+        </a>
+        <a href={mailAppLink(draft)} onClick={() => setOpened(true)} className="btn-soft">
+          Open in my mail app
+        </a>
+        <button
+          type="button"
+          onClick={() => {
+            void copy('message', draft.body)
+            setOpened(true)
+          }}
+          className="btn-ghost"
+        >
+          <Icon name={copied ? 'check' : 'note'} size={15} />
+          {copied ? 'Copied' : 'Copy message'}
+        </button>
+        <button type="button" onClick={onClose} className="btn-ghost">
+          Close
+        </button>
+        <span role="status" className="sr-only">
+          {copied ? 'Message copied to the clipboard.' : ''}
+        </span>
+      </div>
+
+      {/* Always here, so a screen reader notices when the question appears in it. */}
+      <p
+        role="status"
+        className={
+          opened && counts ? 'mt-5 border-t border-birch-200 pt-4 text-sm text-bark-700' : ''
+        }
+      >
+        {opened && counts
+          ? 'Did you send it? JobBear can’t see that. Say so, and your next reminder counts from today.'
+          : ''}
+      </p>
+      {opened && counts && (
+        <div className="mt-3">
+          <button
+            type="button"
+            aria-disabled={followedUp.isPending || undefined}
+            onClick={() => {
+              if (!followedUp.isPending) followedUp.mutate(undefined, { onSuccess: onClose })
+            }}
+            className="btn-soft aria-disabled:cursor-wait aria-disabled:opacity-70"
+          >
+            <Icon name="check" size={15} />
+            {followedUp.isPending ? 'Saving…' : 'I sent it'}
+          </button>
+          <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+            {followedUp.error ? errorMessage(followedUp.error, 'That didn’t save. Try again.') : ''}
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
