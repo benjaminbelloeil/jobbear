@@ -5,10 +5,12 @@ import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useCopy } from '../../hooks/useCopy'
 import { useFollowedUp } from '../../hooks/useMutations'
+import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
 import { firstDraft, gmailLink, mailAppLink, outlookLink } from '../../lib/emailDraft'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
+import Select from '../form/Select'
 import Icon from '../Icon'
 import Panel from '../Panel'
 
@@ -74,8 +76,23 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   // Opened in a mailbox, or copied to paste into one: the user may have sent it.
   const [opened, setOpened] = useState(false)
 
+  const resumes = useResumes()
+  const download = useDownloadResume()
+  const versions = resumes.data ?? []
+  // The one that went with the application; without a record of it, the user's default.
+  const [picked, setPicked] = useState<string>()
+  const usual =
+    versions.find((version) => version.id === app.resume_id) ??
+    versions.find((version) => version.is_default)
+  const resume =
+    picked === undefined ? usual : versions.find((version) => String(version.id) === picked)
+  const openMailbox = () => {
+    setOpened(true)
+    if (resume) download.mutate(resume)
+  }
+
   const found = contact.data?.address
-  const first = firstDraft(app, account.data?.name ?? null)
+  const first = firstDraft(app, account.data?.name ?? null, Boolean(resume))
   const draft = {
     to: (typed.to ?? found ?? '').trim(),
     subject: typed.subject ?? first.subject,
@@ -135,12 +152,48 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         className="mt-1.5 field"
       />
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      {versions.length > 0 && (
+        <div className="mt-4">
+          <Select
+            id={`${id}-resume`}
+            label="Resume"
+            icon="file"
+            value={resume ? String(resume.id) : ''}
+            onChange={setPicked}
+            options={[
+              { value: '', label: 'Don’t attach one' },
+              ...versions.map((version) => ({
+                value: String(version.id),
+                label: version.name,
+                hint:
+                  version.id === app.resume_id
+                    ? 'Sent with this application'
+                    : version.is_default
+                      ? 'Your default'
+                      : undefined,
+              })),
+            ]}
+          />
+          {resume && (
+            <p className="mt-1.5 text-sm text-bark-500">
+              {resume.file_name} downloads when you open your mailbox. Attach it there: JobBear
+              can’t do that for you.
+            </p>
+          )}
+          <p role="alert" className="mt-1.5 text-sm font-medium text-berry empty:hidden">
+            {download.error
+              ? errorMessage(download.error, 'The resume didn’t download. Get it from Resumes.')
+              : ''}
+          </p>
+        </div>
+      )}
+
+      <div className="mt-5 flex flex-wrap gap-2">
         <a
           href={gmailLink(draft)}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => setOpened(true)}
+          onClick={openMailbox}
           className="btn-primary"
         >
           Open in Gmail
@@ -151,14 +204,14 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           href={outlookLink(draft)}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => setOpened(true)}
+          onClick={openMailbox}
           className="btn-soft"
         >
           Open in Outlook
           <Icon name="external" size={15} />
           <span className="sr-only">(opens in a new tab)</span>
         </a>
-        <a href={mailAppLink(draft)} onClick={() => setOpened(true)} className="btn-soft">
+        <a href={mailAppLink(draft)} onClick={openMailbox} className="btn-soft">
           Open in my mail app
         </a>
         <button

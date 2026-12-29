@@ -3,6 +3,7 @@ import type { Application } from '../types'
 /*
  * An email to a company, written here and sent from the user's own mailbox. Each link opens a
  * new message with everything filled in; nothing is sent until the user presses Send there.
+ * No link can carry a file, so the resume is downloaded next to it, for the user to attach.
  */
 export interface Draft {
   to: string
@@ -19,7 +20,11 @@ const appliedOn = new Intl.DateTimeFormat('en-US', {
 })
 
 /** A first version to edit. It asks about a reply only while there hasn't been one. */
-export function firstDraft(app: Application, name: string | null): Omit<Draft, 'to'> {
+export function firstDraft(
+  app: Application,
+  name: string | null,
+  withResume = false,
+): Omit<Draft, 'to'> {
   const company = app.company?.name
   const role = `the ${app.position} role${company ? ` at ${company}` : ''}`
   const noReply = app.status === 'APPLIED' || app.status === 'GHOSTED'
@@ -28,7 +33,12 @@ export function firstDraft(app: Application, name: string | null): Omit<Draft, '
     : `I’m writing about my application for ${role}.`
   return {
     subject: `${noReply ? 'Following up: ' : ''}${app.position} application`,
-    body: ['Hello,', middle, ['Thank you,', name].filter(Boolean).join('\n')].join('\n\n'),
+    body: [
+      'Hello,',
+      // Gmail and Outlook look for words like these, and ask before sending without a file.
+      withResume ? `${middle} My resume is attached.` : middle,
+      ['Thank you,', name].filter(Boolean).join('\n'),
+    ].join('\n\n'),
   }
 }
 

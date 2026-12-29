@@ -17,12 +17,19 @@ const COMPANY = {
   created_at: '2026-12-01T09:00:00Z',
 }
 
-function show(address: string | null, app: Partial<Application> = {}, hash = '#write') {
+function show(
+  address: string | null,
+  app: Partial<Application> = {},
+  hash = '#write',
+  resumes: unknown[] = [],
+) {
   vi.spyOn(api, 'get').mockImplementation((path) =>
     Promise.resolve(
       path === '/account'
         ? { email: 'sam@example.com', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' }
-        : { address },
+        : path === '/resumes'
+          ? resumes
+          : { address },
     ),
   )
   render(
@@ -94,6 +101,34 @@ it('also asks after you copy the message to paste it yourself', async () => {
   show('ana@rd.example', { next_action: 'WAITING' })
   fireEvent.click(await screen.findByRole('button', { name: 'Copy message' }))
   expect(await screen.findByRole('button', { name: 'I sent it' })).toBeInTheDocument()
+})
+
+const RESUMES = [
+  { id: 1, name: 'General', file_name: 'general.pdf', is_default: true },
+  { id: 2, name: 'Backend', file_name: 'backend.pdf', is_default: false },
+]
+
+it('downloads the resume you sent there, to attach it', async () => {
+  const blob = vi.spyOn(api, 'blob').mockResolvedValue(new Blob(['%PDF-']))
+  URL.createObjectURL = vi.fn(() => 'blob:x')
+  URL.revokeObjectURL = vi.fn()
+  show('ana@rd.example', { resume_id: 2 }, '#write', RESUMES)
+  expect(await screen.findByText(/backend\.pdf downloads/)).toBeInTheDocument()
+  expect(new URL(href(/Gmail/)).searchParams.get('body')).toMatch(/My resume is attached\./)
+  expect(blob).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  await waitFor(() => expect(blob).toHaveBeenCalledExactlyOnceWith('/resumes/2/file'))
+})
+
+it('sends no resume when you say so', async () => {
+  const blob = vi.spyOn(api, 'blob')
+  show('ana@rd.example', {}, '#write', RESUMES)
+  await screen.findByText(/general\.pdf downloads/)
+  fireEvent.click(screen.getByRole('combobox', { name: /Resume/ }))
+  fireEvent.click(screen.getByRole('option', { name: 'Don’t attach one' }))
+  expect(new URL(href(/Gmail/)).searchParams.get('body')).not.toMatch(/attached/)
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  expect(blob).not.toHaveBeenCalled()
 })
 
 it('stays closed until you want to write', () => {
