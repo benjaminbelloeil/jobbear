@@ -105,6 +105,13 @@ def test_keeps_the_bullets_of_a_list() -> None:
     assert posting.text == "You have:\n\n- Python\n- SQL\n\nBye"
 
 
+def test_reads_lever_when_only_the_formatted_text_is_there() -> None:
+    job = {"text": "AI Engineer", "categories": {}, "descriptionPlain": "", "lists": []}
+    job |= {"description": "<p>Build things</p>", "additional": "<p>Benefits</p>"}
+    posting = fetch_posting(f"https://jobs.lever.co/acme-labs/{JOB}", answers(job))
+    assert posting.text == "Build things\n\nBenefits"
+
+
 def test_reads_lever_with_its_requirements() -> None:
     job = {
         "text": "Backend Engineer",

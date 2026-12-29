@@ -218,10 +218,11 @@ def _read_greenhouse(link: PostingLink, job: Any) -> Posting:
 def _read_lever(link: PostingLink, job: Any) -> Posting:
     location = (job.get("categories") or {}).get("location") or None
     # The requirements are in `lists`, apart from the description.
-    sections = [job.get("descriptionPlain") or ""]
+    # Some companies' postings have only the formatted version of a text.
+    sections = [job.get("descriptionPlain") or _html_text(job.get("description") or "")]
     for section in job.get("lists") or []:
         sections.append(f"{section['text']}\n{_html_text(section['content'])}")
-    sections.append(job.get("additionalPlain") or "")
+    sections.append(job.get("additionalPlain") or _html_text(job.get("additional") or ""))
     return Posting(
         site=link.site,
         company=_name_from_board(link.board),

@@ -12,7 +12,8 @@ asks (with the details filled in).
 Rules that keep wrong applications out:
     - The company and the role must appear in the email itself (appears). The AI can make a
       name up; the email's text can't.
-    - An open application for the same role at that company is linked, never repeated.
+    - An open application for the same role at that company is linked, never repeated. Two
+      confirmations from one sender with different titles are two applications, however alike.
     - An open application for another role at that company is a second application if the first
       came from email too: both titles are the company's own. If the user typed the first one,
       ask: it may be the same job under their own title.
@@ -148,6 +149,11 @@ def same_role(a: str, b: str) -> bool:
     words of the other."""
     first, second = _role_words(a), _role_words(b)
     return bool(first and second) and (first <= second or second <= first)
+
+
+def _starts_with(longer: str, shorter: str) -> bool:
+    words, start = _words(longer), _words(shorter)
+    return words[: len(start)] == start
 
 
 def find_company(db: Session, user_id: int, name: str) -> Company | None:
@@ -307,6 +313,29 @@ def _came_from_email(application: Application) -> bool:
         event.from_status is None and event.source == EventSource.EMAIL
         for event in application.status_events
     )
+
+
+def _other_title_from_same_sender(
+    email: Email, position: str, application: Application
+) -> str | None:
+    """The title in the confirmation that added this application, if `email` is another
+    confirmation from the same sender with a different one. None if there is no such thing.
+
+    One sender writes one job's title one way, so two titles are two jobs, even when one has all
+    the words of the other: "AI Software Engineer" and "Software Engineer, Enterprise AI Platform".
+    A job board and the company do write one job differently, so there same_role decides.
+    """
+    added_by = {event.email_id for event in application.status_events if event.from_status is None}
+    for first in application.emails:
+        if (
+            first.id in added_by
+            and first.id != email.id
+            and first.position_guess
+            and email_address(first.sender) == email_address(email.sender)
+            and _role_words(first.position_guess) != _role_words(position)
+        ):
+            return first.position_guess
+    return None
 
 
 # A company saying no, or inviting you, in the languages the job emails come in.
@@ -629,7 +658,18 @@ def find_or_add(
 
     company = matched.company if matched else find_company(db, email.user_id, company_name)
     open_ones = _open_applications(db, company) if company else []
-    same = [app for app in open_ones if same_role(app.position, position)]
+    exact = [app for app in open_ones if _role_words(app.position) == _role_words(position)]
+    if len(exact) == 1:
+        return exact[0], False
+    same = []
+    for app in open_ones:
+        if not same_role(app.position, position):
+            continue
+        other = _other_title_from_same_sender(email, position, app)
+        if other is None:
+            same.append(app)
+        elif _starts_with(position, other) or _starts_with(other, position):
+            return None, False  # "Engineer" and "Engineer, Payments": cut short, or two? Ask.
     if len(same) == 1:
         return same[0], False
     if same or not all(_came_from_email(app) for app in open_ones):
