@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.integrations.company_site import (
     SiteRefusedError,
     addresses_in,
+    automatic_mailbox,
     find_address,
     hiring_address,
     site_host,
@@ -44,16 +45,12 @@ from app.services.email_applications import at_saved_domain, known_sender, vouch
 # A website without an address may get one, but not today.
 SEARCH_AGAIN_AFTER = timedelta(days=30)
 
-# Found anywhere in the part before the @, punctuation dropped: "careers.no-reply".
-_AUTOMATIC = ("noreply", "donotreply", "notification", "mailerdaemon", "postmaster")
-
 
 def _read_by_someone(header: str) -> bool:
     domain = sender_domain(header)
     if domain is None or is_ats(domain) or set(candidate_domains(domain)) & ASSESSMENT_SITES:
         return False
-    mailbox = "".join(ch for ch in email_address(header).split("@")[0] if ch.isalnum())
-    return not any(word in mailbox for word in _AUTOMATIC)
+    return not automatic_mailbox(email_address(header))
 
 
 def _trusted(header: str, application: Application) -> bool:
@@ -141,6 +138,9 @@ def search_website(db: Session, application: Application) -> ContactRead:
     fresh = db.get(Company, company_id, with_for_update=True, populate_existing=True)
     if fresh is None:  # deleted meanwhile
         return ContactRead(address=None)
+    if _website(fresh) != website:  # the user corrected it meanwhile: this is the old one's
+        db.commit()
+        return find_contact(application)
     fresh.contact_searched_at = datetime.now(UTC)
     if found is not None and fresh.contact_email is None:  # the user may have typed one meanwhile
         fresh.contact_email, fresh.contact_page = found.address, found.page[:1000]
@@ -150,7 +150,10 @@ def search_website(db: Session, application: Application) -> ContactRead:
 
 def save_contact(db: Session, application: Application, address: str) -> ContactRead:
     """Keep the address the user typed, for every application at this company."""
-    application.company.contact_email = address.lower()
-    application.company.contact_page = None
+    # Locked and read again: a website search may be saving what it found right now.
+    company = db.get_one(
+        Company, application.company_id, with_for_update=True, populate_existing=True
+    )
+    company.contact_email, company.contact_page = address.lower(), None
     db.commit()
     return find_contact(application)

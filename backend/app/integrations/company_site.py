@@ -18,7 +18,9 @@ import ipaddress
 import logging
 import re
 import socket
+import threading
 import time
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import SplitResult, unquote, urljoin, urlsplit
@@ -55,7 +57,14 @@ _PAGES = (
     *("empleo", "trabaja", "contacto", "nosotros"),
     *("karriere", "kontakt", "impressum", "ueber-uns"),
 )
-_ADDRESS = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+_ADDRESS = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"
+)
+# The longest address mail servers accept.
+_MAX_ADDRESS = 254
+_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+# Found anywhere in the part before the @, punctuation dropped: "careers.no-reply".
+_AUTOMATIC = ("noreply", "donotreply", "notification", "mailerdaemon", "postmaster")
 
 # IPv4 addresses inside IPv6 ones, for networks that only have IPv6.
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
@@ -103,10 +112,40 @@ def _lookup(host: str) -> list[str]:
     return [str(row[4][0]) for row in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
 
 
-def _public_address(host: str, lookup: Lookup) -> str:
+def _time_left(deadline: float) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise SiteRefusedError("too slow")
+    return left
+
+
+def _lookup_in_time(host: str, lookup: Lookup, deadline: float) -> list[str]:
+    """The lookup's answer. The system's own has no time limit, so it runs in a thread that is
+    left behind when it takes too long."""
+    answer: list[list[str]] = []
+    errors: list[Exception] = []
+
+    def run() -> None:
+        try:
+            answer.append(lookup(host))
+        except Exception as e:  # raised again below, in the thread that asked
+            errors.append(e)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(_time_left(deadline))
+    if errors:
+        raise errors[0]
+    if not answer:
+        raise SiteRefusedError("too slow")
+    return answer[0]
+
+
+def _public_address(host: str, lookup: Lookup, deadline: float) -> str:
     """One IP address of the host, after checking that all of them are public."""
     try:
-        found = [ipaddress.ip_address(ip.partition("%")[0]) for ip in lookup(host)]
+        ips = _lookup_in_time(host, lookup, deadline)
+        found = [ipaddress.ip_address(ip.partition("%")[0]) for ip in ips]
     except (OSError, ValueError, UnicodeError) as e:
         raise SiteRefusedError("no such website") from e
     # is_global is False for private, loopback, link-local and reserved ones. The old ways to
@@ -123,41 +162,61 @@ def _public_address(host: str, lookup: Lookup) -> str:
     return str(min(found, key=lambda ip: ip.version))
 
 
+def _read(response: httpx.Response, deadline: float) -> bytes:
+    """The page, unpacked, up to MAX_BYTES: the start of a long page is still worth reading.
+
+    Unpacked here and not by httpx, which unpacks each piece whole: a few kilobytes can hold
+    gigabytes.
+    """
+    packing = response.headers.get("content-encoding", "identity").strip().lower()
+    if packing not in {"identity", "gzip"}:
+        raise SiteRefusedError("packed in a way we didn't ask for")
+    unpacker = zlib.decompressobj(wbits=31) if packing == "gzip" else None
+    body = b""
+    for piece in response.iter_raw():
+        room = MAX_BYTES - len(body)
+        body += unpacker.decompress(piece, room) if unpacker else piece[:room]
+        if len(body) >= MAX_BYTES or time.monotonic() > deadline:
+            break
+    return body
+
+
 def _open(url: str, site: str, client: httpx.Client, lookup: Lookup, deadline: float) -> _Page:
     for _ in range(MAX_REDIRECTS + 1):
         host = site_host(url)
         # A redirect to another company's site is not this company's.
         if host is None or own_domain(host) != site:
             raise SiteRefusedError("left the website")
-        address = _public_address(host, lookup)
+        address = _public_address(host, lookup, deadline)
         parts = urlsplit(url)
         netloc = f"[{address}]" if ":" in address else address
         target = SplitResult("https", netloc, parts.path or "/", parts.query, "").geturl()
+        page = SplitResult("https", host, parts.path or "/", parts.query, "").geturl()
         try:
             with client.stream(
                 "GET",
                 target,
-                headers={"Host": host, "User-Agent": USER_AGENT, "Accept": "text/html"},
+                headers={
+                    "Host": host,
+                    "User-Agent": USER_AGENT,
+                    "Accept": "text/html",
+                    "Accept-Encoding": "gzip",
+                },
+                timeout=min(TIMEOUT_SECONDS, _time_left(deadline)),
                 # The certificate must be for the name, although we connect to a number.
                 extensions={"sni_hostname": host},
                 follow_redirects=False,
             ) as response:
                 if response.has_redirect_location:
-                    url = urljoin(
-                        f"https://{host}{parts.path or '/'}", response.headers["location"]
-                    )
+                    url = urljoin(page, response.headers["location"])
                     continue
                 kind = response.headers.get("content-type", "")
                 if response.status_code != 200 or not kind.startswith("text/html"):
                     raise SiteRefusedError("no page there")
-                body = b""
-                for piece in response.iter_bytes():
-                    body += piece
-                    if len(body) > MAX_BYTES or time.monotonic() > deadline:
-                        break  # the start of a long page is still worth reading
-                text = body[:MAX_BYTES].decode(response.encoding or "utf-8", errors="replace")
-                return _Page(f"https://{host}{parts.path or '/'}", text)
-        except (httpx.HTTPError, httpx.InvalidURL, LookupError) as e:
+                body = _read(response, deadline)
+                return _Page(page, body.decode(response.encoding or "utf-8", errors="replace"))
+        # ValueError: a redirect to "https://[". LookupError: an encoding that doesn't exist.
+        except (httpx.HTTPError, httpx.InvalidURL, LookupError, ValueError, zlib.error) as e:
             raise SiteRefusedError("the website didn't answer") from e
     raise SiteRefusedError("too many redirects")
 
@@ -178,10 +237,25 @@ def hiring_address(address: str) -> bool:
     return _rank(address) == 0
 
 
+def automatic_mailbox(address: str) -> bool:
+    """True for a mailbox nobody reads: careers-noreply@, do.not.reply@."""
+    mailbox = "".join(ch for ch in address.split("@")[0].lower() if ch.isalnum())
+    return any(word in mailbox for word in _AUTOMATIC)
+
+
+def _can_exist(address: str) -> bool:
+    mailbox, _, domain = address.partition("@")
+    return (
+        len(address) <= _MAX_ADDRESS
+        and all(mailbox.split("."))  # no dot at the start, at the end or twice in a row
+        and all(_LABEL.fullmatch(label) for label in domain.split("."))
+    )
+
+
 def addresses_in(text: str) -> list[str]:
     """Every email address written in a text, lowercase, in order, once each."""
-    found = (match.group().lower().rstrip(".") for match in _ADDRESS.finditer(text))
-    return list(dict.fromkeys(found))
+    found = (match.group().lower() for match in _ADDRESS.finditer(text))
+    return [address for address in dict.fromkeys(found) if _can_exist(address)]
 
 
 def best_address(addresses: list[str], domain: str) -> str | None:
@@ -190,6 +264,7 @@ def best_address(addresses: list[str], domain: str) -> str | None:
         (rank, address)
         for address in addresses
         if domain in candidate_domains(address.split("@")[1])
+        and not automatic_mailbox(address)
         and (rank := _rank(address)) is not None
     ]
     return min(ranked, key=lambda found: found[0])[1] if ranked else None

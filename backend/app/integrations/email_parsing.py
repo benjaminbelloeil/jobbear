@@ -42,7 +42,16 @@ _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico")
 # Tags whose content is never body text.
 _SKIP_TAGS = frozenset({"script", "style", "head", "title"})
 # Tags that end a line of text when rendered.
-_BREAK_TAGS = frozenset({"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "table"})
+_BREAK_TAGS = frozenset(
+    {
+        *("br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table"),
+        *("section", "article", "address", "header", "footer", "main", "nav", "aside", "form"),
+        *("ul", "ol", "dl", "dt", "dd", "blockquote", "pre", "hr", "figure", "figcaption"),
+        *("details", "summary", "fieldset", "option", "button"),
+    }
+)
+# Side by side when rendered, but still separate words.
+_CELL_TAGS = frozenset({"td", "th"})
 
 
 class _HtmlExtractor(HTMLParser):
@@ -57,6 +66,8 @@ class _HtmlExtractor(HTMLParser):
             self._skip_depth += 1
         if tag in _BREAK_TAGS:
             self.parts.append("\n")
+        if tag in _CELL_TAGS:
+            self.parts.append(" ")
         if tag == "a":
             href = dict(attrs).get("href")
             if href:

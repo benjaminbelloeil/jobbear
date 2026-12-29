@@ -74,8 +74,10 @@ export function useUpdateApplication(id: number) {
       (changes: ApplicationUpdate) => api.patch<Application>(`/applications/${id}`, changes),
       (changes) => demoApi.updateApplication(id, changes),
     ),
-    onSuccess: (app: Application) => {
+    onSuccess: async (app: Application) => {
       queryClient.setQueryData(queryKeys.applications.detail(id), app)
+      // A search of the old company's website would put its address back when it answers.
+      await queryClient.cancelQueries({ queryKey: queryKeys.applications.contact(id) })
       // The job posting is one of the links.
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
@@ -118,8 +120,17 @@ export function useSaveContact(id: number) {
         api.patch<ApplicationContact>(`/applications/${id}/contact`, { address }),
       (address: string) => demoApi.saveContact(id, address),
     ),
-    onSuccess: (saved: ApplicationContact) =>
-      queryClient.setQueryData(queryKeys.applications.contact(id), saved),
+    onSuccess: async (saved: ApplicationContact) => {
+      const contact = queryKeys.applications.contact(id)
+      // A read or a search that started before the save would put the old answer back.
+      await queryClient.cancelQueries({ queryKey: contact })
+      queryClient.setQueryData(contact, saved)
+      // The company's other applications ask again: each may have a better one in its emails.
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === contact[0] && queryKey[3] === contact[3] && queryKey[2] !== id,
+      })
+    },
   })
 }
 

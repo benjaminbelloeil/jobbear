@@ -1,5 +1,10 @@
 """Finding an address on a company's website, without opening anything but public websites."""
 
+import gzip
+import time
+import tracemalloc
+from collections.abc import Iterator
+
 import httpx
 import pytest
 
@@ -12,6 +17,19 @@ from app.integrations.company_site import (
 )
 
 PUBLIC = "93.184.215.14"
+
+
+class Body(httpx.SyncByteStream):
+    """What comes over the wire, not read yet, as with a real connection."""
+
+    def __init__(self, *pieces: bytes) -> None:
+        self.pieces = pieces
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield from self.pieces
+
+
+HTML = {"content-type": "text/html; charset=utf-8"}
 
 
 class Web:
@@ -34,7 +52,9 @@ class Web:
         page = self.pages.get(name)
         if isinstance(page, httpx.Response):
             return page
-        return httpx.Response(200, html=page) if page is not None else httpx.Response(404)
+        if page is None:
+            return httpx.Response(404)
+        return httpx.Response(200, headers=HTML, stream=Body(page.encode()))
 
     def find(self, website: str) -> SiteAddress | None:
         with httpx.Client(transport=httpx.MockTransport(self.answer)) as client:
@@ -77,6 +97,9 @@ def test_a_general_mailbox_is_better_than_none() -> None:
         "careers@acme.com.evil.com",
         "careers [at] acme.com",  # hidden from programs on purpose
         "workshop@acme.com himself@acme.com",
+        "careers-noreply@acme.com jobs.do-not-reply@acme.com",  # nobody reads it
+        f"jobs@{'a' * 320}.acme.com jobs@-x.acme.com jobs@{'a.' * 150}acme.com",  # no real address
+        "jobs..x@acme.com",
     ],
 )
 def test_never_an_address_that_may_be_wrong(text: str) -> None:
@@ -187,3 +210,109 @@ def test_not_html() -> None:
 
 def test_addresses_in_a_text() -> None:
     assert addresses_in("Write to Jobs@Acme.com, or (jobs@acme.com). a@b") == ["jobs@acme.com"]
+
+
+def test_a_wrong_address_does_not_hide_the_right_one() -> None:
+    text = f"careers-noreply@acme.com jobs@{'a' * 320}.acme.com talent@acme.com"
+    found = web({"acme.com/": text}).find("acme.com")
+    assert found is not None and found.address == "talent@acme.com"
+
+
+def test_people_who_share_a_host_are_not_one_company() -> None:
+    site = web(
+        {
+            "alice.github.io/": '<a href="https://bob.github.io/careers">x</a> jobs@bob.github.io',
+            "bob.github.io/careers": "jobs@bob.github.io",
+        }
+    )
+    assert site.find("alice.github.io") is None
+    assert site.opened == ["alice.github.io/"]
+    assert site_host("github.io") is None
+
+    away = web({"alice.github.io/": moved("https://bob.github.io/")})
+    with pytest.raises(SiteRefusedError):
+        away.find("alice.github.io")
+
+
+def test_blocks_are_separate_words_and_inline_tags_are_not() -> None:
+    blocks = "<section>Contact</section><address>jobs@acme.com</address><footer>Acme</footer>"
+    found = web({"acme.com/": blocks}).find("acme.com")
+    assert found is not None and found.address == "jobs@acme.com"
+    inline = web({"acme.com/": "<b>jobs</b>@<i>acme.com</i>"}).find("acme.com")
+    assert inline is not None and inline.address == "jobs@acme.com"
+
+
+def test_the_page_is_the_one_with_the_address() -> None:
+    site = web(
+        {
+            "acme.com/": '<a href="/contact?lang=en">Contact</a>',
+            "acme.com/contact?lang=en": "jobs@acme.com",
+        }
+    )
+    assert site.find("acme.com") == SiteAddress("jobs@acme.com", "https://acme.com/contact?lang=en")
+
+
+def test_a_redirect_to_nonsense_is_refused() -> None:
+    with pytest.raises(SiteRefusedError):
+        web({"acme.com/": moved("https://[")}).find("acme.com")
+
+
+def test_reads_a_compressed_page() -> None:
+    page = gzip.compress(b"jobs@acme.com")
+    headers = {**HTML, "content-encoding": "gzip"}
+    site = web({"acme.com/": httpx.Response(200, headers=headers, stream=Body(page[:9], page[9:]))})
+    found = site.find("acme.com")
+    assert found is not None and found.address == "jobs@acme.com"
+
+
+def test_a_small_file_that_unpacks_to_a_huge_one_is_cut_off() -> None:
+    bomb = gzip.compress(b"jobs@acme.com " + b"a" * 50_000_000)
+    headers = {**HTML, "content-encoding": "gzip"}
+    site = web({"acme.com/": httpx.Response(200, headers=headers, stream=Body(bomb))})
+    tracemalloc.start()
+    try:
+        found = site.find("acme.com")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert found is not None and found.address == "jobs@acme.com"
+    assert peak < 25_000_000
+
+
+@pytest.mark.parametrize("encoding", ["br", "gzip"])
+def test_an_answer_it_can_not_unpack_is_refused(encoding: str) -> None:
+    headers = {**HTML, "content-encoding": encoding}
+    site = web({"acme.com/": httpx.Response(200, headers=headers, stream=Body(b"jobs@acme.com"))})
+    with pytest.raises(SiteRefusedError):
+        site.find("acme.com")
+
+
+def test_a_slow_name_lookup_counts_toward_the_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.integrations.company_site.MAX_SECONDS", 0.1)
+    site = web({"acme.com/": "jobs@acme.com"})
+
+    def slow(host: str) -> list[str]:
+        time.sleep(0.5)
+        return [PUBLIC]
+
+    started = time.monotonic()
+    with (
+        httpx.Client(transport=httpx.MockTransport(site.answer)) as client,
+        pytest.raises(SiteRefusedError),
+    ):
+        find_address("acme.com", client, slow)
+    assert time.monotonic() - started < 0.4
+    assert site.opened == []
+
+
+def test_each_request_waits_no_longer_than_what_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.integrations.company_site.MAX_SECONDS", 2)
+    waits: list[float] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        waits.append(max(request.extensions["timeout"].values()))
+        return httpx.Response(200, headers=HTML, stream=Body(b"jobs@acme.com"))
+
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        find_address("acme.com", client, lambda host: [PUBLIC])
+    assert 0 < waits[0] <= 2
