@@ -8,6 +8,7 @@ import { useWeeklyGoals } from '../hooks/useDashboard'
 import { useThisBrowser } from '../hooks/useExtension'
 import { useTimeZoneSync } from '../hooks/usePreferences'
 import { useReviewQueue } from '../hooks/useReviewQueue'
+import { useScrollToTop } from '../hooks/useScrollToTop'
 import useSidebarCollapsed from '../hooks/useSidebarCollapsed'
 import { prefetchPages } from '../pages/lazyPages'
 import AccessBanner from './AccessBanner'
@@ -35,6 +36,7 @@ export default function Layout() {
 
   // Once the first page is up, quietly load the others so tab switches are instant.
   useEffect(() => prefetchPages(), [])
+  useScrollToTop()
   useTimeZoneSync()
   // Connects the browser extension by itself, right after it is installed.
   useThisBrowser()
