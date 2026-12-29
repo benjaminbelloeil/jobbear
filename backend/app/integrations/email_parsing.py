@@ -87,6 +87,12 @@ def html_to_text(html: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def links_and_text(html: str) -> tuple[list[str], str]:
+    """Every href as written (mailto: too), and the text, of a web page."""
+    parser = _parse_html(html)
+    return parser.hrefs, "".join(parser.parts)
+
+
 def _clean_link(url: str) -> str | None:
     """The link if it is worth keeping, trimmed; None for mailto, noise and images."""
     url = url.strip().rstrip(_TRAILING)

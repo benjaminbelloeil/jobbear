@@ -9,6 +9,8 @@ from app.services.ownership import get_owned
 
 router = APIRouter(prefix="/companies", tags=["companies"])
 
+SITE = ("website", "domain")
+
 
 @router.get("", response_model=list[CompanyRead])
 def list_companies(db: DbSession, user: CurrentUser) -> list[CompanyRead]:
@@ -65,6 +67,12 @@ def update_company(
             status_code=422,
             detail="Company name cannot be null.",
         )
+
+    if any(changes.get(at, getattr(db_company, at)) != getattr(db_company, at) for at in SITE):
+        # Another website: an address found on the old one is no longer the company's.
+        db_company.contact_searched_at = None
+        if db_company.contact_page is not None:
+            db_company.contact_email = db_company.contact_page = None
 
     for field, value in changes.items():
         setattr(db_company, field, value)

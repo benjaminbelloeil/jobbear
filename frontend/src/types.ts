@@ -456,9 +456,15 @@ export interface PassPurchase {
   refunded_at: string | null
 }
 
-/** GET /applications/{id}/contact: who to write to, or null when no email says. */
+/** GET /applications/{id}/contact: who to write to, and how JobBear knows. */
 export interface ApplicationContact {
   address: string | null
+  /** SAVED: the user typed it. */
+  source: 'EMAIL' | 'SAVED' | 'POSTING' | 'WEBSITE' | null
+  /** The page of the company's website that has it. */
+  page: string | null
+  /** No address yet, but there is a website to search. */
+  can_search: boolean
 }
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */

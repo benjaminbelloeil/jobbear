@@ -324,6 +324,8 @@ function needsTheUser(app: Application): boolean {
 }
 
 /** Links added in the demo, by application id. */
+/** Addresses typed in the demo, by company. */
+const savedContacts = new Map<number, string>()
 const addedLinks = new Map<number, ApplicationLink[]>()
 
 export const demoApi = {
@@ -374,7 +376,18 @@ export const demoApi = {
   /** Every sample company has a made-up address, on a domain that can't get email. */
   contact(id: number): ApplicationContact {
     const domain = demoApi.application(id).company?.domain
-    return { address: domain ? `talent@${domain}` : null }
+    const typed = savedContacts.get(demoApi.application(id).company_id)
+    return {
+      address: typed ?? (domain ? `talent@${domain}` : null),
+      source: typed ? 'SAVED' : domain ? 'EMAIL' : null,
+      page: null,
+      can_search: false,
+    }
+  },
+
+  saveContact(id: number, address: string): ApplicationContact {
+    savedContacts.set(demoApi.application(id).company_id, address)
+    return demoApi.contact(id)
   },
 
   links(id: number): ApplicationLink[] {

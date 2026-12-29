@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useCopy } from '../../hooks/useCopy'
-import { useFollowedUp } from '../../hooks/useMutations'
+import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
 import {
@@ -24,6 +24,13 @@ import Panel from '../Panel'
 const WRITE = '#write'
 /** Longer drafts make links that some mail apps cut off. */
 const MAX_MESSAGE = 1500
+
+const FOUND_IN = {
+  EMAIL: 'From the emails about this application. Check it before you send.',
+  SAVED: 'The address you used for this company before.',
+  POSTING: 'From the job description. Check it before you send.',
+  WEBSITE: 'From the company’s website. Check it before you send.',
+}
 
 /** Write to the company from here, and send it from your own mailbox. */
 export default function EmailCompanyPanel({ app }: { app: Application }) {
@@ -76,6 +83,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const contact = useApplicationContact(app.id)
   const account = useAccount()
   const followedUp = useFollowedUp(app.id)
+  const saveContact = useSaveContact(app.id)
   const { copied, copy } = useCopy()
   // Only what the user changed: the address and their name may arrive after the form is shown.
   const [typed, setTyped] = useState<{ to?: string; subject?: string; body?: string }>({})
@@ -102,8 +110,14 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       setTyped({ ...typed, body: mentionResume(typed.body, attached) })
     }
   }
-  const openMailbox = () => {
+  const to = useRef<HTMLInputElement>(null)
+  const written = () => {
     setOpened(true)
+    // Kept for the company, so the next email there doesn't ask again.
+    if (draft.to && draft.to !== found && to.current?.validity.valid) saveContact.mutate(draft.to)
+  }
+  const openMailbox = () => {
+    written()
     if (resume) download.mutate(resume)
   }
 
@@ -122,9 +136,11 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     ? ''
     : contact.isError
       ? 'Couldn’t look up the address. You can type it.'
-      : found
-        ? 'From the emails about this application. Check it before you send.'
-        : `JobBear hasn’t seen an address for ${company}. Try the job posting or their website.`
+      : contact.isSearching
+        ? `Looking for an address on ${company}’s website…`
+        : contact.data?.address
+          ? FOUND_IN[contact.data.source ?? 'EMAIL']
+          : `JobBear found no address for ${company}. Type one, and it’s kept for next time.`
 
   return (
     <div>
@@ -132,6 +148,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         To
       </label>
       <input
+        ref={to}
         id={`${id}-to`}
         type="email"
         autoFocus
@@ -145,6 +162,20 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       />
       <p id={`${id}-hint`} role="status" className="mt-1.5 min-h-5 text-sm text-bark-500">
         {hint}
+        {found && contact.data?.page && (
+          <>
+            {' '}
+            <a
+              href={contact.data.page}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-bark"
+            >
+              See the page
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </>
+        )}
       </p>
       <label htmlFor={`${id}-subject`} className="mt-3 block label">
         Subject
@@ -248,7 +279,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           type="button"
           onClick={() => {
             void copy('message', draft.body)
-            setOpened(true)
+            written()
           }}
           className="btn-ghost"
         >

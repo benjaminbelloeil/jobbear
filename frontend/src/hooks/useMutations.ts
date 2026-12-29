@@ -6,6 +6,7 @@ import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
 import type {
   Application,
+  ApplicationContact,
   ApplicationCreate,
   ApplicationUpdate,
   ApplicationLink,
@@ -105,6 +106,20 @@ export function useFollowedUp(id: number) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
     },
+  })
+}
+
+/** PATCH /applications/{id}/contact: keep the address you typed, for the whole company. */
+export function useSaveContact(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: apiOrDemo(
+      (address: string) =>
+        api.patch<ApplicationContact>(`/applications/${id}/contact`, { address }),
+      (address: string) => demoApi.saveContact(id, address),
+    ),
+    onSuccess: (saved: ApplicationContact) =>
+      queryClient.setQueryData(queryKeys.applications.contact(id), saved),
   })
 }
 

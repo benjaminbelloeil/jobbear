@@ -22,6 +22,7 @@ function show(
   app: Partial<Application> = {},
   hash = '#write',
   resumes: unknown[] = [],
+  contact: object = {},
 ) {
   vi.spyOn(api, 'get').mockImplementation((path) =>
     Promise.resolve(
@@ -29,7 +30,13 @@ function show(
         ? { email: 'sam@example.com', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' }
         : path === '/resumes'
           ? resumes
-          : { address },
+          : {
+              address,
+              source: address ? 'EMAIL' : null,
+              page: null,
+              can_search: false,
+              ...contact,
+            },
     ),
   )
   render(
@@ -74,7 +81,7 @@ it('opens a ready follow-up in Gmail, Outlook or the mail app', async () => {
 
 it('lets you type the address when no email has one', async () => {
   show(null)
-  expect(await screen.findByText(/hasn’t seen an address/)).toBeInTheDocument()
+  expect(await screen.findByText(/found no address/)).toBeInTheDocument()
   // Typed text stays an address: it can't add a copy to someone else.
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a@b.example?cc=x@y.example' } })
   expect(href(/mail app/)).toMatch(/^mailto:a@b\.example%3Fcc%3Dx@y\.example\?subject=/)
@@ -192,4 +199,42 @@ it('stays closed until you want to write', () => {
   expect(screen.queryByLabelText('Message')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Write email' }))
   expect(screen.getByLabelText('Message')).toBeInTheDocument()
+})
+
+it('searches the company’s website when no address is known', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    address: 'careers@rd.example',
+    source: 'WEBSITE',
+    page: 'https://rd.example/careers',
+    can_search: false,
+  })
+  show(null, {}, '#write', [], { can_search: true })
+  expect(await screen.findByText(/Looking for an address on R&D Labs’s website/)).toBeVisible()
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('careers@rd.example'))
+  expect(href(/See the page/)).toBe('https://rd.example/careers')
+  expect(post).toHaveBeenCalledOnce()
+})
+
+it('asks you when the search fails', async () => {
+  vi.spyOn(api, 'post').mockRejectedValue(new Error('offline'))
+  show(null, {}, '#write', [], { can_search: true })
+  expect(await screen.findByText(/You can type it/)).toBeVisible()
+})
+
+it('keeps the address you typed once you open your mailbox', async () => {
+  const patch = vi.spyOn(api, 'patch').mockResolvedValue({
+    address: 'ana@rd.example',
+    source: 'SAVED',
+    page: null,
+    can_search: false,
+  })
+  show(null)
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'not an address' } })
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  expect(patch).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@rd.example' } })
+  fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
+  await waitFor(() =>
+    expect(patch).toHaveBeenCalledWith('/applications/1/contact', { address: 'ana@rd.example' }),
+  )
 })
