@@ -91,7 +91,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [companyId, setCompanyId] = useState(app.company_id)
   if (companyId !== app.company_id) {
     setCompanyId(app.company_id)
-    setTyped({ ...typed, to: undefined })
+    setTyped((now) => ({ ...now, to: undefined }))
   }
   // Opened in a mailbox, or copied to paste into one: the user may have sent it.
   const [opened, setOpened] = useState(false)
@@ -112,9 +112,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [wasAttached, setWasAttached] = useState(attached)
   if (attached !== wasAttached) {
     setWasAttached(attached)
-    if (typed.body !== undefined) {
-      setTyped({ ...typed, body: mentionResume(typed.body, attached) })
-    }
+    setTyped((now) =>
+      now.body === undefined ? now : { ...now, body: mentionResume(now.body, attached) },
+    )
   }
   const to = useRef<HTMLInputElement>(null)
   const written = () => {

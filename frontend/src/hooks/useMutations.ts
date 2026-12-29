@@ -125,10 +125,11 @@ export function useSaveContact(id: number) {
     onMutate: companyOf,
     onSuccess: async (saved, _address, savedFor) => {
       const contact = queryKeys.applications.contact(id)
-      const sameCompany = companyOf() === savedFor
       // A read or a search that started before the save would put the old answer back.
       await queryClient.cancelQueries({ queryKey: contact })
-      // The application may have moved to another company while this was being saved.
+      // The application may have moved to another company while this was being saved. Asked only
+      // now, after the wait above, so nothing can change before the answer is used.
+      const sameCompany = companyOf() === savedFor
       if (sameCompany) queryClient.setQueryData(contact, saved)
       // The company's other applications ask again: each may have a better one in its emails.
       void queryClient.invalidateQueries({
