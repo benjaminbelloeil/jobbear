@@ -25,6 +25,7 @@ from email.header import decode_header, make_header
 from email.utils import parseaddr
 from html import unescape
 from html.parser import HTMLParser
+from itertools import pairwise
 from urllib.parse import urlsplit
 
 MAX_LINKS = 50
@@ -160,7 +161,24 @@ def decode_header_text(value: str) -> str:
 # --- Addresses -------------------------------------------------------------------------
 
 _ANGLE_ADDRESS = re.compile(r"<\s*([^<>\s@]+@[^<>\s@]+)\s*>")
-_BARE_ADDRESS = re.compile(r"[^<>\s@,;\"']+@[^<>\s@,;\"']+")
+# What can't be part of a bare address, so it separates one from the words around it.
+_ADDRESS_BREAK = re.compile(r"[<>\s,;\"']+")
+# As much of a From value as is stored (emails.sender). parseaddr is recursive, so the
+# length it gets has to be limited.
+_MAX_ADDRESS_HEADER = 500
+
+
+def _bare_address(header: str) -> str:
+    """The first "name@domain" in the text, or "".
+
+    Splitting reads the text once. A regex that looks for "characters, then @" starts over at
+    every character of a long word without an @.
+    """
+    for word in _ADDRESS_BREAK.split(header):
+        for name, domain in pairwise(word.split("@")):
+            if name and domain:
+                return f"{name}@{domain}"
+    return ""
 
 
 def email_address(header: str) -> str:
@@ -171,11 +189,11 @@ def email_address(header: str) -> str:
     which is how Outlook writes the From line of a forward. Then the address in angle
     brackets wins, and failing that the first bare address.
     """
+    header = header[:_MAX_ADDRESS_HEADER]
     address = parseaddr(header)[1]
     if "@" not in address:
         angle = _ANGLE_ADDRESS.search(header)
-        bare = _BARE_ADDRESS.search(header)
-        address = angle.group(1) if angle else bare.group(0) if bare else ""
+        address = angle.group(1) if angle else _bare_address(header)
     return address.strip().lower()
 
 
@@ -219,8 +237,9 @@ _HEADER_NAMES = {
 _HEADER_LINE = re.compile(r"^\s*\**([^\W\d_][\w -]{0,15}?)\s*:\**\s*(.*)$")
 # The desktop Outlook puts nothing above the block, and other programs write their marker in
 # the user's language. Then a From line with an address, followed by another header, starts it.
+# "[^\n@]*@" can only stop at the first @, so a long line without a match is read once.
 _FROM_LINE = re.compile(
-    r"^[ \t]*\**(?:From|De|Von)[ \t]*:\**[^\n]*@[^\n]*\n(?=[ \t]*\**[^\W\d_][\w -]{0,15}?\s*:)",
+    r"^[ \t]*\**(?:From|De|Von)[ \t]*:[^\n@]*@[^\n]*\n(?=[ \t]*\**[^\W\d_][\w -]{0,15}?\s*:)",
     re.IGNORECASE | re.MULTILINE,
 )
 # The marker must come early: a forward is the whole email, maybe with a short note above.

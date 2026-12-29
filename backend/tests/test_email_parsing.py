@@ -1,6 +1,7 @@
 """Tests for app.integrations.email_parsing (plain text and links from an email body)."""
 
 from datetime import datetime
+from time import perf_counter
 
 import pytest
 
@@ -237,3 +238,39 @@ def test_forwarded_date(text: str, expected: datetime | None) -> None:
 def test_a_broken_link_is_skipped_not_fatal() -> None:
     html = '<a href="https://[unsubscribe_url]">x</a><a href="https://nimbus.example/job">y</a>'
     assert extract_links("", html) == ["https://nimbus.example/job"]
+
+
+# --- Very long input ------------------------------------------------------------------
+
+# Anyone can email a user, so no text may make the parser slow. Reading the text once takes
+# milliseconds at these sizes.
+TIME_LIMIT = 0.5
+
+
+@pytest.mark.parametrize("header", ["!" * 50_000, "a@" + "!" * 50_000 + " <", "@" * 50_000])
+def test_email_address_stays_fast_on_long_junk(header: str) -> None:
+    started = perf_counter()
+    email_address(header)
+    assert perf_counter() - started < TIME_LIMIT
+
+
+def test_email_address_survives_a_line_of_colons() -> None:
+    assert email_address(":" * 20_000) == ""
+
+
+@pytest.mark.parametrize("junk", ["*", "@", " ", "*@"])
+def test_unwrap_forward_stays_fast_on_long_junk(junk: str) -> None:
+    started = perf_counter()
+    assert unwrap_forward("De:" + junk * 60_000, subject="Fwd: Hi") is None
+    assert perf_counter() - started < TIME_LIMIT
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("Sam jobs@nimbus.example, other@nimbus.example <", "jobs@nimbus.example"),
+        ("@ @nimbus.example jobs@ sam@nimbus.example <", "sam@nimbus.example"),
+    ],
+)
+def test_email_address_takes_the_first_complete_bare_address(header: str, expected: str) -> None:
+    assert email_address(header) == expected
