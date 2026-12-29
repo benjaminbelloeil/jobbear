@@ -26,6 +26,8 @@ import type { Resume } from '../types'
 interface Changes extends Partial<Draft> {
   included?: boolean
   withResume?: boolean
+  /** JobBear asked about an earlier email, so ticking it again means yes. */
+  warned?: boolean
   /** The company the address was typed for. */
   companyId?: number
 }
@@ -39,6 +41,7 @@ interface Prepared {
   /** The resume that would go with it, also while it is turned off. */
   usual: Resume | undefined
   included: boolean
+  warned: boolean
   /** The user wrote in the message. */
   edited: boolean
   /** Has everything it needs. */
@@ -100,6 +103,7 @@ export default function FollowUps() {
       edited: mine.body !== undefined,
       // One that may be in your Sent folder already is not sent again unless you say so.
       included: mine.included ?? !row.maybe_sent,
+      warned: mine.warned ?? false,
       ready: ADDRESS.test(draft.to) && draft.subject.trim() !== '' && draft.body.trim() !== '',
     }
   })
@@ -133,8 +137,10 @@ export default function FollowUps() {
       const outcome = await send(email.id, email.draft, {
         resumeId: email.resume?.id ?? null,
         followUp: true,
+        sendAgain: email.row.maybe_sent || email.warned,
       })
       setProgress((old) => ({ ...old, [email.id]: outcome }))
+      if (outcome.state === 'ask') change(email.id, { included: false, warned: true })
       if ('stop' in outcome && outcome.stop) break
     }
     running.current = false
@@ -469,6 +475,8 @@ function resultOf(progress: Progress | undefined): [string, string] {
       return ['Gmail didn’t answer. Look in your Sent folder.', 'text-honey-800']
     case 'not_due':
       return ['Not sent: no longer due.', 'text-bark-500']
+    case 'ask':
+      return [`${progress.message} Tick it to send it.`, 'text-honey-800']
     case 'unclear':
       return [progress.message, 'text-honey-800']
     case 'failed':

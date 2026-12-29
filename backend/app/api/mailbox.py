@@ -101,7 +101,10 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     "/applications/{application_id}/send-email",
     response_model=SendEmailResult,
     responses={
-        409: {"description": "No mailbox connected (not_connected), or no longer due (not_due)."},
+        409: {
+            "description": "No mailbox connected (not_connected), no longer due (not_due), or an "
+            "earlier email to ask about first (still_sending, maybe_sent, already_sent)."
+        },
         429: {"description": "Too many emails in the last 24 hours."},
         502: {"description": "Google refused or couldn't be reached (not_sent)."},
     },
@@ -124,6 +127,10 @@ def send_email(
         raise HTTPException(status.HTTP_409_CONFLICT, "not_connected") from e
     except mailbox.NotDueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_due") from e
+    except mailbox.AskFirstError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    except mailbox.ApplicationGoneError as e:
+        raise HTTPException(404, "That application doesn't exist anymore.") from e
     except mailbox.ResumeNotFoundError as e:
         raise HTTPException(404, "That resume doesn't exist anymore.") from e
     except mailbox.DailyLimitError as e:

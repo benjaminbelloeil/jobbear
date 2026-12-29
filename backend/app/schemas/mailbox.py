@@ -47,6 +47,8 @@ class SendEmailRequest(BaseModel):
     resume_id: int | None = None
     # From the list of due follow-ups: refused if this one isn't due anymore.
     follow_up: bool = False
+    # The user was told that an earlier email went out, or may have, and wants this one too.
+    send_again: bool = False
 
 
 class SendEmailResult(BaseModel):

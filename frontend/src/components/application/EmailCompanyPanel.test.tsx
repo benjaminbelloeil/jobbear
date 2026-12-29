@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../../api/client'
 import { queryKeys } from '../../api/queryKeys'
 import { makeApplication } from '../../test/fixtures'
-import type { Application } from '../../types'
+import type { Application, OutgoingEmail } from '../../types'
 import EmailCompanyPanel from './EmailCompanyPanel'
 
 const COMPANY = {
@@ -374,7 +374,7 @@ it('forgets the typed address when the company and the resume change together', 
   expect(screen.getByLabelText('Message')).toHaveValue('Hello.')
 })
 
-/** The panel with Gmail connected. Rendered again it is a new visit, with nothing in memory. */
+/** The panel with Gmail connected. */
 async function visit() {
   cleanup()
   show('ana@rd.example')
@@ -399,42 +399,49 @@ const confirm = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Yes, send it' }))
 }
 
-it('remembers a try without an answer after you close the page', async () => {
+it('retries under the same key, and says so when only the earlier version went out', async () => {
   const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
   await visit()
   await confirm()
   expect(await screen.findByText(/JobBear can’t tell if it went out/)).toBeVisible()
-
-  await visit()
-  expect(screen.getByText(/An earlier try got no answer/)).toBeVisible()
+  post.mockResolvedValueOnce({ state: 'SENDING' })
+  await confirm()
+  expect(await screen.findByText(/still on its way out/)).toBeVisible()
   post.mockResolvedValueOnce({ state: 'EARLIER_SENT' })
   fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Edited' } })
   await confirm()
   expect(await screen.findByText(/earlier version already went out/)).toBeVisible()
   expect(screen.queryByText(/^Sent to/)).toBeNull()
-  const [first, second] = post.mock.calls.map((call) => call[1] as { request_key: string })
-  expect(second!.request_key).toBe(first!.request_key)
-
-  await visit()
-  expect(screen.queryByText(/An earlier try got no answer/)).toBeNull()
+  const keys = post.mock.calls.map((call) => (call[1] as OutgoingEmail).request_key)
+  expect(new Set(keys).size).toBe(1)
 })
 
-it('keeps the warning until an email surely went out', async () => {
-  const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'UNKNOWN' })
+it('asks about an earlier email, and keeps the warning until one goes out', async () => {
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new ApiError(409, 'maybe_sent'))
+  await visit()
+  await confirm()
+  expect(await screen.findByText(/An earlier email to them may have gone out/)).toBeVisible()
+
+  post.mockRejectedValueOnce(new ApiError(502, 'not_sent'))
+  await confirm()
+  expect(await screen.findByText(/Gmail didn’t take it/)).toBeVisible()
+  expect(screen.getByText(/An earlier email to them may have gone out/)).toBeVisible()
+
+  post.mockResolvedValueOnce({ state: 'SENT' })
+  await confirm()
+  expect(await screen.findByText('Sent to ana@rd.example.')).toBeVisible()
+  const again = post.mock.calls.map((call) => (call[1] as OutgoingEmail).send_again)
+  expect(again).toEqual([false, true, true])
+})
+
+it('warns after Gmail did not answer, also while you confirm another one', async () => {
+  vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'UNKNOWN' })
   await visit()
   await confirm()
   await screen.findByText(/it may have gone out/)
-
-  await visit()
-  expect(screen.getByText(/An earlier try got no answer/)).toBeVisible()
-  post.mockRejectedValueOnce(new ApiError(502, 'not_sent'))
-  await confirm()
-  await screen.findByText(/Gmail didn’t take it/)
-  const [first, second] = post.mock.calls.map((call) => call[1] as { request_key: string })
-  expect(second!.request_key).not.toBe(first!.request_key) // you looked, and chose to send again
-
-  await visit()
-  expect(screen.getByText(/An earlier try got no answer/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: /Send from/ }))
+  expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
+  expect(screen.getByText(/it may have gone out/)).toBeVisible()
 })
 
 it('names the address it went to, not one typed meanwhile', async () => {

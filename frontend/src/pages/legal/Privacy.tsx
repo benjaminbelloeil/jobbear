@@ -323,10 +323,9 @@ const SECTIONS: LegalSection[] = [
         <p>
           JobBear also keeps a few things in your browser’s own storage: your sign-in, whether to
           keep you signed in, how you last signed in (with your email address if you chose to stay
-          signed in), layout choices such as a collapsed sidebar, which notices you closed, a mark
-          (without the text or the address) on an email you sent that got no answer from our server
-          or Gmail, and, until you close the tab, which of our links brought you. Polar’s checkout
-          pages may set their own cookies.
+          signed in), layout choices such as a collapsed sidebar, which notices you closed, and,
+          until you close the tab, which of our links brought you. Polar’s checkout pages may set
+          their own cookies.
         </p>
         <p>
           If you use the JobBear browser extension, it reads a page when you click it: the job’s

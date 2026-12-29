@@ -15,7 +15,6 @@ import {
   mentionResume,
   outlookLink,
 } from '../../lib/emailDraft'
-import { getAttempt } from '../../lib/sendAttempts'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
 import ConnectGmailButton from '../email/ConnectGmail'
@@ -122,8 +121,8 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [outcome, setOutcome] = useState<SendOutcome>()
   // As it went out: the form can change while Gmail answers.
   const [went, setWent] = useState({ to: '', from: '' })
-  // From an earlier visit.
-  const [unanswered] = useState(() => getAttempt(app.id) !== undefined)
+  // What the user has to know about an earlier email. Stays until one surely goes out.
+  const [warning, setWarning] = useState<string>()
   // An address typed for one company is not another's. The message can stay,
   // but a question already open was about the old one.
   const [companyId, setCompanyId] = useState(app.company_id)
@@ -137,7 +136,16 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     setSending(true)
     setWent({ to: draft.to, from: from ?? '' })
     keepAddress()
-    setOutcome(await send(app.id, draft, { resumeId: resume?.id ?? null, followUp: false }))
+    const result = await send(app.id, draft, {
+      resumeId: resume?.id ?? null,
+      followUp: false,
+      sendAgain: warning !== undefined,
+    })
+    setOutcome(result)
+    if (result.state === 'ask') setWarning(result.message)
+    if (result.state === 'maybe') {
+      setWarning('Gmail didn’t answer, so it may have gone out. Look in your Sent folder.')
+    }
     setSending(false)
     setConfirming(false)
   }
@@ -316,12 +324,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
 
       {from && (
         <div className="mt-5">
-          {unanswered && !outcome && (
-            <p className="mb-3 text-sm font-medium text-honey-800">
-              An earlier try got no answer, so it may have gone out. Look in your Sent folder before
-              you send this.
-            </p>
-          )}
+          <p role="alert" className="mb-3 text-sm font-medium text-honey-800 empty:hidden">
+            {warning}
+          </p>
           {confirming ? (
             <div role="group" aria-label="Confirm">
               <p className="font-medium wrap-anywhere">
@@ -362,13 +367,11 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             </button>
           )}
           <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
-            {outcome && 'message' in outcome
+            {outcome?.state === 'failed' || outcome?.state === 'unclear'
               ? outcome.message
               : outcome?.state === 'earlier'
                 ? 'An earlier version already went out. This one didn’t.'
-                : outcome?.state === 'maybe'
-                  ? 'Gmail didn’t answer, so it may have gone out. Look in your Sent folder.'
-                  : ''}
+                : ''}
           </p>
         </div>
       )}

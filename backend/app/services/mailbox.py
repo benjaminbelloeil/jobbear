@@ -9,6 +9,10 @@ what happened the first time, also if the text was edited in between: then only 
 If Google's answer gets lost, the state is UNKNOWN and nothing is tried again: the user looks in
 their Sent folder.
 
+A page can lose its key: closed, reloaded, signed out. So a new key isn't trusted either. While an
+earlier email to the company may have gone out, or did in the last day, a new one is refused until
+the user has seen that and confirmed again (send_again).
+
 Connecting works like signing in with Google (services.google_signin): the signed `flow` also
 names the user, so nobody can be tricked into connecting somebody else's mailbox.
 """
@@ -18,6 +22,7 @@ import hashlib
 import hmac
 import json
 import secrets
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.utils import formataddr
@@ -26,6 +31,8 @@ import httpx
 import jwt
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
@@ -45,6 +52,8 @@ MAX_PER_DAY = 50
 # A row still SENDING after this belongs to a server that stopped halfway.
 STUCK_AFTER = timedelta(minutes=2)
 MAX_DUE = 50
+# A second email to the same company this soon is asked about first.
+ASK_WITHIN = timedelta(days=1)
 
 
 class InvalidFlowError(Exception):
@@ -57,6 +66,14 @@ class NotConnectedError(Exception):
 
 class NotDueError(Exception):
     """The follow-up was already sent, or the company answered meanwhile."""
+
+
+class AskFirstError(Exception):
+    """An earlier email to them: still_sending, maybe_sent or already_sent."""
+
+
+class ApplicationGoneError(Exception):
+    """Deleted while its email was being prepared."""
 
 
 class DailyLimitError(Exception):
@@ -184,20 +201,14 @@ def due_follow_ups(db: Session, user_id: int, now: datetime) -> list[DueFollowUp
         .order_by(Application.applied_at, Application.id)
         .limit(MAX_DUE)
     ).all()
-    unsure = set(
-        db.scalars(
-            select(SentEmail.application_id).where(
-                SentEmail.user_id == user_id,
-                SentEmail.application_id.in_([row.id for row in applications]),
-                SentEmail.state.in_([SendState.UNKNOWN, SendState.SENDING]),
-            )
-        )
-    )
+    latest = {
+        email.application_id: email.state for email in _latest(db, [row.id for row in applications])
+    }
     return [
         DueFollowUp(
             application=ApplicationRead.model_validate(row),
             contact=find_contact(row, now),
-            maybe_sent=row.id in unsure,
+            maybe_sent=latest.get(row.id) in (SendState.UNKNOWN, SendState.SENDING),
         )
         for row in applications
     ]
@@ -228,6 +239,8 @@ def send(
         raise DailyLimitError
     if email.follow_up and not _is_due(db, user.id, application.id, now):
         raise NotDueError
+    for latest in _latest(db, [application.id]):
+        _ask_first(latest, now, confirmed=email.send_again)
     attachment = _resume(db, user.id, email.resume_id)
     message = gmail_send.build_message(
         sender=formataddr((user.name or "", mailbox.email)),
@@ -247,7 +260,11 @@ def send(
     )
     db.add(row)
     # Saved before Google hears about it. Also ends the lock, so others don't wait for Google.
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise ApplicationGoneError from e
 
     row_id, application_id = row.id, application.id
     state = SendState.UNKNOWN
@@ -269,16 +286,14 @@ def send(
     except MaybeSentError:
         pass
     finally:
-        # Both read again: a lot can change while Google answers.
+        # Both read again: a lot can change while Google answers. The application is locked first,
+        # as in forget_application: in another order, the two could wait for each other.
+        written = db.get(Application, application_id, populate_existing=True, with_for_update=True)
+        if written is not None and state == SendState.SENT:
+            set_followed_up(written, now)
         saved = db.get(SentEmail, row_id, populate_existing=True)
         if saved is not None:  # None: the account was deleted meanwhile
             saved.state = state
-        if state == SendState.SENT:
-            written = db.get(
-                Application, application_id, populate_existing=True, with_for_update=True
-            )
-            if written is not None:
-                set_followed_up(written, now)
         db.commit()
     return row
 
@@ -290,11 +305,35 @@ def fingerprint(email: SendEmailRequest) -> str:
 
 def forget_application(db: Session, application_id: int) -> None:
     """Before deleting it: its emails still count for the daily limit, without who and what."""
+    # An email being saved right now finishes first and is cleared too; a later one finds nothing.
+    db.execute(select(Application.id).where(Application.id == application_id).with_for_update())
     db.execute(
         update(SentEmail)
         .where(SentEmail.application_id == application_id)
         .values(to_address="", subject="")
     )
+
+
+def _latest(db: Session, application_ids: list[int]) -> Sequence[SentEmail]:
+    """The last email of each application, leaving out the ones that surely didn't go out."""
+    return db.scalars(
+        select(SentEmail)
+        .where(SentEmail.application_id.in_(application_ids), SentEmail.state != SendState.FAILED)
+        .ext(distinct_on(SentEmail.application_id))
+        .order_by(SentEmail.application_id, SentEmail.created_at.desc(), SentEmail.id.desc())
+    ).all()
+
+
+def _ask_first(latest: SentEmail, now: datetime, *, confirmed: bool) -> None:
+    age = now - latest.created_at
+    if latest.state == SendState.SENDING and age <= STUCK_AFTER:
+        raise AskFirstError("still_sending")  # nothing to decide yet
+    if confirmed:
+        return
+    if latest.state != SendState.SENT:
+        raise AskFirstError("maybe_sent")
+    if age <= ASK_WITHIN:
+        raise AskFirstError("already_sent")
 
 
 def _with_key(db: Session, user_id: int, key: str) -> SentEmail | None:
@@ -332,7 +371,6 @@ def _sent_today(db: Session, user_id: int, now: datetime) -> int:
 
 
 def _is_due(db: Session, user_id: int, application_id: int, now: datetime) -> bool:
-    """Still due, and no other tab is sending it right now."""
     due = db.scalar(
         select(Application.id).where(
             Application.id == application_id,
@@ -340,14 +378,7 @@ def _is_due(db: Session, user_id: int, application_id: int, now: datetime) -> bo
             follow_up_due(db, user_id, now),
         )
     )
-    sending = db.scalar(
-        select(SentEmail.id).where(
-            SentEmail.application_id == application_id,
-            SentEmail.state == SendState.SENDING,
-            SentEmail.created_at > now - STUCK_AFTER,
-        )
-    )
-    return due is not None and sending is None
+    return due is not None
 
 
 class ResumeNotFoundError(Exception):

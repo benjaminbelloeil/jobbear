@@ -14,11 +14,12 @@ import jwt
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.api.mailbox import google_client
 from app.config import settings
+from app.integrations import gmail_send
 from app.integrations.gmail_send import SEND_SCOPE
 from app.main import app
 from app.models import (
@@ -236,7 +237,9 @@ def test_a_follow_up_that_is_no_longer_due_is_refused(
     assert (again.status_code, again.json()["detail"]) == (409, "not_due")
     assert len(google.sent) == 1
     # Written by hand on the application's page, it may go out any day.
-    own = send(client, application, request_key="by-hand-0000000001", follow_up=False)
+    own = send(
+        client, application, request_key="by-hand-0000000001", follow_up=False, send_again=True
+    )
     assert own.json() == {"state": "SENT"}
 
 
@@ -403,15 +406,17 @@ def test_a_retry_that_waited_for_the_first_try_gets_its_answer(
     monkeypatch.setattr(mailbox, "MAX_PER_DAY", 1)
     connect(client, google)
     execute = db_session.execute
+    waited = []
 
     def wait_for_the_lock(statement: Any, *args: Any, **kwargs: Any) -> Any:
         if "FOR UPDATE" in str(statement):
             monkeypatch.setattr(db_session, "execute", execute)
-            assert send(client, application).json() == {"state": "SENT"}
+            waited.append(send(client, application).json())
         return execute(statement, *args, **kwargs)
 
     monkeypatch.setattr(db_session, "execute", wait_for_the_lock)
     assert send(client, application).json() == {"state": "SENT"}
+    assert waited == [{"state": "SENT"}]
     assert len(google.sent) == 1
 
 
@@ -503,3 +508,104 @@ def test_a_late_success_is_not_overwritten_by_maybe(
     db_session.commit()
     db_session.connection().execute(update(SentEmail).values(state=SendState.SENT))
     assert mailbox._settled(db_session, row, datetime.now(UTC)).state == SendState.SENT
+
+
+@pytest.mark.parametrize(
+    ("answer", "minutes", "reason"),
+    [
+        (SendState.UNKNOWN, 60 * 24 * 30, "maybe_sent"),
+        (SendState.SENDING, 5, "maybe_sent"),  # the server stopped halfway
+        (SendState.SENDING, 0, "still_sending"),
+        (SendState.SENT, 60, "already_sent"),
+        (SendState.SENT, 60 * 25, None),
+        (SendState.FAILED, 0, None),
+    ],
+)
+def test_asks_before_a_second_email_to_the_same_company(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    answer: SendState,
+    minutes: int,
+    reason: str | None,
+) -> None:
+    connect(client, google)
+    db_session.add(
+        SentEmail(
+            user_id=application.user_id,
+            application_id=application.id,
+            request_key="the-first-one-0001",
+            fingerprint="",
+            to_address="jobs@nimbus.example",
+            subject="Hi",
+            state=answer,
+            created_at=datetime.now(UTC) - timedelta(minutes=minutes),
+        )
+    )
+    db_session.commit()
+    first = send(client, application)
+    if reason is None:
+        assert first.json() == {"state": "SENT"}
+        return
+    assert (first.status_code, first.json()["detail"]) == (409, reason)
+    assert google.sent == []
+    again = send(client, application, send_again=True)
+    # Seen and confirmed again. Only one that is still going out can't be decided about yet.
+    assert again.status_code == (409 if reason == "still_sending" else 200)
+
+
+def test_a_try_after_maybe_does_not_ask_forever(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    google.on_send = lambda: httpx.Response(503)
+    assert send(client, application).json() == {"state": "UNKNOWN"}
+    google.on_send = lambda: httpx.Response(400)
+    second = send(client, application, request_key="second-0000000001", send_again=True)
+    assert second.json()["detail"] == "not_sent"
+    # That one surely didn't go out, but the first still may have.
+    third = send(client, application, request_key="third-00000000001")
+    assert third.json()["detail"] == "maybe_sent"
+
+
+def test_deleting_waits_for_an_email_that_is_being_saved(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    send(client, application)
+    execute = db_session.execute
+    seen: list[str] = []
+
+    def record(statement: Any, *args: Any, **kwargs: Any) -> Any:
+        seen.append(str(statement))
+        return execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db_session, "execute", record)
+    client.delete(f"/applications/{application.id}")
+    locked = next(i for i, s in enumerate(seen) if "applications" in s and "FOR UPDATE" in s)
+    cleared = next(i for i, s in enumerate(seen) if s.startswith("UPDATE sent_emails"))
+    assert locked < cleared
+
+
+def test_an_application_deleted_just_before_sending_sends_nothing(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    build = gmail_send.build_message
+
+    def deleted_meanwhile(**kwargs: Any) -> Any:
+        db_session.connection().execute(delete(Application))
+        return build(**kwargs)
+
+    monkeypatch.setattr(gmail_send, "build_message", deleted_meanwhile)
+    assert send(client, application).status_code == 404
+    assert google.sent == []

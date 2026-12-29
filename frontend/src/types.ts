@@ -491,6 +491,7 @@ export interface OutgoingEmail {
   body: string
   resume_id: number | null
   follow_up: boolean
+  send_again: boolean
 }
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */
