@@ -264,7 +264,7 @@ describe('New application', () => {
     reply = { ...posting, position: 'Data Engineer', company_id: 3 }
     pasteLink(`${LINK}3`)
     await waitFor(() => expect(screen.getByLabelText('Position')).toHaveValue('Data Engineer'))
-    expect(screen.getByRole('combobox', { name: /Company/ })).toHaveTextContent('Acme Corp')
+    expect(screen.getByRole('combobox', { name: /Company/ })).toHaveValue('Acme Corp')
   })
 
   it('says why a link gave nothing, and asks no server about other sites', async () => {
@@ -300,7 +300,7 @@ describe('New application', () => {
         description: 'Build APIs',
       })
       renderForm()
-      expect(await screen.findByText('Acme Corp')).toBeInTheDocument()
+      expect(await screen.findByDisplayValue('Acme Corp')).toBeInTheDocument()
       expect(screen.getByText(/Filled in from the page you were on/)).toBeInTheDocument()
       save()
       await screen.findByRole('heading', { name: 'Detail page' })
@@ -333,7 +333,7 @@ describe('New application', () => {
       renderForm()
       await waitFor(() => expect(screen.getByLabelText('Position')).toHaveValue('Data Engineer'))
       expect(screen.getByLabelText(/Job description/)).toHaveValue('Build pipelines')
-      expect(screen.getByText('Northwind')).toBeInTheDocument()
+      expect(screen.getByDisplayValue('Northwind')).toBeInTheDocument()
     })
   })
 })

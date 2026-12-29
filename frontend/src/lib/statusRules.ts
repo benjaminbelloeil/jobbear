@@ -59,15 +59,20 @@ export function defaultNextAction(status: ApplicationStatus): NextAction {
 }
 
 /**
- * Mirror of the backend's services/status_undo: the one change that can be undone now, which is
- * the latest that is neither undone nor an undo itself. By id, the order changes were applied in:
- * an email's change is dated when the email came, so it may not be the last one in the list.
+ * The change that put the application where it is now: the latest that is neither undone nor an
+ * undo itself. By id, the order changes were applied in: an email's change is dated when the
+ * email came, so it may not be the last one in the list.
  */
-export function undoableEvent(events: StatusEvent[]): StatusEvent | undefined {
+export function currentEvent(events: StatusEvent[]): StatusEvent | undefined {
   const undone = new Set(events.map((event) => event.undoes_id))
-  const latest = events
+  return events
     .filter((event) => event.undoes_id === null && !undone.has(event.id))
     .reduce<StatusEvent | undefined>((a, b) => (a && a.id > b.id ? a : b), undefined)
+}
+
+/** Mirror of the backend's services/status_undo: the one change that can be undone now. */
+export function undoableEvent(events: StatusEvent[]): StatusEvent | undefined {
+  const latest = currentEvent(events)
   // The first event is how the application started: nothing to go back to.
   return latest?.from_status ? latest : undefined
 }

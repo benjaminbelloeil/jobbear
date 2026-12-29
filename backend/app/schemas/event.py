@@ -15,5 +15,7 @@ class StatusEventRead(BaseModel):
     source: EventSource
     occurred_at: datetime
     note: str | None
+    # The email that caused the change, one of GET /applications/{id}/emails.
+    email_id: int | None
     # Set on an undo: the id of the change it takes back.
     undoes_id: int | None

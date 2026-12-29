@@ -100,6 +100,8 @@ export interface StatusEvent {
   source: EventSource
   occurred_at: string
   note: string | null
+  /** The email that caused the change: one of the application's emails. */
+  email_id: number | null
   /** Set on an undo: the id of the change it takes back. */
   undoes_id: number | null
 }
@@ -165,6 +167,12 @@ export interface TokenResponse {
   access_token: string
   token_type: string
 }
+
+/** One of an application's emails. Its text comes from GET /emails/{id}/body. */
+export type ApplicationEmail = Pick<
+  Email,
+  'id' | 'sender' | 'subject' | 'snippet' | 'received_at' | 'classification'
+>
 
 export interface Email {
   id: number
@@ -285,6 +293,8 @@ export interface ApplicationFilters {
   resume_id?: number
   /** Only those whose next step is the user's. */
   needs_you?: boolean
+  /** Words to find in the position or the company's name. */
+  q?: string
   /** Inclusive, "YYYY-MM-DD". */
   applied_from?: string
   applied_to?: string

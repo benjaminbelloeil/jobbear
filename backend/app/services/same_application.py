@@ -11,6 +11,10 @@ Two things must both hold:
 
 It only finds the application. Whether the email may change its status is still decided by
 known_sender, so the first email under a new name waits for the user.
+
+A hiring platform often says no without naming the job or the employer ("we did not find a match
+at this time"). suggested_application then goes by the site alone, but only to fill in the Inbox's
+answer: such an email may be about the user's profile there, so it never links itself.
 """
 
 from collections import defaultdict
@@ -19,6 +23,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.integrations.classifier import status_for_classification
 from app.integrations.matching import (
     FREE_MAIL,
     OPEN_STATUSES,
@@ -54,6 +59,25 @@ def application_by_link(db: Session, email: Email, position: str | None) -> Appl
     """The user's one open application this email shares a site and a role with, or None."""
     if not position or not appears(position, email_text(email)):
         return None
+    return _only_one_sharing_a_site(db, email, position)
+
+
+def suggested_application(db: Session, email: Email) -> Application | None:
+    """The application to offer in the Inbox for an email nothing matched, or None.
+
+    Without a role, only for news (a test, an interview, a rejection, an offer): a receipt that
+    names no role is most likely about an application that isn't saved yet.
+    """
+    position = email.position_guess
+    if position and appears(position, email_text(email)):
+        return _only_one_sharing_a_site(db, email, position)
+    if email.classification is None or status_for_classification(email.classification) is None:
+        return None
+    return _only_one_sharing_a_site(db, email, None)
+
+
+def _only_one_sharing_a_site(db: Session, email: Email, position: str | None) -> Application | None:
+    """The one open application with a link between the two sites. `position` None = any role."""
     writes_from = _sites(sender_domain(email.sender))
     leads_to = _linked_sites(finish_link(email))
     if not writes_from and not leads_to:
@@ -71,7 +95,7 @@ def application_by_link(db: Session, email: Email, position: str | None) -> Appl
 
     found = []
     for application_id, names in roles.items():
-        if not any(same_role(name, position) for name in names):
+        if position and not any(same_role(name, position) for name in names):
             continue
         application = db.get_one(Application, application_id)
         others = [other for other in application.emails if other.id != email.id]

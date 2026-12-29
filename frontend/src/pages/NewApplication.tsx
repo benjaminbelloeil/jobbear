@@ -331,6 +331,7 @@ export default function NewApplication() {
               <div className="flex flex-col gap-2 sm:col-span-2 @md:flex-row @md:items-start">
                 <Select
                   id="company_id"
+                  searchable
                   name="company_id"
                   label="Company"
                   icon="building"

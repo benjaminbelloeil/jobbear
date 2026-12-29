@@ -50,6 +50,19 @@ class ReviewEmailRead(EmailRead):
     suggested_application_id: int | None = None
 
 
+class ApplicationEmailRead(BaseModel):
+    """One of an application's emails, enough to recognise it and find it in a mailbox."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    sender: str
+    subject: str
+    snippet: str | None
+    received_at: datetime
+    classification: EmailClassification | None
+
+
 class EmailBodyRead(BaseModel):
     """GET /emails/{id}/body: the whole text of one email, to read before deciding.
 

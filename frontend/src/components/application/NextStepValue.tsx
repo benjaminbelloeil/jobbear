@@ -22,18 +22,30 @@ export default function NextStepValue({
   app,
   ref,
   onChanged,
+  onOpenEmail,
 }: {
   app: Application
   ref: Ref<HTMLSpanElement>
   onChanged: () => void
+  /** Opens the email that asked for this step. Left out when no email did. */
+  onOpenEmail?: () => void
 }) {
   const update = useUpdateApplication(app.id)
   const answer = answerFor(app)
   return (
-    <>
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span ref={ref} tabIndex={-1} className="rounded-md">
         <NextStep action={app.next_action} />
       </span>
+      {onOpenEmail && (
+        <button
+          type="button"
+          onClick={onOpenEmail}
+          className="rounded-md text-sm font-medium text-bark underline underline-offset-2"
+        >
+          Open the email
+        </button>
+      )}
       {answer && (
         <button
           type="button"
@@ -42,14 +54,14 @@ export default function NextStepValue({
             if (!update.isPending)
               update.mutate({ next_action: answer[1] }, { onSuccess: onChanged })
           }}
-          className="ml-3 rounded-md text-sm text-bark-500 underline underline-offset-2 hover:text-bark aria-disabled:cursor-wait aria-disabled:opacity-60"
+          className="rounded-md text-sm text-bark-500 underline underline-offset-2 hover:text-bark aria-disabled:cursor-wait aria-disabled:opacity-60"
         >
           {update.isPending ? 'Saving…' : answer[0]}
         </button>
       )}
-      <span role="alert" className="mt-1 block text-sm font-medium text-berry empty:hidden">
+      <span role="alert" className="basis-full text-sm font-medium text-berry empty:hidden">
         {update.error ? errorMessage(update.error, 'That didn’t save. Try again.') : ''}
       </span>
-    </>
+    </span>
   )
 }

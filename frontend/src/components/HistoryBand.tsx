@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useUndoChange } from '../hooks/useMutations'
 import { errorMessage } from '../lib/apiErrors'
 import { SCHEDULING_STATUSES, undoableEvent } from '../lib/statusRules'
-import type { StatusEvent } from '../types'
+import type { ApplicationEmail, StatusEvent } from '../types'
 import Icon from './Icon'
 import { EVENT_SOURCE_LABELS, STATUS_META } from './statusStyles'
 
@@ -12,6 +12,9 @@ interface HistoryBandProps {
   appId: number
   /** Oldest first, as GET /applications/:id/events returns them. */
   events: StatusEvent[]
+  /** The application's emails, to name the one behind a change. */
+  emails?: ApplicationEmail[]
+  onOpenEmail?: (id: number) => void
   /** What comes next, shown as a dashed final step. Omit when nothing is pending. */
   upNext?: string
   /** A change was undone: the application is back where it was before it. */
@@ -33,7 +36,14 @@ const MAX_ACROSS = 5
  * screens (top to bottom on phones, or when there are many), the current status in honey, and the next step dashed.
  * The latest change can be undone. It stays in the history, crossed out, and the undo is added.
  */
-export default function HistoryBand({ appId, events, upNext, onUndone }: HistoryBandProps) {
+export default function HistoryBand({
+  appId,
+  events,
+  emails = [],
+  onOpenEmail,
+  upNext,
+  onUndone,
+}: HistoryBandProps) {
   const undo = useUndoChange(appId)
   const undoable = undoableEvent(events)
   const byId = new Map(events.map((event) => [event.id, event]))
@@ -90,6 +100,7 @@ export default function HistoryBand({ appId, events, upNext, onUndone }: History
             const current = event.id === newest?.id
             const wasUndone = undone.has(event.id)
             const tookBack = event.undoes_id === null ? undefined : byId.get(event.undoes_id)
+            const email = emails.find((row) => row.id === event.email_id)
             return (
               <li
                 key={event.id}
@@ -135,6 +146,16 @@ export default function HistoryBand({ appId, events, upNext, onUndone }: History
                   </span>
                   {wasUndone && <span className="font-semibold text-birch-50">Undone</span>}
                 </p>
+                {email && onOpenEmail && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenEmail(email.id)}
+                    className="mt-2 block max-w-xs rounded-md text-left text-sm leading-relaxed wrap-anywhere text-birch-50 underline decoration-birch/40 underline-offset-2 hover:decoration-honey"
+                  >
+                    <span className="sr-only">Open the email: </span>
+                    {email.subject || 'No subject'}
+                  </button>
+                )}
                 {tookBack && (
                   <p className="mt-2 text-sm text-birch-300">
                     You undid {STATUS_META[tookBack.to_status].label}.
