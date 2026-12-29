@@ -6,8 +6,8 @@ for at .../surlabs and .../sur-labs on each site. When the application's emails 
 board it is (integrations.posting_clues), only that one is asked.
 
 A wrong job description is worse than none: it would end up in the user's interview notes. So a
-job counts only if its title is the same, its place agrees, and it is the only one like that.
-Any doubt returns None and the user pastes the text.
+job counts only if its title is the same (or adds just its place), its place agrees, and it is the
+only one like that. Any doubt returns None and the user pastes the text.
 """
 
 import logging
@@ -74,6 +74,23 @@ def board_names(company: str) -> list[str]:
     if not words or words[0] in _HIDDEN_NAMES or len("".join(words)) < 3:
         return []
     return list(dict.fromkeys(["".join(words), "-".join(words)]))
+
+
+def _short_names(company: str) -> list[str]:
+    """ "OpenArt AI" is "openart" on its board. Only for a site its emails came from: anywhere
+    else it could be another company."""
+    words = company.split()
+    return board_names(" ".join(words[:-1])) if words[1:] and words[-1].lower() == "ai" else []
+
+
+def _title_with_place(job: _Job, wanted: str) -> bool:
+    """The title with only the job's own place added: "Engineer - México Only", in Mexico."""
+    title, start = (_words(text) for text in (job.title, wanted))
+    added = {_SHORT_PLACES.get(word, word) for word in title[len(start) :]}
+    places = _place_words(job.places) - _PLACE_FILLER
+    return bool(start and added & places) and (
+        title[: len(start)] == start and added <= places | _WORK_MODES | {"only", "solo"}
+    )
 
 
 def _same_title(a: str, b: str) -> bool:
@@ -192,7 +209,7 @@ def _places(
     names = board_names(company)
     if not names or not clues.sites:
         return [(*at, name) for at in _BOARDS for name in names]
-    names = list(dict.fromkeys([*names, *clues.names]))
+    names = list(dict.fromkeys([*names, *_short_names(company), *clues.names]))
     return [(*at, name) for at in _BOARDS if at[0] in clues.sites for name in names]
 
 
@@ -230,11 +247,16 @@ def find_posting(
     try:
         with ThreadPoolExecutor(len(places)) as pool:
             jobs = [job for found in pool.map(jobs_at, places) for job in found]
-        links = {
-            job.url
-            for job in jobs
-            if _same_title(job.title, position) and (any_place or _same_place(location or "", job))
+        here = [job for job in jobs if any_place or _same_place(location or "", job)]
+        links = {job.url for job in here if _same_title(job.title, position)} or {
+            job.url for job in here if _title_with_place(job, position)
         }
+        if len(links) > 1 and not any_place:
+            # "Irvine, CA" shares its state with San Francisco, CA: the whole place decides.
+            wanted = _place_words(location or "")
+            links = {
+                job.url for job in here if job.url in links and wanted <= _place_words(job.places)
+            }
         if len(links) != 1:
             return None
         link = links.pop()

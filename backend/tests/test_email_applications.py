@@ -150,6 +150,59 @@ def test_two_confirmations_for_one_role_add_it_once(db_session: Session) -> None
     assert len(applications(db_session)) == 1
 
 
+@pytest.mark.parametrize(
+    ("second", "added", "asked"),
+    [
+        ("Backend Engineer", 1, 0),
+        ("Engineer, Backend", 1, 0),
+        ("Engineer, Enterprise Backend Platform", 2, 0),  # every word of the first, another job
+        ("Senior Backend Engineer", 2, 0),
+        ("Backend Engineer, Payments", 1, 1),  # the same one written in full? ask
+    ],
+)
+def test_two_confirmations_from_one_sender(
+    db_session: Session, second: str, added: int, asked: int
+) -> None:
+    store(db_session)
+    run(db_session, says())
+    body = f"Hi Sam, thank you for applying to the {second} role at Nimbus Labs."
+    email = store(db_session, message_id="<confirm-2@example.com>", body=body)
+
+    run(db_session, says(position=second))
+
+    assert len(applications(db_session)) == added
+    assert len(list_review_queue(db_session, email.user_id)) == asked
+
+
+def test_the_exact_title_wins_over_one_that_only_starts_the_same(db_session: Session) -> None:
+    """Amazon: "Software Development Engineer" and "Software Development Engineer, ROBOTICS"."""
+    titles = ["Backend Engineer, Payments", "Engineer, Enterprise Backend", "Backend Engineer"]
+    for number, title in enumerate([titles[0], titles[1], titles[0], titles[1]]):
+        body = f"Hi Sam, thank you for applying to the {title} role at Nimbus Labs."
+        store(db_session, message_id=f"<{number}@example.com>", body=body)
+        run(db_session, says(position=title))
+    assert [app.position for app in applications(db_session)] == titles[:2]
+    assert list_review_queue(db_session, default_user(db_session).id) == []
+
+    track(db_session, titles[2])
+    email = store(db_session, message_id="<last@example.com>", body=body)
+    run(db_session, says(position=titles[1]))
+    assert email.application is not None
+    assert email.application.position == titles[1]
+
+
+def test_a_job_board_and_the_company_may_write_one_role_differently(db_session: Session) -> None:
+    store(db_session, sender="LinkedIn <jobs-noreply@linkedin.com>")
+    run(db_session, says())
+    title = "Senior Backend Engineer"
+    body = f"Thank you for applying to the {title} role at Nimbus Labs."
+    store(db_session, message_id="<confirm-2@example.com>", body=body)
+
+    run(db_session, says(position=title))
+
+    assert len(applications(db_session)) == 1
+
+
 def test_an_application_added_by_hand_is_linked_not_repeated(db_session: Session) -> None:
     mine = track(db_session, "Backend Engineer (Python)")
     email = store(db_session)

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.integrations.company_boards import board_names, find_posting
 from app.integrations.job_postings import Posting, fetch_posting
+from app.integrations.posting_clues import NO_CLUES, Clues
 from app.models import Application
 from app.services import postings as service
 from tests.test_email_applications import applications, run, says, store
@@ -78,6 +79,32 @@ def test_the_same_title_written_differently(title: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("title", "same"),
+    [
+        ("Product Engineer - México Only", True),
+        ("Product Engineer (Mexico, Remote)", True),
+        ("Product Engineer - Spain Only", False),  # not where this job is
+        ("Product Engineer, Payments", False),
+        ("Product Engineer II - México Only", False),
+    ],
+)
+def test_the_title_may_add_the_place(title: str, same: bool) -> None:
+    assert (find(row(title)) is not None) is same
+
+
+def test_the_title_as_written_wins_over_one_with_the_place() -> None:
+    assert find(row(), row("Product Engineer - México Only", shortcode="B111111111")) == LINK
+
+
+def test_the_city_decides_between_two_places_in_one_state() -> None:
+    """Twitch had one title open in San Francisco, CA and in Irvine, CA."""
+    here = row(country="CA", city="Irvine")
+    there = row(country="CA", city="San Francisco", shortcode="B111111111")
+    assert find(here, there, place="Irvine, CA") == LINK
+    assert find(here, there, place="CA") is None
+
+
+@pytest.mark.parametrize(
     "rows",
     [
         [row("Senior Product Engineer")],
@@ -125,6 +152,20 @@ def test_reads_the_other_sites() -> None:
     board = "https://api.ashbyhq.com/posting-api/job-board/surlabs"
     found = find_posting("Sur Labs", "Data Engineer", "Zurich", sites({board: {"jobs": [ashby]}}))
     assert found and found[1] == f"https://jobs.ashbyhq.com/surlabs/{uuid}"
+
+
+def test_a_board_named_without_the_ai_needs_the_email_to_say_which_site() -> None:
+    """OpenArt AI's board is "openart". Without a clue that could be another company."""
+    client = sites({WORKABLE.replace("surlabs", "nimbus"): {"jobs": [row()]}})
+
+    def look(clues: Clues) -> bool:
+        return (
+            find_posting("Nimbus AI", "Product Engineer", "Mexico", client, clues=clues) is not None
+        )
+
+    assert look(Clues(sites=frozenset({"Workable"})))
+    assert not look(Clues(sites=frozenset({"Ashby"})))
+    assert not look(NO_CLUES)
 
 
 def test_a_broken_site_does_not_hide_the_others() -> None:
