@@ -51,6 +51,8 @@ export function useUpdatePreferences() {
       )
       void queryClient.invalidateQueries({ queryKey: queryKeys.preferences.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats.all })
+      // When to follow up decides which applications need you.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
       // A new confidence changes which emails wait in the Inbox.
       void queryClient.invalidateQueries({ queryKey: queryKeys.emails.all })
     },
@@ -69,7 +71,12 @@ export function useTimeZoneSync() {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (isDemo() || saved === undefined || !here || saved === here) return
     api.patch<Preferences>('/preferences', { time_zone: here }).then(
-      (preferences) => queryClient.setQueryData(queryKeys.preferences.read(), preferences),
+      (preferences) => {
+        queryClient.setQueryData(queryKeys.preferences.read(), preferences)
+        // Which day it is for the user decides which follow-ups are due.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+      },
       () => undefined,
     )
   }, [saved, queryClient])

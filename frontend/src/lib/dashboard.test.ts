@@ -1,5 +1,6 @@
 import { makeApplication, makeSource, makeSummary } from '../test/fixtures'
 import {
+  comingUpSpot,
   daysSince,
   goingQuietFrom,
   nearlyGhosted,
@@ -48,10 +49,9 @@ it('daysSince reads a plain date as a local calendar day', () => {
 })
 
 describe('needsYouFrom', () => {
-  it('lists your next steps, most recent first, and skips waiting ones', () => {
+  it('lists your next steps, most recent first', () => {
     const items = needsYouFrom(
       [
-        makeApplication({ id: 1, next_action: 'WAITING' }),
         makeApplication({
           id: 2,
           next_action: 'PREPARE_OA',
@@ -99,16 +99,37 @@ describe('needsYouFrom', () => {
     )
   })
 
-  it('only asks for a follow-up after a quiet week, and then today', () => {
+  it('puts due follow-ups on today, after your own steps, with the email one click away', () => {
     const items = needsYouFrom(
       [
-        makeApplication({ id: 1, last_activity_at: '2026-12-12T09:00:00Z' }), // 3 days
-        makeApplication({ id: 2, last_activity_at: '2026-12-01T09:00:00Z' }), // 14 days
+        makeApplication({
+          id: 1,
+          next_action: 'WAITING',
+          last_activity_at: '2026-12-01T12:00:00Z',
+        }),
+        makeApplication({
+          id: 2,
+          next_action: 'WAITING',
+          last_activity_at: '2026-11-20T12:00:00Z',
+          followed_up_at: '2026-12-07T12:00:00Z',
+        }),
+        makeApplication({
+          id: 3,
+          next_action: 'PREPARE_OA',
+          last_activity_at: '2026-10-01T09:00:00Z',
+        }),
       ],
       NOW,
     )
-    expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ applicationId: 2, when: 'Today', what: 'no reply in 14 days' })
+    expect(items.map((item) => item.applicationId)).toEqual([3, 1, 2])
+    expect(items[0]!.writeEmail).toBe(false)
+    expect(items[1]).toMatchObject({
+      action: 'Follow up',
+      when: 'Today',
+      what: 'no reply in 14 days',
+      writeEmail: true,
+    })
+    expect(items[2]!.what).toBe('no reply since you wrote 8 days ago')
   })
 
   it('keeps the position title exactly as typed (no lowercasing)', () => {
@@ -126,6 +147,12 @@ describe('needsYouFrom', () => {
     )
     expect(items[0]?.what).toBe('AI Native Software Engineer')
   })
+})
+
+it('comingUpSpot fills the space under the shorter card', () => {
+  expect(comingUpSpot(5, 2)).toBe('right')
+  expect(comingUpSpot(1, 4)).toBe('left')
+  expect(comingUpSpot(1, 2)).toBe('below')
 })
 
 it('goingQuietFrom keeps APPLIED only, longest silence first', () => {

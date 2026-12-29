@@ -4,8 +4,9 @@ Where a date comes from, best first:
     1. A calendar invite in the email. Its events were read at intake (integrations.invites).
     2. Without one, the email's text (integrations.text_dates), if the email is an interview, a
        test, an offer, or says the application isn't finished.
-    3. Follow-ups, from the application's last activity, and applications to finish that have no
-       deadline (on today, until they are finished). Worked out on every read, never stored.
+    3. Follow-ups, from the last activity or the user's last follow-up, and applications to
+       finish that have no deadline (on today, until they are finished). Worked out on every
+       read, never stored.
 
 add_dates() runs once an email belongs to an application: in the sync, or when the user links it
 in the Inbox. What is sure goes on the calendar; what isn't waits as a question (state ASK).
@@ -37,11 +38,11 @@ from app.models import (
     EmailClassification,
     NextAction,
 )
-from app.models.preferences import Preferences
 from app.schemas.calendar import CalendarItem, CalendarQuestion, CalendarRead, CurrentTime
 from app.services.email_applications import is_unfinished, known_sender
 from app.services.email_links import event_link
-from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
+from app.services.follow_ups import WAITING_FOR_REPLY, follow_up_day
+from app.services.user_settings import user_zone
 
 logger = logging.getLogger(__name__)
 
@@ -400,30 +401,14 @@ def _to_finish(db: Session, user_id: int, today: date) -> list[CalendarItem]:
 
 
 def _follow_ups(db: Session, user_id: int) -> list[CalendarItem]:
-    """The day each quiet application reaches the user's own "follow up after" setting."""
-    chosen = db.scalar(
-        select(Preferences.follow_up_after_days).where(Preferences.user_id == user_id)
-    )
-    quiet_days = timedelta(days=chosen or FOLLOW_UP_AFTER_DAYS)
-    waiting = db.scalars(
-        select(Application)
-        .where(
-            Application.user_id == user_id,
-            Application.status == ApplicationStatus.APPLIED,
-            # Anything else is a next step the user picked instead of waiting.
-            Application.next_action.in_((NextAction.WAITING, NextAction.FOLLOW_UP)),
-        )
+    """Every application still waiting for an answer, on the day to follow up."""
+    waiting = db.execute(
+        select(Application, follow_up_day(db, user_id))
+        .where(Application.user_id == user_id, WAITING_FOR_REPLY)
         .options(joinedload(Application.company))
         .order_by(Application.id)
     )
-    return [
-        _worked_out(
-            app,
-            "FOLLOW_UP",
-            (app.last_activity_at.date() if app.last_activity_at else app.applied_at) + quiet_days,
-        )
-        for app in waiting
-    ]
+    return [_worked_out(app, "FOLLOW_UP", day) for app, day in waiting]
 
 
 # --- The user's answers ---

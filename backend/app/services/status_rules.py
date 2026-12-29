@@ -87,6 +87,16 @@ def set_finished(application: Application, finished: bool) -> None:
         application.next_action = default_next_action(application.status)
 
 
+def set_followed_up(application: Application, now: datetime) -> None:
+    """The user wrote to the company, so the wait for an answer starts again.
+
+    Not a status change. The next step is only cleared when writing was the step.
+    """
+    application.followed_up_at = now
+    if application.next_action in (NextAction.FOLLOW_UP, NextAction.SEND_EMAIL):
+        application.next_action = NextAction.WAITING
+
+
 def set_done(application: Application) -> None:
     """The user did the test or interview, so the next move is the company's.
 

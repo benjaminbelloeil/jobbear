@@ -32,6 +32,13 @@ export const toDay = (date: Date) =>
 /** "14:00", what a time field holds. */
 export const toTime = (date: Date) => `${pad(date.getHours())}:${pad(date.getMinutes())}`
 
+/** What comes after today, soonest first. Today itself is in "Needs you". */
+export const comingUp = (items: CalendarItem[], today: Date, limit: number) =>
+  items
+    .filter((item) => momentOf(item) >= addDays(today, 1))
+    .sort((a, b) => momentOf(a).getTime() - momentOf(b).getTime())
+    .slice(0, limit)
+
 /** A day and a time picked here, as the exact moment the API stores. */
 export function toMoment(day: string, time: string): string {
   const date = parseDay(day)

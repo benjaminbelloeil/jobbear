@@ -22,6 +22,7 @@ export function makeApplication(overrides: Partial<Application> = {}): Applicati
     next_action: 'FOLLOW_UP',
     applied_at: '2026-12-01',
     last_activity_at: '2026-12-01T09:00:00Z',
+    followed_up_at: null,
     notes: null,
     resume_id: null,
     created_at: '2026-12-01T09:00:00Z',

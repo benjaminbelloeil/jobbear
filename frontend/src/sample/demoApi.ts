@@ -5,6 +5,7 @@
  */
 import { ApiError } from '../api/client'
 import { countOf } from '../lib/evidence'
+import { addDays, parseDay, toDay } from '../lib/calendar'
 import {
   defaultNextAction,
   isTransitionAllowed,
@@ -15,6 +16,7 @@ import {
 } from '../lib/statusRules'
 import type {
   Application,
+  ApplicationContact,
   ApplicationCreate,
   ApplicationEmail,
   Billing,
@@ -309,6 +311,18 @@ function setFinished(id: number, finished: boolean) {
   }
 }
 
+/** Same rule as the backend's services/follow_ups.py, on the day the samples were written for. */
+function needsTheUser(app: Application): boolean {
+  const nudge =
+    app.next_action === 'FOLLOW_UP' || (app.status === 'APPLIED' && app.next_action === 'WAITING')
+  if (!nudge) return NEEDS_YOU.includes(app.next_action)
+  const days = [app.last_activity_at, app.followed_up_at].flatMap((moment) =>
+    moment ? [toDay(new Date(moment))] : [],
+  )
+  const last = days.sort().at(-1) ?? app.applied_at
+  return toDay(addDays(parseDay(last), db.preferences.follow_up_after_days)) <= SAMPLE_TODAY
+}
+
 /** Links added in the demo, by application id. */
 const addedLinks = new Map<number, ApplicationLink[]>()
 
@@ -327,7 +341,7 @@ export const demoApi = {
         `${app.position}\n${app.company?.name ?? ''}`.toLowerCase().includes(word),
       )
     }
-    if (filters.needs_you) rows = rows.filter((app) => NEEDS_YOU.includes(app.next_action))
+    if (filters.needs_you) rows = rows.filter((app) => needsTheUser(app))
     if (filters.applied_from) rows = rows.filter((app) => app.applied_at >= filters.applied_from!)
     if (filters.applied_to) rows = rows.filter((app) => app.applied_at <= filters.applied_to!)
     rows = [...rows].sort(compareBy(filters.sort ?? '-applied_at'))
@@ -355,6 +369,12 @@ export const demoApi = {
   applicationEmails(id: number): ApplicationEmail[] {
     const linked = db.emails.filter((email) => email.application_id === id)
     return [...linked, ...(sampleFiledEmails[id] ?? [])]
+  },
+
+  /** Every sample company has a made-up address, on a domain that can't get email. */
+  contact(id: number): ApplicationContact {
+    const domain = demoApi.application(id).company?.domain
+    return { address: domain ? `talent@${domain}` : null }
   },
 
   links(id: number): ApplicationLink[] {
@@ -641,6 +661,7 @@ export const demoApi = {
       next_action: defaultNextAction('APPLIED'),
       applied_at: body.applied_at,
       last_activity_at: nowIso(),
+      followed_up_at: null,
       notes: body.notes ?? null,
       resume_id:
         body.resume_id === undefined
@@ -685,6 +706,25 @@ export const demoApi = {
       updated.posting_source_url = null
     }
     db.applications = db.applications.map((row) => (row.id === id ? updated : row))
+    return updated
+  },
+
+  /** Same rules as status_rules.set_followed_up, on the demo's own calendar week. */
+  followedUp(id: number): Application {
+    const { next_action } = demoApi.application(id)
+    const wasTheStep = next_action === 'FOLLOW_UP' || next_action === 'SEND_EMAIL'
+    const updated: Application = {
+      ...demoApi.application(id),
+      next_action: wasTheStep ? 'WAITING' : next_action,
+      followed_up_at: nowIso(),
+    }
+    db.applications = db.applications.map((row) => (row.id === id ? updated : row))
+    const next = addDays(parseDay(SAMPLE_TODAY), db.preferences.follow_up_after_days)
+    db.calendar.events = db.calendar.events.map((item) =>
+      item.application_id === id && item.kind === 'FOLLOW_UP'
+        ? { ...item, day: toDay(next), title: null }
+        : item,
+    )
     return updated
   },
 
@@ -1110,6 +1150,11 @@ function compareBy(sort: NonNullable<ApplicationFilters['sort']>) {
         return a.applied_at.localeCompare(b.applied_at) || a.id - b.id
       case '-last_activity_at':
         return (b.last_activity_at ?? '').localeCompare(a.last_activity_at ?? '') || b.id - a.id
+      case 'own_steps': {
+        const nudge = (app: Application) =>
+          Number(app.next_action === 'WAITING' || app.next_action === 'FOLLOW_UP')
+        return nudge(a) - nudge(b) || compareBy('-last_activity_at')(a, b)
+      }
       case 'company':
         return (a.company?.name ?? '').localeCompare(b.company?.name ?? '') || b.id - a.id
       default:

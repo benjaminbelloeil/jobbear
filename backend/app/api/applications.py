@@ -20,11 +20,14 @@ from app.schemas.application import (
     ApplicationRead,
     ApplicationSort,
     ApplicationUpdate,
+    ContactRead,
     LinkCreate,
     StatusChangeRequest,
 )
 from app.schemas.email import ApplicationEmailRead, LinkRead
 from app.services import application_links, status_rules
+from app.services.contact import contact_address
+from app.services.follow_ups import WAITING_STEPS, needs_the_user
 from app.services.ownership import get_owned
 from app.services.postings import find_and_save, forget_posting
 from app.services.resumes import default_resume_id
@@ -57,7 +60,8 @@ def list_applications(
     """List applications with filters, sorting, and pagination.
 
     - `status` may be repeated (`?status=APPLIED&status=OA`).
-    - `needs_you=true`: only those whose next step is the user's (status_rules.NEEDS_YOU).
+    - `needs_you=true`: only those whose next step is the user's, due follow-ups included.
+    - `sort=own_steps`: follow-ups last, after steps only the user can take.
     - `q`: every word must be in the position or the company's name, in any order.
     - `applied_from` / `applied_to` are inclusive bounds on `applied_at`.
     - Return the total count *before* pagination so the UI can render page numbers.
@@ -70,7 +74,7 @@ def list_applications(
     if resume_id is not None:
         db_query = db_query.where(Application.resume_id == resume_id)
     if needs_you:
-        db_query = db_query.where(Application.next_action.in_(status_rules.NEEDS_YOU))
+        db_query = db_query.where(needs_the_user(db, user.id, datetime.now(UTC)))
     for word in q.split():
         # autoescape: a typed % or _ is looked for, not treated as "anything".
         # EXISTS instead of a JOIN: sorting by company below already joins that table.
@@ -93,6 +97,12 @@ def list_applications(
         db_query = db_query.order_by(Application.last_activity_at.desc())
     elif sort == ApplicationSort.COMPANY_ASC:
         db_query = db_query.join(Company).order_by(Company.name)
+    elif sort == ApplicationSort.OWN_STEPS_FIRST:
+        # Here and not in the frontend, which only gets one page: enough due follow-ups would
+        # fill it and push out an older interview. False sorts before true.
+        db_query = db_query.order_by(
+            Application.next_action.in_(WAITING_STEPS), Application.last_activity_at.desc()
+        )
     # applied_at is a day with no time, so ties are common: the one added last goes on top.
     # Oldest first is the exception, where it goes at the bottom.
     oldest_first = sort == ApplicationSort.APPLIED_AT_ASC
@@ -171,6 +181,33 @@ def list_links(application_id: int, db: DbSession, user: CurrentUser) -> list[Li
             detail=f"Application with id '{application_id}' not found.",
         )
     return application_links.all_links(db, db_application)
+
+
+@router.get("/{application_id}/contact", response_model=ContactRead)
+def get_contact(application_id: int, db: DbSession, user: CurrentUser) -> ContactRead:
+    """The address to write to about this application, found in its emails."""
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    return ContactRead(address=contact_address(db_application))
+
+
+@router.post("/{application_id}/followed-up", response_model=ApplicationDetail)
+def followed_up(application_id: int, db: DbSession, user: CurrentUser) -> ApplicationDetail:
+    """The user wrote to the company today: the next follow-up is counted from now."""
+    db_application = get_owned(db, Application, application_id, user.id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    status_rules.set_followed_up(db_application, datetime.now(UTC))
+    db.commit()
+    db.refresh(db_application)
+    return ApplicationDetail.model_validate(db_application)
 
 
 @router.get("/{application_id}/emails", response_model=list[ApplicationEmailRead])

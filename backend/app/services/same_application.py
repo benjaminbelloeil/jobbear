@@ -29,6 +29,7 @@ from app.integrations.matching import (
     OPEN_STATUSES,
     candidate_domains,
     is_ats,
+    is_shared_ending,
     sender_domain,
 )
 from app.models import Application, Email
@@ -37,8 +38,6 @@ from app.services.email_links import HIRING_SITES, SOCIAL_SITES, finish_link
 
 # Sites many companies share: a link there doesn't say whose job it is.
 _SHARED_SITES = SOCIAL_SITES | HIRING_SITES | FREE_MAIL
-# The first half of endings like co.uk and com.mx, which are not anyone's site.
-_ENDINGS = frozenset({"ac", "co", "com", "edu", "gob", "gov", "net", "org"})
 
 
 def _sites(domain: str | None) -> set[str]:
@@ -48,7 +47,7 @@ def _sites(domain: str | None) -> set[str]:
     sites = set(candidate_domains(domain))
     if sites & _SHARED_SITES:
         return set()
-    return {site for site in sites if site.count(".") > 1 or site.partition(".")[0] not in _ENDINGS}
+    return {site for site in sites if not is_shared_ending(site)}
 
 
 def _linked_sites(url: str | None) -> set[str]:

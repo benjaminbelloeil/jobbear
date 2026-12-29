@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 
 import DeleteApplication from '../components/application/DeleteApplication'
 import EditDetailsForm from '../components/application/EditDetailsForm'
+import EmailCompanyPanel from '../components/application/EmailCompanyPanel'
 import EmailsPanel from '../components/application/EmailsPanel'
 import FinishNotice from '../components/application/FinishNotice'
 import KeywordPanel from '../components/application/KeywordPanel'
@@ -178,10 +179,20 @@ function Detail({ app }: { app: Application }) {
                       ? localDate.format(new Date(app.last_activity_at))
                       : 'No reply yet',
                   },
+                  ...(app.followed_up_at
+                    ? [
+                        {
+                          label: 'You followed up',
+                          value: localDate.format(new Date(app.followed_up_at)),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </Panel>
           )}
+
+          <EmailCompanyPanel key={`write-${app.id}`} app={app} />
 
           <EmailsPanel
             emails={emails.data ?? []}

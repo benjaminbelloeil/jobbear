@@ -270,6 +270,9 @@ def test_anything_less_than_plain_waits_in_the_inbox(
             "nimbuslabs.com",
         ),
         ("Sam <sam@gmail.com>", ApplicationSource.COMPANY_SITE, None),
+        ("jobs@mail.nimbuslabs.co.uk", ApplicationSource.COMPANY_SITE, "nimbuslabs.co.uk"),
+        # Anyone can put a company's name in front of their own domain.
+        ("jobs@nimbuslabs.attacker.example", ApplicationSource.COMPANY_SITE, None),
     ],
 )
 def test_source_and_company_domain_come_from_the_sender(
