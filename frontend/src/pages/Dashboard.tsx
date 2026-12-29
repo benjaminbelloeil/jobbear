@@ -93,6 +93,14 @@ function PanelData({
   return <>{children}</>
 }
 
+/** Where "Coming up" sits on a wide screen. On a narrow one it is always the last card. */
+const COMING_UP_PLACE: Record<ComingUpSpot['spot'], string> = {
+  left: 'xl:col-span-7 xl:col-start-1 xl:row-start-2',
+  right: 'xl:col-span-5 xl:col-start-8 xl:row-start-2',
+  instead: 'xl:col-span-5 xl:col-start-8 xl:row-start-1',
+  below: 'xl:col-span-12 xl:row-start-2',
+}
+
 export default function Dashboard() {
   const now = new Date()
   const [tab, setTab] = useState<TabId>('today')
@@ -136,7 +144,7 @@ export default function Dashboard() {
       title="Coming up"
       description="The next dates on your calendar."
       icon="calendar"
-      className={`dash-in panel-hover ${spot === 'below' ? 'xl:col-span-12' : ''}`}
+      className={`dash-in panel-hover ${spot ? COMING_UP_PLACE[spot] : ''}`}
       style={order(7)}
       actions={
         <Link
@@ -276,76 +284,77 @@ export default function Dashboard() {
         style={order(2)}
       />
 
-      <TabPanel key={tab} id={tab} className="mt-6 grid items-stretch gap-6 xl:grid-cols-12">
+      <TabPanel
+        key={tab}
+        id={tab}
+        className={`mt-6 grid items-stretch gap-6 xl:grid-cols-12 ${
+          // The second row takes what is left, so both columns end at the same height.
+          tab === 'today' && (spot === 'left' || spot === 'right') ? 'xl:grid-rows-[auto_1fr]' : ''
+        }`}
+      >
         {tab === 'today' && (
           <>
-            {/* The last card in each column takes what is left, so both end at the same height. */}
-            <div className="flex min-w-0 flex-col gap-6 xl:col-span-7 [&>:last-child]:grow">
+            <Panel
+              id="needs-you"
+              title="Needs you"
+              description="Your own steps first, then follow-ups."
+              icon="clock"
+              className={`dash-in panel-hover xl:col-span-7 xl:col-start-1 xl:row-start-1 ${spot === 'right' ? 'xl:row-span-2' : ''}`}
+              style={order(2)}
+              actions={
+                <Link
+                  to={hidden > 0 ? '/applications?needs_you=1' : '/applications'}
+                  className="group inline-flex items-center gap-1 rounded-control text-sm font-medium text-bark-500 transition-colors hover:text-bark"
+                >
+                  {hidden > 0 ? `See all ${needsYou.count}` : 'All applications'}
+                  <Icon
+                    name="arrowRight"
+                    size={14}
+                    className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                  />
+                </Link>
+              }
+            >
+              <PanelData query={needsYou} what="what needs you" height="h-56">
+                {needsYou.items.length > 0 ? (
+                  <NeedsYouList items={needsYou.items} />
+                ) : (
+                  <p className="py-6 text-sm text-bark-500">
+                    {isNew
+                      ? 'Interviews to prepare, assessments and follow-ups show up here, most urgent first.'
+                      : 'Nothing waiting on you. Every open application is with the company.'}
+                  </p>
+                )}
+              </PanelData>
+            </Panel>
+
+            {spot !== 'instead' && (
               <Panel
-                id="needs-you"
-                title="Needs you"
-                description="Your own steps first, then follow-ups."
-                icon="clock"
-                className="dash-in panel-hover"
-                style={order(2)}
-                actions={
-                  <Link
-                    to={hidden > 0 ? '/applications?needs_you=1' : '/applications'}
-                    className="group inline-flex items-center gap-1 rounded-control text-sm font-medium text-bark-500 transition-colors hover:text-bark"
-                  >
-                    {hidden > 0 ? `See all ${needsYou.count}` : 'All applications'}
-                    <Icon
-                      name="arrowRight"
-                      size={14}
-                      className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
-                    />
-                  </Link>
-                }
+                title="Going quiet"
+                description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
+                icon="hourglass"
+                className={`dash-in panel-hover xl:col-span-5 xl:col-start-8 xl:row-start-1 ${spot === 'left' ? 'xl:row-span-2' : ''}`}
+                style={order(6)}
               >
-                <PanelData query={needsYou} what="what needs you" height="h-56">
-                  {needsYou.items.length > 0 ? (
-                    <NeedsYouList items={needsYou.items} />
+                <PanelData query={goingQuiet} what="quiet applications" height="h-56">
+                  {goingQuiet.items.length > 0 ? (
+                    <GoingQuietList
+                      items={goingQuiet.items}
+                      ghostAfterDays={goingQuiet.ghostAfterDays}
+                    />
                   ) : (
                     <p className="py-6 text-sm text-bark-500">
                       {isNew
-                        ? 'Interviews to prepare, assessments and follow-ups show up here, most urgent first.'
-                        : 'Nothing waiting on you. Every open application is with the company.'}
+                        ? 'Applications without a reply show up here before they go cold.'
+                        : nothingQuiet}
                     </p>
                   )}
                 </PanelData>
               </Panel>
-
-              {spot === 'left' && comingUpPanel}
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-6 xl:col-span-5 [&>:last-child]:grow">
-              {spot !== 'instead' && (
-                <Panel
-                  title="Going quiet"
-                  description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
-                  icon="hourglass"
-                  className="dash-in panel-hover"
-                  style={order(6)}
-                >
-                  <PanelData query={goingQuiet} what="quiet applications" height="h-56">
-                    {goingQuiet.items.length > 0 ? (
-                      <GoingQuietList
-                        items={goingQuiet.items}
-                        ghostAfterDays={goingQuiet.ghostAfterDays}
-                      />
-                    ) : (
-                      <p className="py-6 text-sm text-bark-500">
-                        {isNew
-                          ? 'Applications without a reply show up here before they go cold.'
-                          : nothingQuiet}
-                      </p>
-                    )}
-                  </PanelData>
-                </Panel>
-              )}
-              {(spot === 'right' || spot === 'instead') && comingUpPanel}
-            </div>
-            {spot === 'below' && comingUpPanel}
+            )}
+            {/* Always here, and moved with CSS only: under another parent React would build it
+                again, and whoever is on its link with the keyboard would lose their place. */}
+            {spot && comingUpPanel}
             {spot === 'instead' && (
               <p className="flex items-start gap-2 text-sm text-bark-500 xl:col-span-12">
                 <Icon name="hourglass" size={16} className="mt-0.5 shrink-0" />
