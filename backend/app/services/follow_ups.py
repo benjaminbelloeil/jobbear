@@ -14,10 +14,13 @@ from app.models.preferences import Preferences
 from app.services.status_rules import NEEDS_YOU
 from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
 
+# A nudge at most: nothing here is waiting for the user to do something of their own.
+WAITING_STEPS = (NextAction.WAITING, NextAction.FOLLOW_UP)
+
 # Only while there is no answer, and unless the user picked another next step.
 WAITING_FOR_REPLY = and_(
     Application.status == ApplicationStatus.APPLIED,
-    Application.next_action.in_((NextAction.WAITING, NextAction.FOLLOW_UP)),
+    Application.next_action.in_(WAITING_STEPS),
 )
 
 

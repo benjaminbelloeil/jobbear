@@ -71,7 +71,12 @@ export function useTimeZoneSync() {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     if (isDemo() || saved === undefined || !here || saved === here) return
     api.patch<Preferences>('/preferences', { time_zone: here }).then(
-      (preferences) => queryClient.setQueryData(queryKeys.preferences.read(), preferences),
+      (preferences) => {
+        queryClient.setQueryData(queryKeys.preferences.read(), preferences)
+        // Which day it is for the user decides which follow-ups are due.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+      },
       () => undefined,
     )
   }, [saved, queryClient])

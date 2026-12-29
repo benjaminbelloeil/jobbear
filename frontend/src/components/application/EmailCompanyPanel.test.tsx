@@ -131,6 +131,47 @@ it('sends no resume when you say so', async () => {
   expect(blob).not.toHaveBeenCalled()
 })
 
+it('keeps your edits but not a promise of a resume you turned off', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  await screen.findByText(/general\.pdf downloads/)
+  const message = screen.getByLabelText('Message') as HTMLTextAreaElement
+  fireEvent.change(message, { target: { value: message.value.replace('Hello,', 'Hi Ana,') } })
+  const choose = (name: string) => {
+    fireEvent.click(screen.getByRole('combobox', { name: /Resume/ }))
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }))
+  }
+  choose('Don’t attach one')
+  expect(message.value).toMatch(/^Hi Ana,/)
+  expect(message.value).not.toMatch(/attached/)
+  choose('Backend')
+  expect(message.value).toMatch(/^Hi Ana,[^]*My resume is attached\.\n\nThank you,/)
+})
+
+it('says so when your resumes don’t load, and lets you try again', async () => {
+  show('ana@rd.example', {}, '#write', RESUMES)
+  cleanup()
+  const get = vi.mocked(api.get)
+  const answer = get.getMockImplementation()!
+  let broken = true
+  get.mockImplementation((path, options) =>
+    path === '/resumes' && broken ? Promise.reject(new Error('offline')) : answer(path, options),
+  )
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText(/none will download/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Gmail/ })).toBeInTheDocument()
+  broken = false
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText(/general\.pdf downloads/)).toBeInTheDocument()
+})
+
 it('stays closed until you want to write', () => {
   show('ana@rd.example', {}, '')
   expect(screen.queryByLabelText('Message')).toBeNull()

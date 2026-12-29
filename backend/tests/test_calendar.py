@@ -471,6 +471,30 @@ def test_a_due_follow_up_needs_you_until_you_send_it(
     assert needs_you() == 1
 
 
+def test_your_own_steps_come_before_due_follow_ups_on_a_full_page(
+    client: TestClient, application: Application, db_session: Session
+) -> None:
+    now = datetime.now(UTC)
+    application.next_action = NextAction.PREPARE_OA
+    application.last_activity_at = now - timedelta(days=30)
+    due = Application(
+        user_id=application.user_id,
+        company_id=application.company_id,
+        position="Newer, but only a nudge",
+        applied_at=application.applied_at,
+        next_action=NextAction.WAITING,
+        last_activity_at=now - timedelta(days=8),
+    )
+    db_session.add(due)
+    db_session.commit()
+
+    page = client.get(
+        "/applications", params={"needs_you": True, "sort": "own_steps", "page_size": 1}
+    ).json()
+    assert page["total"] == 2
+    assert [item["id"] for item in page["items"]] == [application.id]
+
+
 def test_a_follow_up_leaves_other_steps_alone(
     client: TestClient, application: Application, db_session: Session
 ) -> None:

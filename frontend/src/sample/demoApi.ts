@@ -1138,6 +1138,11 @@ function compareBy(sort: NonNullable<ApplicationFilters['sort']>) {
         return a.applied_at.localeCompare(b.applied_at) || a.id - b.id
       case '-last_activity_at':
         return (b.last_activity_at ?? '').localeCompare(a.last_activity_at ?? '') || b.id - a.id
+      case 'own_steps': {
+        const nudge = (app: Application) =>
+          Number(app.next_action === 'WAITING' || app.next_action === 'FOLLOW_UP')
+        return nudge(a) - nudge(b) || compareBy('-last_activity_at')(a, b)
+      }
       case 'company':
         return (a.company?.name ?? '').localeCompare(b.company?.name ?? '') || b.id - a.id
       default:

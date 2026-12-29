@@ -79,12 +79,15 @@ function Row({ item, index }: { item: NeedsYouItem; index: number }) {
 const isToday = (item: NeedsYouItem) => item.when.toLowerCase() === 'today'
 
 /**
- * The short list of things to do next. Anything due today sits on top in its own honey
- * block; the rest follow most recent first, split into "This week" and "Earlier".
+ * The short list of things to do next. Your own steps come first: anything due today in its own
+ * honey block, then the rest, most recent first, split into "This week" and "Earlier".
+ * Follow-ups go last, although they are for today: a nudge can wait, an interview can't.
  */
 export default function NeedsYouList({ items }: { items: NeedsYouItem[] }) {
-  const today = items.filter(isToday)
-  const rest = items.filter((item) => !isToday(item))
+  const followUps = items.filter((item) => item.writeEmail)
+  const steps = items.filter((item) => !item.writeEmail)
+  const today = steps.filter(isToday)
+  const rest = steps.filter((item) => !isToday(item))
   // Honest headings: a step waiting since August is not "later this week".
   const thisWeek = rest.filter((item) => (item.daysWaiting ?? 0) <= THIS_WEEK_DAYS)
   const earlier = rest.filter((item) => (item.daysWaiting ?? 0) > THIS_WEEK_DAYS)
@@ -130,6 +133,18 @@ export default function NeedsYouList({ items }: { items: NeedsYouItem[] }) {
           <ol className="list-in -mx-2 mt-1 space-y-1">
             {earlier.map((item, index) => (
               <Row key={item.id} item={item} index={today.length + thisWeek.length + index} />
+            ))}
+          </ol>
+        </section>
+      )}
+      {followUps.length > 0 && (
+        <section aria-labelledby="needs-follow-up">
+          <h3 id="needs-follow-up" className="px-0 text-xs font-semibold text-bark-500">
+            Follow-ups
+          </h3>
+          <ol className="list-in -mx-2 mt-1 space-y-1">
+            {followUps.map((item, index) => (
+              <Row key={item.id} item={item} index={steps.length + index} />
             ))}
           </ol>
         </section>

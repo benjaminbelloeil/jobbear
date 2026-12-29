@@ -19,6 +19,19 @@ const appliedOn = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 })
 
+// Gmail and Outlook look for words like these, and ask before sending without a file.
+const ATTACHED = 'My resume is attached.'
+
+/** The user's own text, with only the sentence about the resume added or taken out. */
+export function mentionResume(body: string, attached: boolean): string {
+  if (!attached) return body.replace(/\s*My resume is attached\./g, '')
+  if (body.includes(ATTACHED)) return body
+  const signOff = body.lastIndexOf('\n\nThank you,')
+  return signOff < 0
+    ? `${body.trimEnd()}\n\n${ATTACHED}`
+    : `${body.slice(0, signOff)} ${ATTACHED}${body.slice(signOff)}`
+}
+
 /** A first version to edit. It asks about a reply only while there hasn't been one. */
 export function firstDraft(
   app: Application,
@@ -35,8 +48,7 @@ export function firstDraft(
     subject: `${noReply ? 'Following up: ' : ''}${app.position} application`,
     body: [
       'Hello,',
-      // Gmail and Outlook look for words like these, and ask before sending without a file.
-      withResume ? `${middle} My resume is attached.` : middle,
+      withResume ? `${middle} ${ATTACHED}` : middle,
       ['Thank you,', name].filter(Boolean).join('\n'),
     ].join('\n\n'),
   }

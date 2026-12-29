@@ -180,16 +180,6 @@ export const sampleNeedsYou: {
   writeEmail?: boolean
 }[] = [
   {
-    id: 4,
-    applicationId: 6,
-    action: 'Follow up',
-    who: 'Tidepool',
-    what: 'no reply in 17 days',
-    when: 'Today',
-    tone: 'bark',
-    writeEmail: true,
-  },
-  {
     id: 5,
     applicationId: 7,
     action: 'Finish application',
@@ -224,6 +214,16 @@ export const sampleNeedsYou: {
     what: 'offer expires in 5 days',
     when: 'Fri 9 Oct',
     tone: 'pine',
+  },
+  {
+    id: 4,
+    applicationId: 6,
+    action: 'Follow up',
+    who: 'Tidepool',
+    what: 'no reply in 17 days',
+    when: 'Today',
+    tone: 'bark',
+    writeEmail: true,
   },
 ]
 

@@ -40,7 +40,8 @@ export function useNeedsYou() {
     // Filtered by the API: with hundreds of applications, an old one still waiting for you
     // wouldn't be among the 100 most recent.
     needs_you: true,
-    sort: '-last_activity_at',
+    // Your own steps get onto the page first, however many follow-ups are due.
+    sort: 'own_steps',
     page_size: 100,
   })
   const all = isDemo() ? sampleNeedsYou : needsYouFrom(query.data?.items ?? [], new Date())
@@ -48,7 +49,8 @@ export function useNeedsYou() {
   // every query field and re-render it on each change.
   return {
     items: all.slice(0, NEEDS_YOU_SHOWN),
-    count: all.length,
+    // The API's total: the page holds 100 at most.
+    count: isDemo() ? all.length : (query.data?.total ?? 0),
     isPending: query.isPending,
     isSuccess: query.isSuccess,
     error: query.error,

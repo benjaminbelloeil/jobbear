@@ -7,7 +7,13 @@ import { useCopy } from '../../hooks/useCopy'
 import { useFollowedUp } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
-import { firstDraft, gmailLink, mailAppLink, outlookLink } from '../../lib/emailDraft'
+import {
+  firstDraft,
+  gmailLink,
+  mailAppLink,
+  mentionResume,
+  outlookLink,
+} from '../../lib/emailDraft'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
 import Select from '../form/Select'
@@ -86,6 +92,14 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     versions.find((version) => version.is_default)
   const resume =
     picked === undefined ? usual : versions.find((version) => String(version.id) === picked)
+  const pick = (value: string) => {
+    setPicked(value)
+    // An edited message is kept, but it mustn't promise a resume that isn't coming.
+    const attach = value !== ''
+    if (typed.body !== undefined && attach !== Boolean(resume)) {
+      setTyped({ ...typed, body: mentionResume(typed.body, attach) })
+    }
+  }
   const openMailbox = () => {
     setOpened(true)
     if (resume) download.mutate(resume)
@@ -152,6 +166,20 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         className="mt-1.5 field"
       />
 
+      {!resumes.data && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-bark-500">
+          <p role="status">
+            {resumes.isError
+              ? 'Couldn’t load your resumes, so none will download with this email.'
+              : 'Loading your resumes…'}
+          </p>
+          {resumes.isError && (
+            <button type="button" onClick={() => void resumes.refetch()} className="btn-soft">
+              Try again
+            </button>
+          )}
+        </div>
+      )}
       {versions.length > 0 && (
         <div className="mt-4">
           <Select
@@ -159,7 +187,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             label="Resume"
             icon="file"
             value={resume ? String(resume.id) : ''}
-            onChange={setPicked}
+            onChange={pick}
             options={[
               { value: '', label: 'Don’t attach one' },
               ...versions.map((version) => ({

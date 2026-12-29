@@ -259,7 +259,7 @@ export default function Dashboard() {
               <Panel
                 id="needs-you"
                 title="Needs you"
-                description="Today first, then the rest of the week."
+                description="Your own steps first, then follow-ups."
                 icon="clock"
                 className="dash-in panel-hover"
                 style={order(2)}

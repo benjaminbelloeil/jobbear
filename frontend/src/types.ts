@@ -286,7 +286,8 @@ export interface Forwarding {
   last_email_at: string | null
 }
 
-export type ApplicationSort = '-applied_at' | 'applied_at' | '-last_activity_at' | 'company'
+export type ApplicationSort =
+  '-applied_at' | 'applied_at' | '-last_activity_at' | 'company' | 'own_steps'
 
 /** Query parameters of GET /applications. Every field is optional; unset means "all". */
 export interface ApplicationFilters {
