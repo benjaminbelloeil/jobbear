@@ -115,7 +115,7 @@ time the `db` volume starts (`infra/postgres/init.sql`).
 ## Measure the AI
 
 The tests use a stand-in for the AI, so they can't say whether a new prompt or model sorts
-emails better. This command can. It asks a real model about 134 invented emails in English,
+emails better. This command can. It asks a real model about 160 invented emails in English,
 Spanish and German, and compares its answers with the right ones:
 
 ```bash
