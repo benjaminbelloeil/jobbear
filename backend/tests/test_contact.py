@@ -6,7 +6,15 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Application, Company, Email, User
+from app.models import (
+    Application,
+    ApplicationStatus,
+    Company,
+    Email,
+    EventSource,
+    StatusEvent,
+    User,
+)
 
 FIRST = datetime(2026, 12, 1, 9, tzinfo=UTC)
 
@@ -127,6 +135,25 @@ def test_a_sender_you_confirmed_needs_no_saved_domain(
     application.emails[0].reviewed_at = FIRST
     db_session.commit()
     assert contact(client, application) == "ana@nimbus.example"
+
+
+def test_adding_the_application_does_not_make_its_sender_trusted(
+    client: TestClient, db_session: Session, application: Application
+) -> None:
+    application.company.domain = None
+    receive(db_session, application, "ana@nimbus.attacker.example")
+    receive(db_session, application, "ana@nimbus.attacker.example", day=1)
+    application.status_events.append(
+        StatusEvent(
+            from_status=None,
+            to_status=ApplicationStatus.APPLIED,
+            source=EventSource.EMAIL,
+            occurred_at=FIRST,
+            email_id=application.emails[0].id,
+        )
+    )
+    db_session.commit()
+    assert contact(client, application) is None
 
 
 def test_no_emails_yet(client: TestClient, application: Application) -> None:

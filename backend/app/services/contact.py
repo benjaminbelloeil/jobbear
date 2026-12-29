@@ -5,8 +5,8 @@ gets an email from the person who applied.
 
 A wrong address is worse than none (the user can type one), so an address counts only if:
     - a person can read it: no no-reply mailbox, hiring tool or test site;
-    - it is at the company's saved domain, or the user already trusted that sender. The company's
-      name in the address is not enough: anyone can own nimbus.somewhere.com;
+    - it is at the company's saved domain, or from a sender the user handled in the Inbox. The
+      company's name in the address is not enough: anyone can own nimbus.somewhere.com;
     - the email comes from someone who would write about this application (known_sender).
 
 The Reply-To is tried before the sender: hiring tools send from no-reply and put the recruiter
@@ -33,7 +33,8 @@ def _read_by_someone(header: str) -> bool:
 def _trusted(header: str, application: Application) -> bool:
     domain = sender_domain(header)
     return domain is not None and (
-        at_saved_domain(domain, application.company) or vouched_for(header, application)
+        at_saved_domain(domain, application.company)
+        or vouched_for(header, application, confirmed_only=True)
     )
 
 

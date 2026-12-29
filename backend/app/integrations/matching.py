@@ -195,6 +195,10 @@ def sender_domain(sender: str) -> str | None:
     return domain
 
 
+# The first half of endings like co.uk and com.mx.
+_ENDINGS = frozenset({"ac", "co", "com", "edu", "gob", "gov", "net", "org"})
+
+
 def candidate_domains(domain: str) -> list[str]:
     """The domain and its parents with at least two labels, most specific first.
 
@@ -202,6 +206,20 @@ def candidate_domains(domain: str) -> list[str]:
     """
     labels = domain.lower().split(".")
     return [".".join(labels[i:]) for i in range(len(labels) - 1)]
+
+
+def is_shared_ending(domain: str) -> bool:
+    """True for endings like co.uk and com.mx, which are not anyone's site."""
+    return domain.count(".") == 1 and domain.partition(".")[0] in _ENDINGS
+
+
+def own_domain(domain: str) -> str | None:
+    """The part somebody registered: stripe.com for mail.stripe.com, stripe.co.uk for itself.
+
+    Its owner chooses everything in front of it, so a company's name there proves nothing.
+    """
+    owned = [d for d in candidate_domains(domain) if not is_shared_ending(d)]
+    return owned[-1] if owned else None
 
 
 def is_ats(domain: str) -> bool:

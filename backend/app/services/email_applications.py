@@ -42,6 +42,7 @@ from app.integrations.matching import (
     OPEN_STATUSES,
     candidate_domains,
     is_ats,
+    own_domain,
     sender_domain,
 )
 from app.models import (
@@ -177,15 +178,16 @@ def _company_domain(name: str, sender: str) -> str | None:
     """The sender's domain if it carries the company's name (stripe.com for Stripe).
 
     Later emails are matched on it, so a wrong one would send them to the wrong application.
-    A hiring tool's domain, or a person's own gmail.com, never qualifies.
+    A hiring tool's domain, or a person's own gmail.com, never qualifies. Nor does the name in
+    front of somebody else's domain (stripe.attacker.com).
     """
     domain = sender_domain(sender)
     if domain is None or is_ats(domain):
         return None
-    key = _company_key(name)
-    return next(
-        (d for d in candidate_domains(domain) if _company_key(d.split(".")[0]) == key), None
-    )
+    owned = own_domain(domain)
+    if owned is None or _company_key(owned.split(".")[0]) != _company_key(name):
+        return None
+    return owned
 
 
 def _source(sender: str) -> ApplicationSource:
@@ -621,11 +623,18 @@ def at_saved_domain(domain: str, company: Company) -> bool:
     return known in candidate_domains(domain) or domain in candidate_domains(known)
 
 
-def vouched_for(header: str, application: Application, besides: Email | None = None) -> bool:
+def vouched_for(
+    header: str,
+    application: Application,
+    *,
+    besides: Email | None = None,
+    confirmed_only: bool = False,
+) -> bool:
     """True if the user already trusted this sender for this application.
 
     It wrote the email that added the application, or one they confirmed in the Inbox. `besides`
-    leaves out one email, so that it can't vouch for itself.
+    leaves out one email, so that it can't vouch for itself. `confirmed_only` counts only the
+    Inbox: the sync can add an application without the user looking at the email.
     """
     domain = sender_domain(header)
     if domain is None:
@@ -639,7 +648,8 @@ def vouched_for(header: str, application: Application, besides: Email | None = N
     return any(
         writer(other.sender) == writer(header)
         for other in application.emails
-        if other is not besides and (other.reviewed_at is not None or other.id in added_by)
+        if other is not besides
+        and (other.reviewed_at is not None or (not confirmed_only and other.id in added_by))
     )
 
 
