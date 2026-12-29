@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api } from '../../api/client'
+import { queryKeys } from '../../api/queryKeys'
 import { makeApplication } from '../../test/fixtures'
 import type { Application } from '../../types'
 import EmailCompanyPanel from './EmailCompanyPanel'
@@ -343,4 +344,32 @@ it('asks again before sending when the company changes', async () => {
   rerender(page(2))
   expect(screen.queryByRole('button', { name: 'Yes, send it' })).toBeNull()
   expect(post).not.toHaveBeenCalled()
+})
+
+it('forgets the typed address when the company and the resume change together', async () => {
+  show(null, {}, '#write', [])
+  cleanup()
+  const client = new QueryClient()
+  const resume = { id: 3, name: 'Old', file_name: 'old.pdf', is_default: false }
+  client.setQueryData(queryKeys.resumes.all, [resume])
+  const page = (company_id: number, resume_id: number | null) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel
+          app={makeApplication({ id: 1, company_id, resume_id, company: COMPANY })}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  vi.mocked(api.get).mockImplementation((path) =>
+    path === '/resumes' ? Promise.resolve([resume]) : new Promise(() => {}),
+  )
+  const { rerender } = render(page(1, resume.id))
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@old.example' } })
+  fireEvent.change(screen.getByLabelText('Message'), {
+    target: { value: 'Hello.\n\nMy resume is attached.' },
+  })
+  rerender(page(2, null))
+  expect(screen.getByLabelText('To')).toHaveValue('')
+  expect(screen.getByLabelText('Message')).toHaveValue('Hello.')
 })

@@ -44,9 +44,6 @@ from app.models import Application, Company
 from app.schemas.application import ContactRead, ContactSource
 from app.services.email_applications import at_saved_domain, known_sender, vouched_for
 
-# The two places a company's website can be saved in.
-_SITE = ("website", "domain")
-
 # A website without an address may get one, but not today.
 SEARCH_AGAIN_AFTER = timedelta(days=30)
 
@@ -91,7 +88,11 @@ def _in_posting(application: Application) -> str | None:
 
 def _website(company: Company) -> str | None:
     """The company's website, unless what is saved is a hiring tool's or a mail provider's."""
-    for saved in (company.website, company.domain):
+    return _site_of(company.website, company.domain)
+
+
+def _site_of(website: str | None, domain: str | None) -> str | None:
+    for saved in (website, domain):
         host = site_host(saved) if saved else None
         if host and not is_ats(host) and not set(candidate_domains(host)) & FREE_MAIL:
             return host
@@ -159,7 +160,9 @@ def forget_old_website(company: Company, changes: Mapping[str, Any]) -> None:
 
     One the user typed stays.
     """
-    if all(changes.get(at, getattr(company, at)) == getattr(company, at) for at in _SITE):
+    website = changes.get("website", company.website)
+    domain = changes.get("domain", company.domain)
+    if _site_of(website, domain) == _website(company):  # maybe written another way
         return
     company.contact_searched_at = None
     if company.contact_page is not None:

@@ -171,6 +171,19 @@ def test_another_website_forgets_what_the_old_one_said(
     assert client.get(url).json()["can_search"] is True
 
 
+def test_the_same_website_written_another_way_keeps_the_address(
+    client: TestClient, application: Application, searched: list[str]
+) -> None:
+    url = f"/applications/{application.id}/contact"
+    company = f"/companies/{application.company_id}"
+    client.patch(company, json={"website": "https://nimbus.example/jobs"})
+    client.post(f"{url}/search")
+    client.patch(company, json={"website": "nimbus.example"})
+    client.patch(company, json={"domain": "mail.nimbus.example"})  # the website still comes first
+    body = client.get(url).json()
+    assert (body["address"], body["can_search"]) == ("careers@nimbus.example", False)
+
+
 def test_a_result_for_the_old_website_is_dropped(
     client: TestClient,
     db_session: Session,

@@ -139,3 +139,19 @@ it('does not show the old company’s saved address after the company changes', 
   })
   expect(client.getQueryData(contact)).toMatchObject({ address: 'jobs@new.example' })
 })
+
+it('checks the company again after waiting for older reads to stop', async () => {
+  const detail = queryKeys.applications.detail(16)
+  const contact = queryKeys.applications.contact(16)
+  vi.spyOn(api, 'patch').mockResolvedValue({ ...CONTACT, address: 'ana@old.example' })
+  client.setQueryData(detail, makeApplication({ id: 16, company_id: 1 }))
+  client.setQueryData(contact, { ...CONTACT, address: 'jobs@new.example' })
+  vi.spyOn(client, 'cancelQueries').mockImplementation(async () => {
+    // The company edit lands during the wait.
+    client.setQueryData(detail, makeApplication({ id: 16, company_id: 2 }))
+  })
+  const { result } = renderHook(() => useSaveContact(16), { wrapper })
+  await act(() => result.current.mutateAsync('ana@old.example'))
+  expect(client.getQueryData(contact)).toMatchObject({ address: 'jobs@new.example' })
+  expect(client.getQueryState(contact)?.isInvalidated).toBe(true)
+})
