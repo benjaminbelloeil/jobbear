@@ -252,6 +252,13 @@ const SECTIONS: LegalSection[] = [
           making an account you accept that these companies get what’s listed, because JobBear can’t
           run without it. We share data with anyone else only if the law requires it.
         </p>
+        <p>
+          <strong>What we get from Google:</strong> JobBear’s use of information received from
+          Google APIs will adhere to the{' '}
+          <a href={LEGAL.googleUserData}>Google API Services User Data Policy</a>, including the
+          Limited Use requirements. We use your Gmail connection only to send the emails you
+          confirm. We never sell what Google gives us, or use it for ads or to train AI.
+        </p>
       </>
     ),
   },
@@ -377,6 +384,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="Privacy policy"
+      updated={LEGAL.privacyUpdated}
       summary={
         <>
           <p>

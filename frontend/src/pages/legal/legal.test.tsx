@@ -36,6 +36,15 @@ describe('Privacy policy', () => {
     expect(screen.queryByText(oldClaim)).toBeNull()
   })
 
+  it.each([
+    ['English', Privacy, /Limited Use requirements/],
+    ['Spanish', PrivacyEs, /Uso Limitado \(Limited Use\)/],
+  ])('says in %s that it follows Google’s data policy', (_language, Page, statement) => {
+    renderWithProviders(<Page />)
+    const paragraph = screen.getByText(statement, { selector: 'p' })
+    expect(within(paragraph).getByRole('link')).toHaveAttribute('href', LEGAL.googleUserData)
+  })
+
   it('says how to export or delete your data', () => {
     renderWithProviders(<Privacy />, { route: '/privacy' })
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
@@ -83,6 +92,16 @@ it.each([
 it('links each page to its other language', () => {
   renderWithProviders(<Terms />, { route: '/terms' })
   expect(screen.getByRole('link', { name: 'Español' })).toHaveAttribute('href', '/terminos')
+})
+
+it.each([
+  ['Privacy', Privacy, `Last updated ${LEGAL.privacyUpdated.en}`],
+  ['Terms', Terms, `Last updated ${LEGAL.termsUpdated.en}`],
+  ['Privacidad', PrivacyEs, `Última actualización: ${LEGAL.privacyUpdated.es}`],
+  ['Términos', TermsEs, `Última actualización: ${LEGAL.termsUpdated.es}`],
+])('%s shows its own date', (_name, Page, date) => {
+  renderWithProviders(<Page />)
+  expect(screen.getByText(date, { exact: false })).toBeInTheDocument()
 })
 
 it('is only published once every blank is filled in', () => {

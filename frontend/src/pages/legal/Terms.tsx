@@ -259,6 +259,7 @@ export default function Terms() {
   return (
     <LegalPage
       title="Terms of service"
+      updated={LEGAL.termsUpdated}
       summary={
         <>
           <p>
