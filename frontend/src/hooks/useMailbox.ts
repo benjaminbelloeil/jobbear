@@ -4,12 +4,19 @@ import { useLocation } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
-import { leaveToConnect } from '../auth/connectGmail'
+import { leaveToConnect } from '../auth/connectMailbox'
 import { errorMessage, hasStatus } from '../lib/apiErrors'
 import type { Draft } from '../lib/emailDraft'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
-import type { ApplicationContact, DueFollowUp, Mailbox, OutgoingEmail } from '../types'
+import { lookInSent, MAILBOX_NAMES, type PasswordProvider } from '../lib/mailboxChoice'
+import type {
+  ApplicationContact,
+  DueFollowUp,
+  Mailbox,
+  MailProvider,
+  OutgoingEmail,
+} from '../types'
 import { fromApiOrDemo } from './demoQuery'
 
 /** GET /mailbox: whether this server can send, and the address you connected. */
@@ -17,23 +24,29 @@ export function useMailbox() {
   return useQuery({
     queryKey: queryKeys.mailbox.all,
     ...fromApiOrDemo(
-      (signal) => api.get<Mailbox>('/mailbox', { signal }),
+      async (signal) => {
+        const mailbox = await api.get<Mailbox>('/mailbox', { signal })
+        // An API from before Outlook doesn't list them, for the minutes a deploy takes.
+        return { ...mailbox, providers: mailbox.providers ?? [] }
+      },
       () => demoApi.mailbox(),
     ),
   })
 }
 
-/** Go to Google to connect Gmail, and come back to this page. */
+/** Go to Google or Microsoft to connect a mailbox, and come back to this page. */
 export function useConnectMailbox() {
   const queryClient = useQueryClient()
   const { pathname, search, hash } = useLocation()
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (provider: Exclude<MailProvider, PasswordProvider>) => {
       if (isDemo()) {
-        queryClient.setQueryData(queryKeys.mailbox.all, demoApi.connectMailbox())
+        queryClient.setQueryData(queryKeys.mailbox.all, demoApi.connectMailbox(provider))
         return
       }
-      const begun = await api.post<{ url: string; flow: string }>('/mailbox/connect/start')
+      const begun = await api.post<{ url: string; flow: string }>('/mailbox/connect/start', {
+        provider,
+      })
       if (!leaveToConnect(begun, `${pathname}${search}${hash}`)) {
         throw new Error('storage')
       }
@@ -47,7 +60,26 @@ export function useConnectMailbox() {
   })
 }
 
-/** DELETE /mailbox: forget it, and give the permission back to Google. */
+/** POST /mailbox/connect/password: iCloud and Yahoo, checked by logging in once. */
+export function useConnectPassword() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (login: { provider: PasswordProvider; email: string; password: string }) =>
+      isDemo()
+        ? Promise.resolve(demoApi.connectMailbox(login.provider))
+        : api.post<Mailbox>('/mailbox/connect/password', login),
+    // Not kept after the form is gone: it holds the password.
+    gcTime: 0,
+    onSuccess: (mailbox) => queryClient.setQueryData(queryKeys.mailbox.all, mailbox),
+    onError: (error) => {
+      if (hasStatus(error, 402)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
+      }
+    },
+  })
+}
+
+/** DELETE /mailbox: forget it. With Gmail, also give the permission back to Google. */
 export function useDisconnectMailbox() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -100,7 +132,7 @@ export function useFollowUps() {
 export type SendOutcome =
   /** `earlier`: a version from before an edit went out, and this one didn't. */
   | { state: 'sent' | 'earlier' | 'not_due' }
-  /** Gmail didn't answer. `emailId` is that email, for `afterEmail`. */
+  /** The provider didn't answer. `emailId` is that email, for `afterEmail`. */
   | { state: 'maybe'; emailId: number }
   /** Not sent: an earlier email to them matters first. Send with it as `afterEmail` to go ahead. */
   | { state: 'ask'; message: string; emailId: number }
@@ -116,9 +148,10 @@ const STILL_SENDING: SendOutcome = {
   stop: false,
 }
 const ASK = {
-  maybe_sent:
-    'An earlier email to them may have gone out. Look in your Sent folder before you send this one.',
-  already_sent: 'You already emailed them in the last day. Send this one only if you want both.',
+  maybe_sent: (look: string) =>
+    `An earlier email to them may have gone out. ${look} before you send this one.`,
+  already_sent: () =>
+    'You already emailed them in the last day. Send this one only if you want both.',
 }
 
 /** The API's question about an earlier email, if that is why it refused. */
@@ -129,7 +162,7 @@ function askedAbout(error: unknown) {
   return detail as { reason: 'still_sending' | keyof typeof ASK; email_id: number }
 }
 
-/** Said instead of "send it again" once sending is off, by a pass that ended or a lost Gmail. */
+/** Said instead of "send it again" once sending is off, by a pass that ended or a lost connection. */
 export const LOOK_IN_SENT = 'No answer came, so it may have gone out. Look in your Sent folder.'
 
 /** The API said no before anything went out. A server that broke halfway proves nothing. */
@@ -160,6 +193,10 @@ export function useSendEmail() {
       afterEmail: number | null
     },
   ): Promise<SendOutcome> => {
+    // Read now, not when the page was drawn: they may have connected another one since.
+    const provider = queryClient.getQueryData<Mailbox>(queryKeys.mailbox.all)?.provider
+    const name = provider ? MAILBOX_NAMES[provider] : 'Your mailbox'
+    const look = lookInSent(provider)
     const key = keys.current.get(applicationId) ?? crypto.randomUUID()
     keys.current.set(applicationId, key)
     const settled = () => {
@@ -211,7 +248,7 @@ export function useSendEmail() {
       const asked = askedAbout(error)
       if (asked) {
         if (asked.reason === 'still_sending') return STILL_SENDING
-        return { state: 'ask', message: ASK[asked.reason], emailId: asked.email_id }
+        return { state: 'ask', message: ASK[asked.reason](look), emailId: asked.email_id }
       }
       if (detail === 'not_due') return { state: 'not_due' }
       // The pass ended while this page was open: show what to do about it.
@@ -222,7 +259,7 @@ export function useSendEmail() {
         void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox.all })
         return {
           state: 'failed',
-          message: 'Google no longer lets JobBear send. Connect Gmail again.',
+          message: `${name} no longer lets JobBear send. Connect it again.`,
           stop: true,
         }
       }
@@ -230,7 +267,7 @@ export function useSendEmail() {
         state: 'failed',
         message:
           detail === 'not_sent'
-            ? 'Gmail didn’t take it, so it wasn’t sent. Try again.'
+            ? `${name} didn’t take it, so it wasn’t sent. Try again.`
             : errorMessage(error, 'It wasn’t sent. Try again.'),
         stop: hasStatus(error, 429) || hasStatus(error, 402),
       }

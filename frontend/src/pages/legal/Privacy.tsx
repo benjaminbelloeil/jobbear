@@ -49,6 +49,16 @@ const COMPANIES = [
     sees: 'each email you send from JobBear, with the resume you attach. It gives us your email address and a key that can only send. We can’t read your Gmail',
   },
   {
+    name: 'Microsoft (Outlook)',
+    does: 'Sends the emails you confirm, only if you connect your Outlook',
+    sees: 'each email you send from JobBear, with the resume you attach. It gives us your email address and a key that can only send. We can’t read your Outlook',
+  },
+  {
+    name: 'Apple (iCloud) or Yahoo',
+    does: 'Send the emails you confirm, only if you connect that mailbox where JobBear offers it',
+    sees: 'each email you send from JobBear, with the resume you attach. You give us an app password you made there. It could also open your mailbox, but we use it only to send',
+  },
+  {
     name: 'Companies you write to',
     does: 'Receive the emails you send them. JobBear also opens their public website to look for a contact address',
     sees: 'the email you confirmed, from your own address. A website sees a visit from our server, with nothing about you',
@@ -138,10 +148,11 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <strong>Emails you send from JobBear:</strong> who it went to, the subject and the time,
-            but not the text. If you connect your Gmail, we keep its address and an encrypted key
-            that can only send, until you disconnect it or delete your account. Nothing is sent
-            until you confirm it. For each company we also keep the contact address you typed or
-            that JobBear found on its website.
+            but not the text. If you connect your Gmail or Outlook, we keep its address and an
+            encrypted key that can only send. For iCloud or Yahoo, we keep its address and your app
+            password, encrypted. We delete them when you disconnect the mailbox or delete your
+            account. Nothing is sent until you confirm it. For each company we also keep the contact
+            address you typed or that JobBear found on its website.
           </li>
           <li>
             <strong>Payments:</strong> which pass you bought, when, the amount, any refund, and
@@ -297,7 +308,7 @@ const SECTIONS: LegalSection[] = [
         <p>
           In the app, <Link to="/settings?tab=account">Settings</Link> lets you download everything
           in your account as one file, or delete your account. You can also stop forwarding, block a
-          sender or disconnect your Gmail at any time.
+          sender or disconnect your mailbox at any time.
         </p>
         <p>
           You can ask us for a copy of your data, to correct it, to delete it, or to stop using it

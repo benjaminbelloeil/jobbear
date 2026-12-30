@@ -60,11 +60,18 @@ class Settings(BaseSettings):
     google_signin_client_id: str = ""
     google_signin_client_secret: str = ""
 
-    # Send email from the user's own Gmail (services/mailbox.py). All three empty = off, and the
-    # page opens a draft in their mailbox instead. A "Web application" client whose consent
-    # screen has the gmail.send scope: it can send, and can't read anything.
+    # Send email from the user's own mailbox (services/mailbox.py). Without them, the page opens a
+    # draft in their mailbox instead. Each way also needs MAILBOX_ENCRYPTION_KEY.
+    # Gmail: a "Web application" client whose consent screen has the gmail.send scope. It can
+    # send, and can't read anything.
     gmail_send_client_id: str = ""
     gmail_send_client_secret: str = ""
+    # The same from Outlook: a Microsoft Entra app with the delegated Mail.Send permission.
+    outlook_send_client_id: str = ""
+    outlook_send_client_secret: str = ""
+    # The same from iCloud and Yahoo, with an app password. Only where the host lets SMTP out:
+    # Railway needs its Pro plan for that.
+    smtp_sending_enabled: bool = False
     # Encrypts the key to each mailbox in the database. Changing it disconnects everybody. Make
     # one: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     mailbox_encryption_key: str = ""

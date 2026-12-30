@@ -298,10 +298,50 @@ sees their email, so the privacy policy promises account holders an email at lea
    ```
 6. In Railway set `GMAIL_SEND_CLIENT_ID`, `GMAIL_SEND_CLIENT_SECRET` and
    `MAILBOX_ENCRYPTION_KEY`. With only some of them, the API refuses to start in production.
+   Sections 5d and 5e use the same encryption key: don't make a second one, or everybody
+   connected has to connect again.
 7. **Check:** Settings → Email → **Connect Gmail**, then send an email to yourself from an
    application. It has to arrive with the resume, and show in your Sent folder.
 8. **Verification:** in **Verification Center**, submit the app with a short video that shows the
    connection, the confirmation and the sent email.
+
+## 5d. Send from people's own Outlook (optional)
+
+The same as 5c for Outlook, Hotmail, Live and Microsoft 365. It asks for `Mail.Send` only, which
+can send and can't read. Microsoft takes resumes under 3 MB this way; for a bigger one, JobBear
+says so and offers a draft.
+
+**First, tell people**, as in 5c: Microsoft is one more company that sees their email.
+
+1. [Microsoft Entra admin center](https://entra.microsoft.com) → **Entra ID → App registrations →
+   New registration**. This needs a Microsoft account with a directory; a free Azure account
+   comes with one.
+2. Name `JobBear`. Supported account types: **any Entra ID tenant + personal Microsoft accounts**.
+   Any other choice locks out either work accounts or outlook.com.
+3. Redirect URI, type **Web**: `https://jobbear.org/auth/outlook` (exactly: `APP_URL` plus
+   `/auth/outlook`). For local use add `http://localhost:5173/auth/outlook`.
+4. **API permissions → Microsoft Graph → Delegated:** `Mail.Send`, `openid`, `email`, `profile`
+   and `offline_access`. No others.
+5. **Certificates & secrets → New client secret.** Copy the **Value**, not the Secret ID: it is
+   shown once. It expires, so put a reminder in your calendar: after that day nobody can send
+   from Outlook until you set a new one.
+6. In Railway set `OUTLOOK_SEND_CLIENT_ID` (the Application ID) and `OUTLOOK_SEND_CLIENT_SECRET`,
+   next to the `MAILBOX_ENCRYPTION_KEY` you already have.
+7. **Check:** Settings → Email → **Connect Outlook**, then send an email to yourself from an
+   application. It has to arrive with the resume, and show in Sent Items.
+
+Until the app has a verified publisher, Microsoft shows it as unverified, and many companies and
+universities don't let their people connect it. Personal accounts can.
+
+## 5e. Send from iCloud and Yahoo (optional)
+
+Neither has a permission that only sends, so people make an **app password** there and type it in
+JobBear. That password could also open the mailbox. JobBear uses it only to send, encrypts it with
+`MAILBOX_ENCRYPTION_KEY`, and says all this on the form.
+
+It needs a host that lets SMTP out (ports 587 and 465). **Railway only does from its Pro plan
+up**; on a smaller plan every try would end in "didn't answer". Then set
+`SMTP_SENDING_ENABLED=true`. Tell people first, as in 5c.
 
 ## 6. Forwarding inbox (in.jobbear.org)
 

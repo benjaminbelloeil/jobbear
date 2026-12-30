@@ -1,16 +1,45 @@
+import type { MailProvider } from '../types'
+
 /**
  * Which mailbox this browser last wrote from, so "Write email" asks only once. A shortcut, not a
  * setting: with storage blocked, it just asks again.
  */
-export const MAILBOXES = ['gmail', 'icloud', 'outlook', 'other'] as const
+export const MAILBOXES = ['gmail', 'icloud', 'outlook', 'yahoo', 'other'] as const
 export type MailboxId = (typeof MAILBOXES)[number]
 
 export const MAILBOX_NAMES: Record<MailboxId, string> = {
   gmail: 'Gmail',
   icloud: 'iCloud',
   outlook: 'Outlook',
+  yahoo: 'Yahoo',
   other: 'Other',
 }
+
+export type PasswordProvider = 'icloud' | 'yahoo'
+
+/** Connected with an app password. The others have a permission that only sends. */
+export const usesPassword = (id: MailboxId | null | undefined): id is PasswordProvider =>
+  id === 'icloud' || id === 'yahoo'
+
+export const APP_PASSWORD_HELP: Record<
+  PasswordProvider,
+  { url: string; how: string; example: string }
+> = {
+  icloud: {
+    url: 'https://support.apple.com/en-us/102654',
+    how: 'Make one at account.apple.com, under App-Specific Passwords.',
+    example: 'you@icloud.com',
+  },
+  yahoo: {
+    url: 'https://help.yahoo.com/kb/SLN15241.html',
+    how: 'Make one in Yahoo’s Account Security page.',
+    example: 'you@yahoo.com',
+  },
+}
+
+/** Where a sent email shows up. iCloud and Yahoo get a copy: they don't fill the Sent folder. */
+export const lookInSent = (provider: MailProvider | null | undefined) =>
+  usesPassword(provider) ? 'Look for your copy in your inbox' : 'Look in your Sent folder'
 
 export const MAILBOX_KEY = 'jobbear.write-from'
 

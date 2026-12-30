@@ -15,7 +15,12 @@ it('says so when it doesn’t load, and tries again', async () => {
   let offline = true
   vi.spyOn(api, 'get').mockImplementation((path) => {
     if (path === '/billing') return Promise.resolve({ state: 'pass' })
-    if (!offline) return Promise.resolve({ available: true, email: 'sam@gmail.example' })
+    if (!offline)
+      return Promise.resolve({
+        providers: ['gmail'],
+        provider: 'gmail',
+        email: 'sam@gmail.example',
+      })
     offline = false
     return Promise.reject(new Error('offline'))
   })
@@ -36,7 +41,9 @@ it('offers a pass when it ended before connecting', async () => {
   let state = 'pass'
   vi.spyOn(api, 'get').mockImplementation((path) =>
     Promise.resolve(
-      path === '/billing' ? { state, can_start_trial: false } : { available: true, email: null },
+      path === '/billing'
+        ? { state, can_start_trial: false }
+        : { providers: ['gmail'], provider: null, email: null },
     ),
   )
   vi.spyOn(api, 'post').mockImplementation(() => {

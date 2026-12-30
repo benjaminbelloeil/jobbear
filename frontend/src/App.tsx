@@ -13,7 +13,7 @@ import {
   ApplicationDetail,
   Applications,
   Calendar,
-  ConnectGmail,
+  ConnectMailbox,
   Dashboard,
   EmailTracker,
   Extension,
@@ -70,7 +70,7 @@ function AppRoutes() {
           <Route path="/terminos" element={<TermsEs />} />
           {/* The emailed sign-in link lands here (backend: services/magic_link.py). */}
           <Route path="/auth/verify" element={<VerifySignIn />} />
-          {/* Google sends people back here (backend: services/google_signin.py). */}
+          {/* Google and Microsoft send people back here (backend: services/google_signin.py). */}
           <Route path="/auth/google" element={<GoogleSignIn />} />
           <Route element={<RequireAuth />}>
             {/* Full-screen setup, outside the app shell. */}
@@ -88,8 +88,9 @@ function AppRoutes() {
               <Route path="/applications/new" element={<NewApplication />} />
               <Route path="/applications/:id" element={<ApplicationDetail />} />
               <Route path="/follow-ups" element={<FollowUps />} />
-              {/* Google sends people back here (backend: services/mailbox.py). */}
-              <Route path="/auth/gmail" element={<ConnectGmail />} />
+              {/* Google and Microsoft send people back here (backend: services/mailbox.py). */}
+              <Route path="/auth/gmail" element={<ConnectMailbox provider="gmail" />} />
+              <Route path="/auth/outlook" element={<ConnectMailbox provider="outlook" />} />
               <Route path="/calendar" element={<Calendar />} />
               {/* Profile moved into Settings; old links and bookmarks still land on it. */}
               <Route path="/profile" element={<ProfileMoved />} />

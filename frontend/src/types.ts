@@ -467,11 +467,14 @@ export interface ApplicationContact {
   can_search: boolean
 }
 
-/** GET /mailbox: the Gmail account you send from. */
+export type MailProvider = 'gmail' | 'outlook' | 'icloud' | 'yahoo'
+
+/** GET /mailbox: the mailbox you send from. */
 export interface Mailbox {
-  /** This server can send from Gmail. */
-  available: boolean
-  /** The address you connected, or null. */
+  /** What this server can send from. Empty: nothing, so it opens drafts instead. */
+  providers: MailProvider[]
+  /** The mailbox you connected, or null. */
+  provider: MailProvider | null
   email: string | null
 }
 
@@ -479,7 +482,7 @@ export interface Mailbox {
 export interface DueFollowUp {
   application: Application
   contact: ApplicationContact
-  /** An earlier try got no answer from Google, so it may be in your Sent folder already: its id. */
+  /** An earlier try got no answer from the provider, so it may be in your Sent folder already: its id. */
   maybe_sent: number | null
 }
 

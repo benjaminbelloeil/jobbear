@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import SendingOff from '../components/billing/SendingOff'
-import ConnectGmailButton from '../components/email/ConnectGmail'
+import ConnectMailbox from '../components/email/ConnectMailbox'
 import EmptyState from '../components/EmptyState'
 import AutoTextarea from '../components/form/AutoTextarea'
 import Icon from '../components/Icon'
@@ -23,6 +23,7 @@ import {
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
+import { lookInSent } from '../lib/mailboxChoice'
 import { emailIsOff } from '../lib/passes'
 import type { Resume } from '../types'
 
@@ -84,6 +85,7 @@ export default function FollowUps() {
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
   const from = locked ? undefined : mailbox.data?.email
+  const look = lookInSent(mailbox.data?.provider)
   const finished = (id: number) =>
     ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 
@@ -214,11 +216,11 @@ export default function FollowUps() {
               title={locked ? 'Send all of these from here' : 'Choose where to send from'}
               icon="mail"
             >
-              {mailbox.data?.available ? (
+              {mailbox.data?.providers.length ? (
                 locked ? (
                   <SendingOff billing={locked} />
                 ) : (
-                  <ConnectGmailButton />
+                  <ConnectMailbox providers={mailbox.data.providers} />
                 )
               ) : (
                 <p className="max-w-[65ch] text-sm text-bark-700">
@@ -237,6 +239,7 @@ export default function FollowUps() {
                   progress={progress[email.id]}
                   locked={sending || finished(email.id)}
                   canSend={Boolean(from)}
+                  look={look}
                   onChange={(values) => change(email.id, values)}
                 />
               </li>
@@ -306,7 +309,7 @@ export default function FollowUps() {
                 <p className="mt-1 text-sm text-bark-500">
                   {prepared.every((email) => finished(email.id))
                     ? maybe
-                      ? 'That was all of them. The ones Gmail didn’t answer about stay due: look in your Sent folder.'
+                      ? `That was all of them. The ones without an answer stay due. ${look}.`
                       : sent > 0
                         ? 'That was all of them. Their next reminders count from today.'
                         : 'That was all of them.'
@@ -326,12 +329,15 @@ function EmailCard({
   progress,
   locked,
   canSend,
+  look,
   onChange,
 }: {
   email: Prepared
   progress: Progress | undefined
   locked: boolean
   canSend: boolean
+  /** Where a sent email shows up. */
+  look: string
   onChange: (values: Changes) => void
 }) {
   const field = useId()
@@ -358,7 +364,7 @@ function EmailCard({
                 {company}
               </Link>
             </h2>
-            <Result progress={progress} canSend={canSend} />
+            <Result progress={progress} canSend={canSend} look={look} />
           </div>
           <p className="text-sm wrap-anywhere text-bark-500">{row.application.position}</p>
 
@@ -412,7 +418,7 @@ function EmailCard({
           </p>
           {row.maybe_sent && progress?.state !== 'ask' && !locked && (
             <p className="mt-1.5 text-sm font-medium text-honey-800">
-              An earlier try may have gone out. Look in your Sent folder before you tick this.
+              An earlier try may have gone out. {look} before you tick this.
             </p>
           )}
 
@@ -488,7 +494,11 @@ function EmailCard({
 }
 
 /** How sending it went, in words and a colour. */
-function resultOf(progress: Progress | undefined, canSend: boolean): [string, string] {
+function resultOf(
+  progress: Progress | undefined,
+  canSend: boolean,
+  look: string,
+): [string, string] {
   switch (progress?.state) {
     case undefined:
       return ['', '']
@@ -499,7 +509,7 @@ function resultOf(progress: Progress | undefined, canSend: boolean): [string, st
     case 'earlier':
       return ['An earlier version already went out. This one didn’t.', 'text-honey-800']
     case 'maybe':
-      return ['Gmail didn’t answer. Look in your Sent folder.', 'text-honey-800']
+      return [`No answer came. ${look}.`, 'text-honey-800']
     case 'not_due':
       return ['Not sent: no longer due.', 'text-bark-500']
     case 'ask':
@@ -511,8 +521,16 @@ function resultOf(progress: Progress | undefined, canSend: boolean): [string, st
   }
 }
 
-function Result({ progress, canSend }: { progress: Progress | undefined; canSend: boolean }) {
-  const [text, tone] = resultOf(progress, canSend)
+function Result({
+  progress,
+  canSend,
+  look,
+}: {
+  progress: Progress | undefined
+  canSend: boolean
+  look: string
+}) {
+  const [text, tone] = resultOf(progress, canSend, look)
   return (
     <p role="status" className={`text-sm font-medium ${tone}`}>
       {text}

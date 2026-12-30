@@ -66,15 +66,18 @@ def production_problems(settings: Settings) -> list[str]:
             "SIGNUP_OPEN=true needs AI_DAILY_LIMIT_PER_USER (e.g. 100), or one account's flood "
             "of email could use up everyone's AI budget."
         )
-    mailbox_settings = (
-        settings.gmail_send_client_id,
-        settings.gmail_send_client_secret,
-        settings.mailbox_encryption_key,
-    )
-    if any(mailbox_settings) and not (all(mailbox_settings) and valid_key(settings)):
+    gmail = (settings.gmail_send_client_id, settings.gmail_send_client_secret)
+    outlook = (settings.outlook_send_client_id, settings.outlook_send_client_secret)
+    for name, pair in (("GMAIL", gmail), ("OUTLOOK", outlook)):
+        if any(pair) and not all(pair):
+            problems.append(
+                f"Set both {name}_SEND_CLIENT_ID and {name}_SEND_CLIENT_SECRET, or neither."
+            )
+    sends = any(gmail) or any(outlook) or settings.smtp_sending_enabled
+    if (sends or settings.mailbox_encryption_key) and not (sends and valid_key(settings)):
         problems.append(
-            "Sending from Gmail needs GMAIL_SEND_CLIENT_ID, GMAIL_SEND_CLIENT_SECRET and a "
-            "MAILBOX_ENCRYPTION_KEY made with Fernet.generate_key(), or none of them."
+            "Sending from people's mailboxes needs a MAILBOX_ENCRYPTION_KEY made with "
+            "Fernet.generate_key(), and at least one of Gmail, Outlook or SMTP_SENDING_ENABLED."
         )
     unset = [name for name, value in backup_settings(settings).items() if not value]
     if unset and (settings.signup_open or len(unset) < len(backup_settings(settings))):
