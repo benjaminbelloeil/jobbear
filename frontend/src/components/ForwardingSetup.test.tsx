@@ -26,7 +26,7 @@ describe('ForwardingGuide', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove online assessment' }))
 
     openStep('Create a filter')
-    expect(setup()).toHaveTextContent('"offer letter" OR "Nimbus Labs"')
+    expect(setup()).toHaveTextContent('"recursos humanos" OR "Nimbus Labs"')
     expect(setup()).not.toHaveTextContent('"online assessment"')
 
     fireEvent.click(screen.getByRole('button', { name: 'Use the suggested words' }))
@@ -118,7 +118,7 @@ describe('ForwardingGuide', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy phone screen' }))
     expect(writeText).toHaveBeenCalledWith('phone screen')
     expect(await screen.findByRole('button', { name: 'Copy phone screen again' })).toBeVisible()
-    expect(setup()).toHaveTextContent('1 of 19 copied')
+    expect(setup()).toHaveTextContent('1 of 34 copied')
     vi.unstubAllGlobals()
   })
 

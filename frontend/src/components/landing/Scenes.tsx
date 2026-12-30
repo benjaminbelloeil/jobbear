@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 import BearCharacter from '../BearCharacter'
 import Icon from '../Icon'
+import { useLandingCopy } from './copy/context'
 
 // Five small illustrations of how JobBear works, built from real UI pieces.
 // They render their final state; the parent adds `.play` to replay the motion.
@@ -28,21 +29,17 @@ const card =
 
 /** 1. Applications land in the tracker. */
 export function TrackScene() {
-  const rows = [
-    ['Northwind Labs', 'Backend Engineer Intern', 'Referral'],
-    ['Halcyon Data', 'Software Engineer, New Grad', 'LinkedIn'],
-    ['Tidepool', 'Junior Backend Developer', 'Company site'],
-  ]
+  const { scenes, demo } = useLandingCopy()
   return (
     <div className="flex h-full flex-col justify-center gap-3">
       <div data-a="pop" style={d(0)} className="self-start">
         <span className="btn-honey pointer-events-none">
           <Icon name="plus" size={16} />
-          New application
+          {scenes.newApplication}
         </span>
       </div>
       <div className={`${card} divide-y divide-birch-200 overflow-hidden`}>
-        {rows.map(([company, role, source], i) => (
+        {scenes.apps.map(([company, role, source], i) => (
           <div
             key={company}
             data-a="drop"
@@ -52,15 +49,15 @@ export function TrackScene() {
             <span className="min-w-0">
               <span className="block truncate font-medium">{company}</span>
               <span className="block truncate text-sm text-bark-500">
-                {role}, via {source}
+                {scenes.via(role, source)}
               </span>
             </span>
-            <Badge tone="lake">Applied</Badge>
+            <Badge tone="lake">{demo.applied}</Badge>
           </div>
         ))}
       </div>
       <p data-a="in" style={d(1050)} className="text-sm text-bark-500">
-        Or import everything from a Notion export in one go.
+        {scenes.importAll}
       </p>
     </div>
   )
@@ -68,15 +65,11 @@ export function TrackScene() {
 
 /** 2. Recruiter emails travel to the bear. */
 export function InboxScene() {
-  const emails = [
-    'Next steps for your application',
-    'Scheduling your interview',
-    'An update on your application',
-  ]
+  const { scenes } = useLandingCopy()
   return (
     <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_3rem_auto] sm:gap-4">
       <div className="space-y-2.5">
-        {emails.map((subject, i) => (
+        {scenes.emails.map((subject, i) => (
           <div
             key={subject}
             data-a="travel"
@@ -93,8 +86,8 @@ export function InboxScene() {
       </span>
       <div data-a="pop" style={d(950)} className="flex flex-col items-center text-center">
         <BearCharacter mood="reading" size={112} className="h-auto w-20 sm:w-28" />
-        <span className="mt-1 text-sm font-medium">3 emails read</span>
-        <span className="text-xs text-bark-500">forwarded by you</span>
+        <span className="mt-1 text-sm font-medium">{scenes.emailsRead}</span>
+        <span className="text-xs text-bark-500">{scenes.readOnly}</span>
       </div>
     </div>
   )
@@ -102,12 +95,13 @@ export function InboxScene() {
 
 /** 3. Sure answers update the status; unsure ones wait for you. */
 export function SortScene() {
+  const { scenes, demo, sure } = useLandingCopy()
   return (
     <div className="flex h-full flex-col justify-center gap-4">
       <div className={`${card} p-4`}>
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="font-medium">“Scheduling your interview”</span>
-          <span className="text-bark-500 tabular-nums">96% sure</span>
+          <span className="font-medium">{scenes.sureSubject}</span>
+          <span className="text-bark-500 tabular-nums">{sure(96)}</span>
         </div>
         <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-birch-200">
           <span
@@ -122,23 +116,23 @@ export function SortScene() {
           className="mt-3 flex flex-wrap items-center gap-2 text-sm text-bark-700"
         >
           <Icon name="check" size={16} className="text-pine" />
-          Meridian Maps moved to
+          {scenes.movedTo}
           <span className="relative inline-grid">
             <span data-a="out" style={d(1150)} className="col-start-1 row-start-1 opacity-0">
-              <Badge tone="lake">Applied</Badge>
+              <Badge tone="lake">{demo.applied}</Badge>
             </span>
             <span data-a="in" style={d(1200)} className="col-start-1 row-start-1">
-              <Badge tone="honey">Interviewing</Badge>
+              <Badge tone="honey">{demo.interviewing}</Badge>
             </span>
           </span>
-          automatically
+          {scenes.automatically}
         </div>
       </div>
 
       <div className={`${card} p-4`}>
         <div className="flex items-center justify-between gap-3 text-sm">
-          <span className="font-medium">“Quick question about your availability”</span>
-          <span className="text-bark-500 tabular-nums">61% sure</span>
+          <span className="font-medium">{scenes.unsureSubject}</span>
+          <span className="text-bark-500 tabular-nums">{sure(61)}</span>
         </div>
         <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-birch-200">
           <span
@@ -153,7 +147,7 @@ export function SortScene() {
           className="mt-3 flex items-center gap-2 text-sm text-bark-700"
         >
           <Icon name="inbox" size={16} className="text-honey-800" />
-          Not sure enough, so it waits in your Inbox for a yes or no.
+          {scenes.unsure}
         </div>
       </div>
     </div>
@@ -162,6 +156,7 @@ export function SortScene() {
 
 /** 4. The follow-ups that are due go out after one yes. */
 export function FollowUpScene() {
+  const { scenes } = useLandingCopy()
   const rows = [
     ['Halcyon Data', 'jobs@halcyon.example'],
     ['Tidepool', 'hello@tidepool.example'],
@@ -186,7 +181,7 @@ export function FollowUpScene() {
                 style={d(1500 + i * 250)}
                 className="col-start-1 row-start-1 text-bark-500 opacity-0"
               >
-                Ready
+                {scenes.ready}
               </span>
               <span
                 data-a="in"
@@ -194,21 +189,21 @@ export function FollowUpScene() {
                 className="col-start-1 row-start-1 flex items-center gap-1.5 font-medium text-pine"
               >
                 <Icon name="check" size={16} />
-                Sent
+                {scenes.sent}
               </span>
             </span>
           </div>
         ))}
       </div>
       <div data-a="in" style={d(600)} className={`${card} p-4`}>
-        <p className="font-medium">Send 2 emails from sam@gmail.example?</p>
+        <p className="font-medium">{scenes.sendQuestion}</p>
         <p className="mt-1 flex items-center gap-2 text-sm text-bark-500">
           <Icon name="file" size={15} />
-          With your resume
+          {scenes.withResume}
         </p>
         <span data-a="pop" style={d(950)} className="btn-primary pointer-events-none mt-3">
           <Icon name="send" size={15} />
-          Yes, send 2 emails
+          {scenes.sendYes}
         </span>
       </div>
     </div>
@@ -217,18 +212,13 @@ export function FollowUpScene() {
 
 /** 5. The numbers tell you where to spend your time. */
 export function InsightScene() {
-  const rows: [string, number][] = [
-    ['Referral', 75],
-    ['Company site', 25],
-    ['LinkedIn', 16],
-    ['Job board', 11],
-  ]
+  const { scenes } = useLandingCopy()
   return (
     <div className="flex h-full flex-col justify-center gap-4">
       <div className={`${card} p-4`}>
-        <p className="mb-3 text-sm text-bark-500">Got a response, by source</p>
+        <p className="mb-3 text-sm text-bark-500">{scenes.bySource}</p>
         <ul className="space-y-2.5">
-          {rows.map(([source, rate], i) => (
+          {scenes.sources.map(([source, rate], i) => (
             <li
               key={source}
               className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3 text-sm"
@@ -247,10 +237,8 @@ export function InsightScene() {
         </ul>
       </div>
       <div data-a="pop" style={d(1000)} className="rounded-control bg-bark p-4 text-birch-50">
-        <p className="font-display text-lg leading-snug font-semibold">
-          You hear back more from referrals than from LinkedIn.
-        </p>
-        <p className="mt-1 text-sm text-birch-300">So this week: ask for two more referrals.</p>
+        <p className="font-display text-lg leading-snug font-semibold">{scenes.finding}</p>
+        <p className="mt-1 text-sm text-birch-300">{scenes.advice}</p>
       </div>
     </div>
   )

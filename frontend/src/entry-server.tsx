@@ -6,6 +6,7 @@ import { StaticRouter } from 'react-router-dom'
 
 import EmailTracker from './pages/EmailTracker'
 import Landing from './pages/Landing'
+import LandingEs from './pages/LandingEs'
 import Privacy from './pages/legal/Privacy'
 import PrivacyEs from './pages/legal/PrivacyEs'
 import Terms from './pages/legal/Terms'
@@ -21,6 +22,7 @@ export { APP_PATHS, PUBLIC_PAGES, SITE_URL } from './seo/pages'
 
 const PAGES: Record<string, ComponentType> = {
   '/': Landing,
+  '/es': LandingEs,
   '/email-job-tracker': EmailTracker,
   '/privacy': Privacy,
   '/terms': Terms,
