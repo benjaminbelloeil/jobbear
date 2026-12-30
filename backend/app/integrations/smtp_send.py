@@ -20,6 +20,7 @@ from app.integrations.mail_sending import (
     MailboxError,
     MaybeSentError,
     WrongPasswordError,
+    ascii_address,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,9 @@ def _logged_in(provider: str, email: str, password: str) -> Iterator[smtplib.SMT
         try:
             server.login(email, password)
         except (smtplib.SMTPAuthenticationError, UnicodeError) as e:
+            # 4xx is "not now", which says nothing about the password: it is kept.
+            if isinstance(e, smtplib.SMTPAuthenticationError) and e.smtp_code < 500:
+                raise MailboxError("The mail server can't check the password now.") from e
             raise WrongPasswordError("The mail server refused the password.") from e
         except (OSError, smtplib.SMTPException) as e:
             raise MailboxError("The mail server didn't let us log in.") from e
@@ -79,6 +83,7 @@ def send(provider: str, email: str, password: str, to: str, message: bytes) -> N
 
     MailboxError: surely not sent. MaybeSentError: nobody knows, so it must not be tried again.
     """
+    to = ascii_address(to)
     try:
         with _logged_in(provider, email, password) as server:
             try:

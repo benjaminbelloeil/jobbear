@@ -368,9 +368,9 @@ const SECTIONS: LegalSection[] = [
     title: 'How it’s protected',
     body: (
       <p>
-        Data travels over encrypted connections, there are no passwords to steal, and each account
-        can only open its own data. No service is perfectly safe. If a breach puts you at risk,
-        we’ll tell you. To report a weakness, see our{' '}
+        Data travels over encrypted connections, you sign in to JobBear without a password, and each
+        account can only open its own data. No service is perfectly safe. If a breach puts you at
+        risk, we’ll tell you. To report a weakness, see our{' '}
         <a href={`${REPO_URL}/blob/main/.github/SECURITY.md`}>security page</a>.
       </p>
     ),

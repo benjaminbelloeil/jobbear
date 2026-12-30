@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -11,6 +11,7 @@ import EmailCompanyPanel from '../application/EmailCompanyPanel'
 import MailboxPanel from './MailboxPanel'
 
 let mailbox: Mailbox
+let client: QueryClient
 
 function show(page: React.ReactNode) {
   vi.spyOn(api, 'get').mockImplementation((path) =>
@@ -26,8 +27,9 @@ function show(page: React.ReactNode) {
               : { address: 'ana@rd.example', source: 'SAVED', page: null, can_search: false },
     ),
   )
+  client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/applications/1#write']}>{page}</MemoryRouter>
     </QueryClientProvider>,
   )
@@ -117,4 +119,60 @@ it('offers Yahoo only where it can be sent from', async () => {
   expect(await screen.findByRole('button', { name: /Outlook\s*Connect it/ })).toBeVisible()
   expect(screen.queryByRole('button', { name: /Yahoo/ })).toBeNull()
   expect(screen.getByRole('button', { name: /iCloud\s*Opens your Mail app/ })).toBeVisible()
+})
+
+it('holds the other mailboxes back while one is logging in, and forgets an old error', async () => {
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new ApiError(400, 'wrong_password'))
+  show(<MailboxPanel />)
+  await press('Connect iCloud')
+  type('iCloud address', 'sam@icloud.com')
+  type('App password', 'wrong')
+  const submit = () => fireEvent.submit(screen.getByLabelText('App password').closest('form')!)
+  submit()
+  expect(await screen.findByText(/didn’t accept that/)).toBeVisible()
+  type('App password', 'abcd-efgh')
+  await waitFor(() => expect(screen.queryByText(/didn’t accept that/)).toBeNull())
+
+  post.mockReturnValueOnce(new Promise(() => {}))
+  submit()
+  expect(await screen.findByText('Checking…')).toBeVisible()
+  await press('Connect Yahoo')
+  await press('Connect Outlook')
+  expect(screen.queryByLabelText('Yahoo address')).toBeNull()
+  expect(post).toHaveBeenCalledTimes(2)
+})
+
+it('says where the copy is after iCloud did not answer and sending is off', async () => {
+  localStorage.setItem(MAILBOX_KEY, 'icloud')
+  mailbox = { ...mailbox, provider: 'icloud', email: 'sam@icloud.com' }
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
+  compose()
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  await press('Send')
+  await press('Yes, send it')
+  expect(await screen.findByText(/JobBear can’t tell if it went out/)).toBeVisible()
+  expect((post.mock.calls[0]?.[1] as OutgoingEmail).mailbox).toEqual({
+    provider: 'icloud',
+    email: 'sam@icloud.com',
+  })
+
+  // Disconnected in another tab, and this page finds out.
+  mailbox = { ...mailbox, provider: null, email: null }
+  await act(() => client.invalidateQueries())
+  expect(
+    await screen.findByText(/may have gone out\. Look for your copy in your inbox/),
+  ).toBeVisible()
+})
+
+it('does not send when another mailbox was connected meanwhile', async () => {
+  localStorage.setItem(MAILBOX_KEY, 'gmail')
+  mailbox = { ...mailbox, provider: 'gmail', email: 'sam@gmail.example' }
+  vi.spyOn(api, 'post').mockRejectedValueOnce(new ApiError(409, 'mailbox_changed'))
+  compose()
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  await press('Send')
+  mailbox = { ...mailbox, provider: 'outlook', email: 'sam@outlook.example' }
+  await press('Yes, send it')
+  expect(await screen.findByText(/another mailbox is connected now/)).toBeVisible()
+  expect(await screen.findByText(/This replaces sam@outlook\.example/)).toBeVisible()
 })

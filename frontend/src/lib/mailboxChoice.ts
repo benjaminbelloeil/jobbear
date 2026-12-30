@@ -41,6 +41,9 @@ export const APP_PASSWORD_HELP: Record<
 export const lookInSent = (provider: MailProvider | null | undefined) =>
   usesPassword(provider) ? 'Look for your copy in your inbox' : 'Look in your Sent folder'
 
+/** For an earlier email: it may have gone from another mailbox than the one connected now. */
+export const LOOK_FOR_EARLIER = 'Look in your Sent folder, or for a copy in your inbox'
+
 export const MAILBOX_KEY = 'jobbear.write-from'
 
 export function lastMailbox(): MailboxId | undefined {

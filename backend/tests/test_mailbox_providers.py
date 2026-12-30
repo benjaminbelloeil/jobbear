@@ -438,6 +438,58 @@ def test_a_connection_lost_while_sending_is_never_tried_again(
     assert len(server.sent) == 1
 
 
+def test_a_server_that_is_busy_keeps_the_app_password(
+    client: TestClient,
+    microsoft: FakeMicrosoft,
+    server: FakeServer,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect_password(client)
+
+    def busy(email: str, password: str) -> None:
+        raise smtplib.SMTPAuthenticationError(454, b"try later")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(server, "login", busy)
+        assert connect_password(client).json()["detail"] == "provider"
+        refused = send(client, application)
+        assert (refused.status_code, refused.json()["detail"]) == (502, "not_sent")
+    # Still connected.
+    later = send(client, application, request_key="0123456789abcdef-2")
+    assert later.json()["state"] == "SENT"
+
+
+def test_an_address_with_other_letters_travels_in_its_plain_form(
+    client: TestClient, microsoft: FakeMicrosoft, server: FakeServer, application: Application
+) -> None:
+    connect_password(client)
+    plain = "jobs@xn--bro-hoa.de"
+    # Refused under that form, it doesn't count as sent.
+    server.answer = lambda: {plain: (550, b"nobody here")}
+    refused = send(client, application, to="jobs@büro.de")
+    assert (refused.status_code, refused.json()["detail"]) == (502, "not_sent")
+
+    server.answer = lambda: {}
+    sent = send(client, application, to="jobs@büro.de", request_key="0123456789abcdef-2")
+    assert sent.json()["state"] == "SENT"
+    _, to, message = server.sent[-1]
+    assert to[0] == plain
+    assert message_from_bytes(message, policy=default)["To"] == plain
+
+
+def test_sends_only_from_the_mailbox_they_confirmed(
+    client: TestClient, microsoft: FakeMicrosoft, server: FakeServer, application: Application
+) -> None:
+    shown = connect_password(client).json()
+    seen = {"provider": shown["provider"], "email": shown["email"]}
+    for other in ({"provider": "gmail"}, {"email": "old@icloud.com"}):
+        refused = send(client, application, mailbox=seen | other)
+        assert (refused.status_code, refused.json()["detail"]) == (409, "mailbox_changed")
+    assert server.sent == []
+    assert send(client, application, mailbox=seen).json()["state"] == "SENT"
+
+
 def test_only_what_is_turned_on(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "smtp_sending_enabled", False)
     assert client.get("/mailbox").json()["providers"] == ["outlook"]

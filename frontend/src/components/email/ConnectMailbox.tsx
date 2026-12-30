@@ -16,6 +16,10 @@ import { MailboxMark } from './MailboxPicker'
 /** One button for each mailbox you can connect here, with what JobBear can and can't do. */
 export default function ConnectMailbox({ providers }: { providers: MailProvider[] }) {
   const connect = useConnectMailbox()
+  // Here, not in the form: a login still going has to hold back the other buttons too, or the one
+  // that finishes last would win.
+  const login = useConnectPassword()
+  const busy = connect.isPending || login.isPending
   const connected = useMailbox().data
   const [typing, setTyping] = useState<PasswordProvider>()
   const bySignIn = providers.some((provider) => !usesPassword(provider))
@@ -26,10 +30,11 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
           <button
             key={provider}
             type="button"
-            aria-disabled={connect.isPending || undefined}
+            aria-disabled={busy || undefined}
             aria-expanded={usesPassword(provider) ? typing === provider : undefined}
             onClick={() => {
-              if (connect.isPending) return
+              if (busy) return
+              login.reset()
               if (usesPassword(provider)) setTyping(typing === provider ? undefined : provider)
               else {
                 setTyping(undefined)
@@ -49,7 +54,7 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
           </button>
         ))}
       </div>
-      {typing && <PasswordForm key={typing} provider={typing} />}
+      {typing && <PasswordForm key={typing} provider={typing} connect={login} />}
       {!typing && bySignIn && (
         <p className="mt-2 max-w-[60ch] text-sm text-bark-500">
           JobBear can send for you and nothing more: it can’t read, change or delete your email.
@@ -73,13 +78,22 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
 }
 
 /** iCloud and Yahoo have no permission that only sends, so they take an app password. */
-function PasswordForm({ provider }: { provider: PasswordProvider }) {
+function PasswordForm({
+  provider,
+  connect,
+}: {
+  provider: PasswordProvider
+  connect: ReturnType<typeof useConnectPassword>
+}) {
   const id = useId()
-  const connect = useConnectPassword()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const name = MAILBOX_NAMES[provider]
   const help = APP_PASSWORD_HELP[provider]
+  // What was wrong with the old one says nothing about the new one.
+  const edited = () => {
+    if (connect.isError) connect.reset()
+  }
   const refused = connect.error instanceof ApiError ? connect.error.detail : undefined
   return (
     <form
@@ -100,7 +114,10 @@ function PasswordForm({ provider }: { provider: PasswordProvider }) {
         autoComplete="email"
         maxLength={320}
         value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        onChange={(event) => {
+          setEmail(event.target.value)
+          edited()
+        }}
         placeholder={help.example}
         className="mt-1.5 field"
       />
@@ -114,7 +131,10 @@ function PasswordForm({ provider }: { provider: PasswordProvider }) {
         autoComplete="off"
         maxLength={200}
         value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        onChange={(event) => {
+          setPassword(event.target.value)
+          edited()
+        }}
         aria-describedby={`${id}-help`}
         className="mt-1.5 field"
       />

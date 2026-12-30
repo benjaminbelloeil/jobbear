@@ -4,12 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api, ApiError } from '../api/client'
+import { queryKeys } from '../api/queryKeys'
 import { leaveToConnect } from '../auth/connectMailbox'
 import ConnectMailbox from './ConnectMailbox'
 
 function open(query: string) {
+  const client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/auth/gmail${query}`]}>
         <Routes>
           <Route path="/auth/gmail" element={<ConnectMailbox provider="gmail" />} />
@@ -19,6 +21,7 @@ function open(query: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return client
 }
 const leave = (back: string) =>
   leaveToConnect({ url: 'https://g.example', flow: 'note' }, back, () => {})
@@ -68,4 +71,12 @@ it('says when the box for sending was left empty', async () => {
   leave('/follow-ups')
   open('?code=c&state=s')
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('tick it'))
+})
+
+it('understands an API from before Outlook, while a deploy is halfway', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue({ available: true, email: 'a@b.example' })
+  leave('/follow-ups')
+  const client = open('?code=c&state=s')
+  expect(await screen.findByText('Follow-ups page')).toBeInTheDocument()
+  expect(client.getQueryData(queryKeys.mailbox.all)).toMatchObject({ providers: [] })
 })

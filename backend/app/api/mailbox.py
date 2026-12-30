@@ -180,8 +180,9 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     responses={
         **NO_PASS,
         409: {
-            "description": "No mailbox connected (not_connected), no longer due (not_due), or an "
-            "earlier email to ask about first: reason (still_sending, maybe_sent, already_sent) "
+            "description": "No mailbox connected (not_connected), another one than confirmed "
+            "(mailbox_changed), no longer due (not_due), or an earlier email to ask about "
+            "first: reason (still_sending, maybe_sent, already_sent) "
             "and email_id."
         },
         413: {"description": "The resume is too big for this provider."},
@@ -207,6 +208,8 @@ def send_email(
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, SENDING_NEEDS_A_PASS) from e
     except (mailbox.NotConnectedError, AccessLostError) as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_connected") from e
+    except mailbox.MailboxChangedError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, "mailbox_changed") from e
     except mailbox.NotDueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_due") from e
     except mailbox.AskFirstError as e:

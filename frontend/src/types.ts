@@ -496,6 +496,8 @@ export interface OutgoingEmail {
   follow_up: boolean
   /** The earlier email the user was told about, and wants a new one after. */
   after_email: number | null
+  /** The mailbox named when they confirmed. Refused if another one is connected by now. */
+  mailbox: { provider: MailProvider; email: string } | null
 }
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */

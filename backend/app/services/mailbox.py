@@ -81,6 +81,10 @@ class NotConnectedError(Exception):
     """No mailbox to send from."""
 
 
+class MailboxChangedError(Exception):
+    """Another mailbox is connected than the one they confirmed sending from."""
+
+
 class NotDueError(Exception):
     """The follow-up was already sent, or the company answered meanwhile."""
 
@@ -316,6 +320,9 @@ def send(
         raise NotConnectedError
     # Read now: after the commit below, the row may be another connection.
     used, provider, address = mailbox.refresh_token, mailbox.provider, mailbox.email
+    confirmed = email.mailbox
+    if confirmed is not None and (confirmed.provider, confirmed.email) != (provider, address):
+        raise MailboxChangedError
     if _sent_today(db, user.id, now) >= MAX_PER_DAY:
         raise DailyLimitError
     if email.follow_up and not _is_due(db, user.id, application.id, now):

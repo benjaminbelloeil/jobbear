@@ -6,6 +6,7 @@ import { api, ApiError } from '../api/client'
 import { queryKeys } from '../api/queryKeys'
 import { takeTrip } from '../auth/connectMailbox'
 import PageHeader from '../components/PageHeader'
+import { readMailbox } from '../hooks/useMailbox'
 import { MAILBOX_NAMES } from '../lib/mailboxChoice'
 import type { Mailbox } from '../types'
 
@@ -58,7 +59,7 @@ export default function ConnectMailbox({ provider }: { provider: 'gmail' | 'outl
     api
       .post<Mailbox>('/mailbox/connect/finish', { code, state, flow: trip?.flow ?? 'missing' })
       .then((mailbox) => {
-        queryClient.setQueryData(queryKeys.mailbox.all, mailbox)
+        queryClient.setQueryData(queryKeys.mailbox.all, readMailbox(mailbox))
         // Only a page of ours: "//evil.example" would be another website.
         const back = trip?.back ?? ''
         navigate(/^\/(?!\/)/.test(back) ? back : '/follow-ups', { replace: true })

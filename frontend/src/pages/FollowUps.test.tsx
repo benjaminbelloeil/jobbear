@@ -157,7 +157,9 @@ it('says when nobody knows if it went out, and does not offer to send it again',
   show([due(1, 'Acme', 'jobs@acme.example')])
   await press(/^Send 1 email$/)
   await press(/Yes, send/)
-  expect(await screen.findByText(/No answer came. Look in your Sent folder/)).toBeInTheDocument()
+  expect(
+    await screen.findByText(/No answer came, so it may have gone out. Look in your Sent folder/),
+  ).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument()
 })
 

@@ -340,8 +340,11 @@ JobBear. That password could also open the mailbox. JobBear uses it only to send
 `MAILBOX_ENCRYPTION_KEY`, and says all this on the form.
 
 It needs a host that lets SMTP out (ports 587 and 465). **Railway only does from its Pro plan
-up**; on a smaller plan every try would end in "didn't answer". Then set
-`SMTP_SENDING_ENABLED=true`. Tell people first, as in 5c.
+up**; on a smaller plan every try would end in "didn't answer".
+
+1. Tell people first, as in 5c.
+2. Set `MAILBOX_ENCRYPTION_KEY` if it isn't set yet (5c, step 5). If it is, keep it.
+3. Set `SMTP_SENDING_ENABLED=true`. Without the key, the API refuses to start in production.
 
 ## 6. Forwarding inbox (in.jobbear.org)
 

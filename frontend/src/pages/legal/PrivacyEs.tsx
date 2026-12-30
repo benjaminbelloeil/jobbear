@@ -372,7 +372,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Cómo los protegemos',
     body: (
       <p>
-        Los datos viajan por conexiones cifradas, no hay contraseñas que robar y cada cuenta solo
+        Los datos viajan por conexiones cifradas, entras a JobBear sin contraseña y cada cuenta solo
         puede abrir sus propios datos. Ningún servicio es perfectamente seguro. Si una vulneración
         te pone en riesgo, te avisaremos. Para informar de una falla, consulta nuestra{' '}
         <a href={`${REPO_URL}/blob/main/.github/SECURITY.md`}>página de seguridad</a>.

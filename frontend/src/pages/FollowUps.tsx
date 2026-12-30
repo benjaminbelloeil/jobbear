@@ -14,7 +14,6 @@ import { useAccount } from '../hooks/useAccount'
 import { useBilling } from '../hooks/useBilling'
 import {
   type FollowUpRow,
-  LOOK_IN_SENT,
   type SendOutcome,
   useFollowUps,
   useMailbox,
@@ -23,7 +22,7 @@ import {
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
-import { lookInSent } from '../lib/mailboxChoice'
+import { LOOK_FOR_EARLIER } from '../lib/mailboxChoice'
 import { emailIsOff } from '../lib/passes'
 import type { Resume } from '../types'
 
@@ -85,7 +84,6 @@ export default function FollowUps() {
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
   const from = locked ? undefined : mailbox.data?.email
-  const look = lookInSent(mailbox.data?.provider)
   const finished = (id: number) =>
     ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 
@@ -153,6 +151,7 @@ export default function FollowUps() {
         resumeId: email.resume?.id ?? null,
         followUp: true,
         afterEmail: email.earlier,
+        mailbox: mailbox.data,
       })
       setProgress((old) => ({ ...old, [email.id]: outcome }))
       if (outcome.state === 'ask') {
@@ -239,7 +238,6 @@ export default function FollowUps() {
                   progress={progress[email.id]}
                   locked={sending || finished(email.id)}
                   canSend={Boolean(from)}
-                  look={look}
                   onChange={(values) => change(email.id, values)}
                 />
               </li>
@@ -309,7 +307,7 @@ export default function FollowUps() {
                 <p className="mt-1 text-sm text-bark-500">
                   {prepared.every((email) => finished(email.id))
                     ? maybe
-                      ? `That was all of them. The ones without an answer stay due. ${look}.`
+                      ? `That was all of them. The ones without an answer stay due. ${LOOK_FOR_EARLIER}.`
                       : sent > 0
                         ? 'That was all of them. Their next reminders count from today.'
                         : 'That was all of them.'
@@ -329,15 +327,12 @@ function EmailCard({
   progress,
   locked,
   canSend,
-  look,
   onChange,
 }: {
   email: Prepared
   progress: Progress | undefined
   locked: boolean
   canSend: boolean
-  /** Where a sent email shows up. */
-  look: string
   onChange: (values: Changes) => void
 }) {
   const field = useId()
@@ -364,7 +359,7 @@ function EmailCard({
                 {company}
               </Link>
             </h2>
-            <Result progress={progress} canSend={canSend} look={look} />
+            <Result progress={progress} canSend={canSend} />
           </div>
           <p className="text-sm wrap-anywhere text-bark-500">{row.application.position}</p>
 
@@ -418,7 +413,7 @@ function EmailCard({
           </p>
           {row.maybe_sent && progress?.state !== 'ask' && !locked && (
             <p className="mt-1.5 text-sm font-medium text-honey-800">
-              An earlier try may have gone out. {look} before you tick this.
+              An earlier try may have gone out. {LOOK_FOR_EARLIER} before you tick this.
             </p>
           )}
 
@@ -494,11 +489,7 @@ function EmailCard({
 }
 
 /** How sending it went, in words and a colour. */
-function resultOf(
-  progress: Progress | undefined,
-  canSend: boolean,
-  look: string,
-): [string, string] {
+function resultOf(progress: Progress | undefined, canSend: boolean): [string, string] {
   switch (progress?.state) {
     case undefined:
       return ['', '']
@@ -509,28 +500,20 @@ function resultOf(
     case 'earlier':
       return ['An earlier version already went out. This one didn’t.', 'text-honey-800']
     case 'maybe':
-      return [`No answer came. ${look}.`, 'text-honey-800']
+      return [progress.message, 'text-honey-800']
     case 'not_due':
       return ['Not sent: no longer due.', 'text-bark-500']
     case 'ask':
       return [`${progress.message} Tick it to send it.`, 'text-honey-800']
     case 'unclear':
-      return [canSend ? progress.message : LOOK_IN_SENT, 'text-honey-800']
+      return [canSend ? progress.message : progress.givenUp, 'text-honey-800']
     case 'failed':
       return [progress.message, 'text-berry']
   }
 }
 
-function Result({
-  progress,
-  canSend,
-  look,
-}: {
-  progress: Progress | undefined
-  canSend: boolean
-  look: string
-}) {
-  const [text, tone] = resultOf(progress, canSend, look)
+function Result({ progress, canSend }: { progress: Progress | undefined; canSend: boolean }) {
+  const [text, tone] = resultOf(progress, canSend)
   return (
     <p role="status" className={`text-sm font-medium ${tone}`}>
       {text}

@@ -46,6 +46,11 @@ class DueFollowUp(BaseModel):
     maybe_sent: int | None
 
 
+class SendFrom(BaseModel):
+    provider: MailProvider
+    email: str = Field(max_length=320)
+
+
 class SendEmailRequest(BaseModel):
     """An email the user saw and confirmed."""
 
@@ -65,6 +70,9 @@ class SendEmailRequest(BaseModel):
     follow_up: bool = False
     # The user was told that this earlier email went out, or may have, and wants a new one too.
     after_email: int | None = None
+    # The mailbox the page named when they confirmed. Refused if another one is connected by now.
+    # None: a page from before this was sent.
+    mailbox: SendFrom | None = None
 
 
 class SendEmailResult(BaseModel):

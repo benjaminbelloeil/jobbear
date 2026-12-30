@@ -9,7 +9,12 @@ import { errorMessage, hasStatus } from '../lib/apiErrors'
 import type { Draft } from '../lib/emailDraft'
 import { isDemo } from '../mode'
 import { demoApi } from '../sample/demoApi'
-import { lookInSent, MAILBOX_NAMES, type PasswordProvider } from '../lib/mailboxChoice'
+import {
+  LOOK_FOR_EARLIER,
+  lookInSent,
+  MAILBOX_NAMES,
+  type PasswordProvider,
+} from '../lib/mailboxChoice'
 import type {
   ApplicationContact,
   DueFollowUp,
@@ -19,16 +24,18 @@ import type {
 } from '../types'
 import { fromApiOrDemo } from './demoQuery'
 
+/** An API from before Outlook doesn't list the providers, for the minutes a deploy takes. */
+export const readMailbox = (mailbox: Mailbox): Mailbox => ({
+  ...mailbox,
+  providers: mailbox.providers ?? [],
+})
+
 /** GET /mailbox: whether this server can send, and the address you connected. */
 export function useMailbox() {
   return useQuery({
     queryKey: queryKeys.mailbox.all,
     ...fromApiOrDemo(
-      async (signal) => {
-        const mailbox = await api.get<Mailbox>('/mailbox', { signal })
-        // An API from before Outlook doesn't list them, for the minutes a deploy takes.
-        return { ...mailbox, providers: mailbox.providers ?? [] }
-      },
+      async (signal) => readMailbox(await api.get<Mailbox>('/mailbox', { signal })),
       () => demoApi.mailbox(),
     ),
   })
@@ -133,25 +140,28 @@ export type SendOutcome =
   /** `earlier`: a version from before an edit went out, and this one didn't. */
   | { state: 'sent' | 'earlier' | 'not_due' }
   /** The provider didn't answer. `emailId` is that email, for `afterEmail`. */
-  | { state: 'maybe'; emailId: number }
+  | { state: 'maybe'; emailId: number; message: string }
   /** Not sent: an earlier email to them matters first. Send with it as `afterEmail` to go ahead. */
   | { state: 'ask'; message: string; emailId: number }
+  /** Surely didn't go out. `stop`: the next email would fail the same way. */
+  | { state: 'failed'; message: string; stop: boolean }
   /**
-   * `failed` surely didn't go out. `unclear`: no answer came, and trying again finds out.
-   * `stop`: the next email would fail the same way.
+   * No answer came, and trying again finds out. `givenUp` is said instead of `message` once sending
+   * is off, by a pass that ended or a lost connection.
    */
-  | { state: 'failed' | 'unclear'; message: string; stop: boolean }
+  | { state: 'unclear'; message: string; givenUp: string; stop: boolean }
+
+const noAnswer = (look: string) => `No answer came, so it may have gone out. ${look}.`
 
 const STILL_SENDING: SendOutcome = {
   state: 'unclear',
   message: 'An email to them is still on its way out. Wait two minutes, then try again.',
+  givenUp: noAnswer(LOOK_FOR_EARLIER),
   stop: false,
 }
 const ASK = {
-  maybe_sent: (look: string) =>
-    `An earlier email to them may have gone out. ${look} before you send this one.`,
-  already_sent: () =>
-    'You already emailed them in the last day. Send this one only if you want both.',
+  maybe_sent: `An earlier email to them may have gone out. ${LOOK_FOR_EARLIER} before you send this one.`,
+  already_sent: 'You already emailed them in the last day. Send this one only if you want both.',
 }
 
 /** The API's question about an earlier email, if that is why it refused. */
@@ -161,9 +171,6 @@ function askedAbout(error: unknown) {
   if (typeof detail !== 'object' || detail === null || !('reason' in detail)) return undefined
   return detail as { reason: 'still_sending' | keyof typeof ASK; email_id: number }
 }
-
-/** Said instead of "send it again" once sending is off, by a pass that ended or a lost connection. */
-export const LOOK_IN_SENT = 'No answer came, so it may have gone out. Look in your Sent folder.'
 
 /** The API said no before anything went out. A server that broke halfway proves nothing. */
 const surelyNotSent = (error: unknown) =>
@@ -186,15 +193,17 @@ export function useSendEmail() {
       resumeId,
       followUp,
       afterEmail,
+      mailbox,
     }: {
       resumeId: number | null
       followUp: boolean
       /** The earlier email the user was told about before saying yes to this one. */
       afterEmail: number | null
+      /** The one the page named when they confirmed. */
+      mailbox: Mailbox | undefined
     },
   ): Promise<SendOutcome> => {
-    // Read now, not when the page was drawn: they may have connected another one since.
-    const provider = queryClient.getQueryData<Mailbox>(queryKeys.mailbox.all)?.provider
+    const { provider, email } = mailbox ?? {}
     const name = provider ? MAILBOX_NAMES[provider] : 'Your mailbox'
     const look = lookInSent(provider)
     const key = keys.current.get(applicationId) ?? crypto.randomUUID()
@@ -223,6 +232,7 @@ export function useSendEmail() {
           resume_id: resumeId,
           follow_up: followUp,
           after_email: afterEmail,
+          mailbox: provider && email ? { provider, email } : null,
         } satisfies OutgoingEmail,
       )
       if (state === 'FAILED') {
@@ -233,13 +243,14 @@ export function useSendEmail() {
       settled()
       if (state === 'SENT') return { state: 'sent' }
       if (state === 'EARLIER_SENT') return { state: 'earlier' }
-      return { state: 'maybe', emailId: email_id ?? 0 }
+      return { state: 'maybe', emailId: email_id ?? 0, message: noAnswer(look) }
     } catch (error) {
       if (!surelyNotSent(error)) {
         return {
           state: 'unclear',
           message:
             'No answer came, so JobBear can’t tell if it went out. Send it again to find out: it never goes twice.',
+          givenUp: noAnswer(look),
           stop: true,
         }
       }
@@ -248,7 +259,7 @@ export function useSendEmail() {
       const asked = askedAbout(error)
       if (asked) {
         if (asked.reason === 'still_sending') return STILL_SENDING
-        return { state: 'ask', message: ASK[asked.reason](look), emailId: asked.email_id }
+        return { state: 'ask', message: ASK[asked.reason], emailId: asked.email_id }
       }
       if (detail === 'not_due') return { state: 'not_due' }
       // The pass ended while this page was open: show what to do about it.
@@ -260,6 +271,15 @@ export function useSendEmail() {
         return {
           state: 'failed',
           message: `${name} no longer lets JobBear send. Connect it again.`,
+          stop: true,
+        }
+      }
+      if (detail === 'mailbox_changed') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox.all })
+        return {
+          state: 'failed',
+          message:
+            'It wasn’t sent: another mailbox is connected now. Check which one, then send it again.',
           stop: true,
         }
       }

@@ -5,7 +5,7 @@ import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useBilling } from '../../hooks/useBilling'
 import { useCopy } from '../../hooks/useCopy'
-import { LOOK_IN_SENT, type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
+import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
 import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
@@ -18,7 +18,6 @@ import {
 } from '../../lib/emailDraft'
 import {
   lastMailbox,
-  lookInSent,
   MAILBOX_NAMES,
   type MailboxId,
   rememberMailbox,
@@ -172,16 +171,11 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       resumeId: resume?.id ?? null,
       followUp: false,
       afterEmail: warning?.emailId ?? null,
+      mailbox,
     })
     setOutcome(result)
     if (result.state === 'sent') setWarning(undefined)
-    if (result.state === 'ask') setWarning(result)
-    if (result.state === 'maybe') {
-      setWarning({
-        message: `No answer came, so it may have gone out. ${lookInSent(connected)}.`,
-        emailId: result.emailId,
-      })
-    }
+    if (result.state === 'ask' || result.state === 'maybe') setWarning(result)
     setSending(false)
     setConfirming(false)
   }
@@ -520,7 +514,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
         {outcome?.state === 'failed' || outcome?.state === 'unclear'
           ? outcome.state === 'unclear' && !from
-            ? LOOK_IN_SENT
+            ? outcome.givenUp
             : outcome.message
           : outcome?.state === 'earlier'
             ? 'An earlier version already went out. This one didn’t.'

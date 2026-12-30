@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from email.message import EmailMessage
 from email.policy import SMTP
 
+from email_validator import validate_email
+
 
 class MailboxError(Exception):
     """The provider refused, didn't answer, or answered something we can't use. Nothing was sent."""
@@ -46,6 +48,12 @@ class Attachment:
     data: bytes
 
 
+def ascii_address(address: str) -> str:
+    """The address as mail servers read it: jobs@büro.de is jobs@xn--bro-hoa.de to them. Unchanged
+    if the part before the @ isn't plain letters: that has no such form."""
+    return validate_email(address, check_deliverability=False).ascii_email or address
+
+
 def build_message(
     *, sender: str, to: str, subject: str, body: str, attachment: Attachment | None
 ) -> bytes:
@@ -53,7 +61,7 @@ def build_message(
     a subject can't add a hidden copy to somebody else."""
     message = EmailMessage(policy=SMTP)
     message["From"] = sender
-    message["To"] = to
+    message["To"] = ascii_address(to)
     message["Subject"] = subject
     message.set_content(body)
     if attachment is not None:
