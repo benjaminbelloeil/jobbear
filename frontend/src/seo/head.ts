@@ -63,6 +63,8 @@ export function headTags(page: PublicPage): string {
     tags.push(
       `<link rel="alternate" hreflang="${page.lang}" href="${url}" />`,
       `<link rel="alternate" hreflang="${other}" href="${SITE_URL}${page.translation}" />`,
+      // Anyone searching in a third language gets the English page.
+      `<link rel="alternate" hreflang="x-default" href="${page.lang === 'en' ? url : SITE_URL + page.translation}" />`,
     )
   }
   if (page.path === '/') {

@@ -2,6 +2,7 @@
 `FakeGmail` stands in for the googleapiclient service."""
 
 import base64
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -156,6 +157,54 @@ def test_default_query_names_ats_senders_and_skips_promotions() -> None:
     assert "from:greenhouse.io" in query
     assert '"your application"' in query
     assert "-category:promotions" in query
+
+
+def query_words(query: str) -> list[str]:
+    """The words and phrases inside Gmail's OR group, without the from: senders."""
+    group = query[query.index("{") + 1 : query.index("}")]
+    return [
+        (phrase or word).lower()
+        for phrase, word in re.findall(r'"([^"]+)"|(\S+)', group)
+        if not word.startswith("from:")
+    ]
+
+
+def is_picked(text: str) -> bool:
+    """Like Gmail: whole words, any case, a quoted phrase in order."""
+    return any(
+        re.search(rf"\b{re.escape(word)}\b", text.lower())
+        for word in query_words(default_gmail_query())
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Hemos recibido tu postulación",
+        "Gracias por postularte al puesto de Desarrollador Backend",
+        "Su candidatura en Velamar",
+        "Confirmación de entrevista",
+        "Proceso de selección Velamar",
+        "Prueba técnica - Lumbre Digital",
+        "Hemos decidido continuar con otros candidatos",
+        "Compartimos la carta oferta",
+    ],
+)
+def test_default_query_picks_spanish_job_emails(text: str) -> None:
+    assert is_picked(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "8 empleos nuevos para ti: nuevas vacantes en Guadalajara",
+        "Oferta especial: curso de Python",
+        "Tu solicitud de crédito fue aprobada",
+        "Tu pedido va en camino",
+    ],
+)
+def test_default_query_leaves_out_other_spanish_email(text: str) -> None:
+    assert not is_picked(text)
 
 
 # --- gmail_sync -----------------------------------------------------------------------

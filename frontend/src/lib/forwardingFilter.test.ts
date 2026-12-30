@@ -50,3 +50,34 @@ describe('LinkedIn Easy Apply', () => {
     expect(DEFAULT_KEYWORDS.some((word) => subject.includes(word))).toBe(false)
   })
 })
+
+describe('job emails in Spanish', () => {
+  const caught = (text: string) =>
+    DEFAULT_KEYWORDS.some((word) => text.toLowerCase().includes(word))
+
+  it.each([
+    'Hemos recibido tu postulación',
+    'Gracias por postularte al puesto de Desarrollador Backend',
+    'Su candidatura en Velamar',
+    'Confirmamos tu entrevista para el jueves',
+    'Proceso de selección Velamar',
+    'Prueba técnica - Lumbre Digital',
+    'Hemos decidido continuar con otros candidatos',
+    'Compartimos la carta oferta',
+  ])('are caught by the words: %s', (text) => {
+    expect(caught(text)).toBe(true)
+  })
+
+  it.each([
+    '8 empleos nuevos para ti: nuevas vacantes en Guadalajara',
+    'Consejos para tu próxima entrevista',
+    'Oferta especial: curso de Python',
+    'Tu solicitud de crédito fue aprobada',
+  ])('are not confused with other email: %s', (text) => {
+    expect(caught(text)).toBe(false)
+  })
+
+  it('leaves the filter short enough for Gmail, which stops at 1,500 characters', () => {
+    expect(gmailFilter(DEFAULT_KEYWORDS).length).toBeLessThan(1500)
+  })
+})

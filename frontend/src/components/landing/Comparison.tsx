@@ -4,53 +4,12 @@ import { Link } from 'react-router-dom'
 import { useInView } from '../../hooks/useInView'
 import BearMark from '../BearMark'
 import Icon, { type IconName } from '../Icon'
+import { useLandingCopy } from './copy/context'
 
 // Generic categories, not named products: what a job board and a spreadsheet tracker
-// typically do at each moment of a search, next to what JobBear does.
-const ROWS: [icon: IconName, moment: string, board: string, sheet: string, bear: string][] = [
-  [
-    'briefcase',
-    'What it’s for',
-    'Finding roles and sending applications',
-    'Whatever list you build and keep up yourself',
-    'Following every application after you send it',
-  ],
-  [
-    'mail',
-    'A recruiter emails you',
-    'The reply goes to your inbox; the board never sees it',
-    'You read it, then edit the row by hand',
-    'It reads the email and updates the status for you',
-  ],
-  [
-    'send',
-    'Following up',
-    'Up to you to find the address and write',
-    'You keep the dates, then write each email yourself',
-    'Written for you when it’s due. With a pass, sent from your own Gmail once you confirm',
-  ],
-  [
-    'clock',
-    'Seeing what happened',
-    'Usually just “Applied”, with little after that',
-    'Only the latest value, unless you log every change',
-    'Every status change, with the email that caused it',
-  ],
-  [
-    'chart',
-    'Knowing what works',
-    'No view of which channels get replies',
-    'Possible, if you build the formulas and pivot tables',
-    'Reply and interview rates per source, built in',
-  ],
-  [
-    'shield',
-    'Where your data lives',
-    'On the job board’s servers',
-    'In whichever file or drive you keep it',
-    'In your JobBear account, or on your own machine if you self-host',
-  ],
-]
+// typically do at each moment of a search, next to what JobBear does. One icon per row of
+// copy.compare.rows.
+const ICONS: IconName[] = ['briefcase', 'mail', 'send', 'clock', 'chart', 'shield']
 
 const delay = (index: number) => ({ '--d': `${index * 90}ms` }) as CSSProperties
 
@@ -78,6 +37,7 @@ function Yes() {
  * raised bark panel; rows reveal on scroll.
  */
 export default function Comparison() {
+  const { compare, startFree } = useLandingCopy()
   const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.15, once: true })
 
   return (
@@ -88,9 +48,7 @@ export default function Comparison() {
           the grey comparison text fades in row by row, so the bark column stays whole. */}
       <div className="reveal-item hidden rounded-4xl border border-birch-300 bg-white p-3 shadow-[0_1px_2px_rgba(42,31,25,0.05),0_40px_70px_-45px_rgba(42,31,25,0.45)] md:block">
         <table className="w-full table-fixed border-separate border-spacing-0 text-left">
-          <caption className="sr-only">
-            Job boards, spreadsheet trackers and JobBear compared
-          </caption>
+          <caption className="sr-only">{compare.caption}</caption>
           <colgroup>
             <col className="w-[24%]" />
             <col />
@@ -100,14 +58,14 @@ export default function Comparison() {
           <thead>
             <tr className="align-bottom">
               <th scope="col" className="pb-5 pl-5">
-                <span className="sr-only">Moment</span>
+                <span className="sr-only">{compare.moment}</span>
               </th>
               <th scope="col" className="px-5 pb-5">
                 <span className="flex items-center gap-2.5 font-display text-lg font-bold text-bark-500">
                   <span className="grid h-9 w-9 place-items-center rounded-full bg-birch-200">
                     <Icon name="list" size={18} />
                   </span>
-                  Job boards
+                  {compare.boards}
                 </span>
               </th>
               <th scope="col" className="px-5 pb-5">
@@ -115,7 +73,7 @@ export default function Comparison() {
                   <span className="grid h-9 w-9 place-items-center rounded-full bg-birch-200">
                     <Icon name="dashboard" size={18} />
                   </span>
-                  Spreadsheets
+                  {compare.sheets}
                 </span>
               </th>
               <th scope="col" className="rounded-t-[1.25rem] bg-bark px-6 pt-6 pb-5 text-birch-50">
@@ -129,7 +87,7 @@ export default function Comparison() {
             </tr>
           </thead>
           <tbody>
-            {ROWS.map(([icon, moment, board, sheet, bear], index) => (
+            {compare.rows.map(([moment, board, sheet, bear], index) => (
               <tr key={moment} className="group">
                 <th
                   scope="row"
@@ -138,7 +96,7 @@ export default function Comparison() {
                 >
                   <span className="flex items-center gap-3 font-display font-semibold">
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-birch text-bark-700 ring-1 ring-birch-300">
-                      <Icon name={icon} size={17} />
+                      <Icon name={ICONS[index]!} size={17} />
                     </span>
                     {moment}
                   </span>
@@ -173,7 +131,7 @@ export default function Comparison() {
               <td colSpan={3} />
               <td className="rounded-b-[1.25rem] bg-bark px-6 pt-3 pb-6">
                 <Link to="/login?new" className="btn-honey w-full btn-lift py-3 font-semibold">
-                  Start free
+                  {startFree}
                 </Link>
               </td>
             </tr>
@@ -183,7 +141,7 @@ export default function Comparison() {
 
       {/* Phones: one block per moment, JobBear's answer first and loudest */}
       <ul className="space-y-4 md:hidden">
-        {ROWS.map(([icon, moment, board, sheet, bear], index) => (
+        {compare.rows.map(([moment, board, sheet, bear], index) => (
           <li
             key={moment}
             className="reveal-item overflow-hidden rounded-panel border border-birch-300 bg-birch-50"
@@ -191,7 +149,7 @@ export default function Comparison() {
           >
             <p className="flex items-center gap-2.5 px-5 pt-4 font-display font-semibold">
               <span className="grid h-8 w-8 place-items-center rounded-control bg-birch text-bark-700 ring-1 ring-birch-300">
-                <Icon name={icon} size={16} />
+                <Icon name={ICONS[index]!} size={16} />
               </span>
               {moment}
             </p>
@@ -202,20 +160,20 @@ export default function Comparison() {
             <dl className="space-y-2 px-5 pt-3 pb-4 text-sm text-bark-500">
               <div className="flex items-start gap-2">
                 <Nope />
-                <dt className="sr-only">Job boards</dt>
+                <dt className="sr-only">{compare.boards}</dt>
                 <dd>
                   <span aria-hidden className="font-medium text-bark-700">
-                    Job boards:
+                    {compare.boards}:
                   </span>{' '}
                   {board}
                 </dd>
               </div>
               <div className="flex items-start gap-2">
                 <Nope />
-                <dt className="sr-only">Spreadsheets</dt>
+                <dt className="sr-only">{compare.sheets}</dt>
                 <dd>
                   <span aria-hidden className="font-medium text-bark-700">
-                    Spreadsheets:
+                    {compare.sheets}:
                   </span>{' '}
                   {sheet}
                 </dd>
