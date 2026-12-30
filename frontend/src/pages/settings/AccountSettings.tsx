@@ -57,7 +57,7 @@ export default function AccountSettings() {
     <div className="space-y-6">
       <AtAGlance account={account.data} />
       <NoPassYet />
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         <NamePanel account={account.data} />
         <div id="data" className="scroll-mt-32 lg:scroll-mt-20">
           <ExportPanel />
@@ -187,22 +187,25 @@ function NamePanel({ account }: { account: Account }) {
 function ExportPanel() {
   const download = useExportData()
   return (
-    <Panel title="Export your data" icon="download">
+    <Panel title="Export your data" icon="download" className="flex h-full flex-col">
       <p className="text-sm leading-relaxed text-bark-700">
         One JSON file with your applications and their history, companies, notes, forwarded emails
         and settings. Yours to keep or take somewhere else.
       </p>
-      <button
-        type="button"
-        className="btn-soft mt-5"
-        aria-disabled={download.isPending}
-        onClick={() => {
-          if (!download.isPending) download.mutate()
-        }}
-      >
-        <Icon name="download" size={15} />
-        {download.isPending ? 'Preparing…' : 'Download my data'}
-      </button>
+      {/* The card is as tall as Account beside it; its button lines up with "Save name". */}
+      <div className="mt-auto pt-5">
+        <button
+          type="button"
+          className="btn-soft"
+          aria-disabled={download.isPending}
+          onClick={() => {
+            if (!download.isPending) download.mutate()
+          }}
+        >
+          <Icon name="download" size={15} />
+          {download.isPending ? 'Preparing…' : 'Download my data'}
+        </button>
+      </div>
       <p role="status" className="sr-only">
         {download.isSuccess ? 'Your data was downloaded.' : ''}
       </p>
