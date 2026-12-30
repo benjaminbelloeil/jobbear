@@ -149,7 +149,7 @@ export const en: LandingCopy = {
       'An update on your application',
     ],
     emailsRead: '3 emails read',
-    readOnly: 'only what you forward',
+    readOnly: 'forwarded by you',
     sureSubject: '“Scheduling your interview”',
     movedTo: 'Meridian Maps moved to',
     automatically: 'automatically',

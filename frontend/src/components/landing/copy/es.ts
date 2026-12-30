@@ -154,7 +154,7 @@ export const es: LandingCopy = {
       'Novedades sobre tu postulación',
     ],
     emailsRead: '3 correos leídos',
-    readOnly: 'solo lo que reenvías',
+    readOnly: 'reenviados por ti',
     sureSubject: '“Agendemos tu entrevista”',
     movedTo: 'Meridian Maps pasó a',
     automatically: 'automáticamente',
