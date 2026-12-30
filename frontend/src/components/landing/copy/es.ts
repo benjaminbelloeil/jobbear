@@ -3,6 +3,7 @@ import type { LandingCopy } from './types'
 
 const PASS_FEATURES = [
   'JobBear lee las respuestas y actualiza tus postulaciones',
+  'Envía correos de seguimiento desde tu propio Gmail, sin salir de JobBear',
   'IA incluida, sin necesidad de una clave',
   'Tu propia dirección para reenviar correos de trabajo',
   'Nosotros nos encargamos de actualizaciones y respaldos',
@@ -31,7 +32,7 @@ export const es: LandingCopy = {
     lead: 'No es una bolsa de trabajo ni otra hoja de cálculo.',
     body: 'JobBear lleva el control de tus postulaciones: lee los correos de los reclutadores, actualiza solo el estado de cada una y te muestra qué canales sí te dan respuestas.',
     seeHow: 'Mira cómo funciona',
-    note: `Sin tarjeta. Llevar el control a mano es gratis, y la lectura de correos es gratis ${TRIAL_DAYS} días.`,
+    note: `Sin tarjeta. Llevar el control a mano es gratis, y las funciones de correo son gratis ${TRIAL_DAYS} días.`,
     appLanguage: 'Por ahora la app está en inglés. Tus correos pueden estar en español.',
   },
   demo: {
@@ -85,6 +86,12 @@ export const es: LandingCopy = {
         'Lee el correo y actualiza el estado por ti',
       ],
       [
+        'Dar seguimiento',
+        'Te toca buscar la dirección y escribir',
+        'Tú llevas las fechas y escribes cada correo',
+        'Ya escrito cuando toca enviarlo. Con un pase, sale de tu propio Gmail cuando lo confirmas',
+      ],
+      [
         'Ver qué pasó',
         'Casi siempre dice solo “Enviada”, y poco más',
         'Solo el último dato, a menos que anotes cada cambio',
@@ -106,7 +113,7 @@ export const es: LandingCopy = {
   },
   how: {
     title: 'Cómo funciona',
-    body: 'Cuatro pasos para pasar de un montón de correos a saber en qué usar tu semana.',
+    body: 'Cinco pasos para pasar de un montón de correos a saber en qué usar tu semana.',
     emailLink: 'Más sobre la lectura de correos (en inglés)',
     step: (n) => `Paso ${n}`,
     steps: [
@@ -121,6 +128,10 @@ export const es: LandingCopy = {
       [
         'El oso clasifica cada respuesta',
         'Cuando la IA está segura, el estado cambia y el correo queda guardado como motivo. Cuando no lo está, el correo espera a que tú digas sí o no.',
+      ],
+      [
+        'Da seguimiento sin salir de JobBear',
+        'Cuando una empresa deja de responder, el correo de seguimiento ya está escrito (por ahora en inglés, y puedes cambiar el texto). Con un pase, lo revisas, confirmas una vez y sale de tu propio Gmail con tu currículum. Las respuestas te llegan a ti.',
       ],
       [
         'Mira qué te está dando respuestas',
@@ -149,6 +160,11 @@ export const es: LandingCopy = {
     automatically: 'automáticamente',
     unsureSubject: '“Una duda sobre tu disponibilidad”',
     unsure: 'No es suficiente, así que espera a que digas sí o no.',
+    ready: 'Listo',
+    sent: 'Enviado',
+    sendQuestion: '¿Enviar 2 correos desde sam@gmail.example?',
+    withResume: 'Con tu currículum',
+    sendYes: 'Sí, enviar 2 correos',
     bySource: 'Obtuvieron respuesta, por canal',
     sources: [
       ['Recomendación', 75],
@@ -182,7 +198,7 @@ export const es: LandingCopy = {
       {
         heard: '¿Me dejaron en visto o solo van lento?',
         answer:
-          'Cada postulación cuenta los días sin respuesta. Tras 21 días de silencio se marca sola como “ghosted”, y puedes deshacerlo.',
+          'Cada postulación cuenta los días sin respuesta, y el correo de seguimiento ya está escrito cuando toca preguntar. Tras 21 días de silencio se marca sola como “ghosted”, y puedes deshacerlo.',
       },
       {
         heard: 'Vacantes repetidas, vencidas o que ni existen.',
@@ -209,8 +225,8 @@ export const es: LandingCopy = {
     aboveThreshold: 'Supera tu límite, así que hizo el cambio por su cuenta.',
   },
   pricing: {
-    title: 'Llevarlo a mano es gratis. Con un pase, JobBear lee tu correo.',
-    body: 'La cuenta gratis incluye el registro completo de tus postulaciones, sin límite de tiempo. Agrega un pase por los 30 o 90 días que dure tu búsqueda y JobBear lo actualiza con tus correos. Termina solo, a menos que elijas renovarlo. O instala todo por tu cuenta, gratis.',
+    title: 'Llevarlo a mano es gratis. Con un pase, JobBear se encarga del correo.',
+    body: 'La cuenta gratis incluye el registro completo de tus postulaciones, sin límite de tiempo. Agrega un pase por los 30 o 90 días que dure tu búsqueda y JobBear lo actualiza con tus correos y envía tus seguimientos desde tu propio Gmail. Termina solo, a menos que elijas renovarlo. O instala todo por tu cuenta, gratis.',
     demo: 'Prueba la demo sin registrarte',
     bestValue: 'Más conveniente',
     // In much of Latin America a bare "$" means the local peso.
@@ -237,6 +253,7 @@ export const es: LandingCopy = {
         'Estados actualizados con tus correos',
         'Tu propia clave de Claude o Gemini',
         'Gmail, o reenvío desde cualquier proveedor',
+        'Correos de seguimiento desde tu propio Gmail',
         'Tú haces las actualizaciones y los respaldos',
       ],
       guide: 'Guía (en inglés)',

@@ -4,6 +4,7 @@ import type { NavLink } from '../SiteHeader'
 
 type Three<T> = [T, T, T]
 type Five<T> = [T, T, T, T, T]
+type Six<T> = [T, T, T, T, T, T]
 
 /** A sentence with one part marked or linked in the middle. */
 export interface Split {
@@ -68,14 +69,14 @@ export interface LandingCopy {
     moment: string
     boards: string
     sheets: string
-    rows: Five<[moment: string, board: string, sheet: string, bear: string]>
+    rows: Six<[moment: string, board: string, sheet: string, bear: string]>
   }
   how: {
     title: string
     body: string
     emailLink: string
     step: (n: number) => string
-    steps: [title: string, body: string][]
+    steps: Five<[title: string, body: string]>
   }
   scenes: {
     newApplication: string
@@ -90,6 +91,11 @@ export interface LandingCopy {
     automatically: string
     unsureSubject: string
     unsure: string
+    ready: string
+    sent: string
+    sendQuestion: string
+    withResume: string
+    sendYes: string
     bySource: string
     sources: [source: string, rate: number][]
     finding: string

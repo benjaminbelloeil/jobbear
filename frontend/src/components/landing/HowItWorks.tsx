@@ -2,10 +2,10 @@ import type { ComponentType } from 'react'
 
 import { useInView } from '../../hooks/useInView'
 import { useLandingCopy } from './copy/context'
-import { InboxScene, InsightScene, SortScene, TrackScene } from './Scenes'
+import { FollowUpScene, InboxScene, InsightScene, SortScene, TrackScene } from './Scenes'
 
 /** One scene per step of copy.how.steps, in the same order. */
-const SCENES: ComponentType[] = [TrackScene, InboxScene, SortScene, InsightScene]
+const SCENES: ComponentType[] = [TrackScene, InboxScene, SortScene, FollowUpScene, InsightScene]
 
 /**
  * One step: its text, and right beside it the illustration of that step. The scene's motion
@@ -37,7 +37,7 @@ function StepRow({ title, body, index }: { title: string; body: string; index: n
   )
 }
 
-/** Four steps, each paired with its own scene, so the picture always matches the words. */
+/** Five steps, each paired with its own scene, so the picture always matches the words. */
 export default function HowItWorks() {
   const { how } = useLandingCopy()
   return (

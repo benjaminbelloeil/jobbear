@@ -15,12 +15,14 @@ const PROBLEMS = {
   permission:
     'The box that lets JobBear send email was left empty. Start again and tick it on Google’s page.',
   google: 'Google didn’t finish the connection. Nothing was changed. Try again.',
+  pass: 'Sending from JobBear needs a pass, and yours has ended. Nothing was connected.',
   network: 'The server didn’t answer. Check your connection and start again.',
 } as const
 type Problem = keyof typeof PROBLEMS
 
 function toProblem(error: unknown): Problem {
   if (!(error instanceof ApiError)) return 'network'
+  if (error.status === 402) return 'pass'
   return typeof error.detail === 'string' && Object.hasOwn(PROBLEMS, error.detail)
     ? (error.detail as Problem)
     : 'google'

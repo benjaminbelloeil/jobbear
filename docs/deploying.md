@@ -273,12 +273,14 @@ and name, never for their mailbox, so it needs no yearly security review.
 ## 5c. Send from people's own Gmail (optional)
 
 Lets people send their follow-ups from JobBear. It is off until all three variables below are
-set; without them, JobBear opens a draft in the person's own mailbox. It asks for `gmail.send`
-only, which can send and can't read. Google calls that scope *sensitive*: it needs a review, but
-not the yearly security assessment that reading a mailbox needs.
+set; without them, JobBear opens a draft in the person's own mailbox. With
+`BILLING_ENABLED=true` (section 10), sending needs an active trial or pass, also while checkout
+isn't set up; opening a draft stays free. It asks for `gmail.send` only, which can send and can't
+read. Google calls that scope *sensitive*: it needs a review, but not the yearly security
+assessment that reading a mailbox needs.
 
-**First, tell people.** Google becomes a new company that sees their email, so the privacy policy
-promises account holders an email at least 14 days before (`noticeDays` in
+**First, tell people, if anybody besides you has an account.** Google becomes a new company that
+sees their email, so the privacy policy promises account holders an email at least 14 days before (`noticeDays` in
 `frontend/src/pages/legal/legal.ts`). Send it, wait, and only then set the variables in step 6.
 
 1. [Google Cloud console](https://console.cloud.google.com/) → **APIs & Services → Library →
@@ -424,13 +426,13 @@ The Gmail OAuth client needs the deployed redirect URI added in Google Cloud Con
 
 ## 10. Passes and payments (Polar)
 
-Tracking by hand is free for hosted accounts. Reading email needs a pass, or the 7 free days each
+Tracking by hand is free for hosted accounts. Reading email, and sending from your own Gmail, need a pass, or the 7 free days each
 account can start once (tracked by JobBear, no card). A pass is a one-time payment for 30 or 90 days. It ends on its own, unless the user turns on automatic
 renewal in **Settings → Billing**, which they can cancel there at any time. [Polar](https://polar.sh) sells
 the passes as merchant of record, so it handles the card, the receipt and sales tax. Only
 `backend/app/integrations/polar.py` talks to it.
 
-Without a pass, `POST /emails/sync` answers `402` and the scheduled sync skips the account; everything
+Without a pass, `POST /emails/sync`, connecting Gmail and sending from it answer `402` and the scheduled sync skips the account; everything
 else works. Forwarded email is still stored and gets sorted once a pass is bought. A Season Pass can be
 paused twice: the days wait until the user resumes it or buys more. The owner (`ADMIN_EMAIL`) never needs a pass, and with `BILLING_ENABLED=false`
 (the default, and what self-hosting uses) nobody does.

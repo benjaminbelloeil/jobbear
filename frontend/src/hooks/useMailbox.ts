@@ -38,6 +38,12 @@ export function useConnectMailbox() {
         throw new Error('storage')
       }
     },
+    // The pass ended while this page was open: show what to do about it.
+    onError: (error) => {
+      if (hasStatus(error, 402)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
+      }
+    },
   })
 }
 
@@ -123,6 +129,9 @@ function askedAbout(error: unknown) {
   return detail as { reason: 'still_sending' | keyof typeof ASK; email_id: number }
 }
 
+/** Said instead of "send it again" once sending is off, by a pass that ended or a lost Gmail. */
+export const LOOK_IN_SENT = 'No answer came, so it may have gone out. Look in your Sent folder.'
+
 /** The API said no before anything went out. A server that broke halfway proves nothing. */
 const surelyNotSent = (error: unknown) =>
   error instanceof ApiError &&
@@ -205,6 +214,10 @@ export function useSendEmail() {
         return { state: 'ask', message: ASK[asked.reason], emailId: asked.email_id }
       }
       if (detail === 'not_due') return { state: 'not_due' }
+      // The pass ended while this page was open: show what to do about it.
+      if (hasStatus(error, 402)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
+      }
       if (detail === 'not_connected') {
         void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox.all })
         return {
@@ -219,7 +232,7 @@ export function useSendEmail() {
           detail === 'not_sent'
             ? 'Gmail didn’t take it, so it wasn’t sent. Try again.'
             : errorMessage(error, 'It wasn’t sent. Try again.'),
-        stop: hasStatus(error, 429),
+        stop: hasStatus(error, 429) || hasStatus(error, 402),
       }
     }
   }

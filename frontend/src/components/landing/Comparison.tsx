@@ -9,7 +9,7 @@ import { useLandingCopy } from './copy/context'
 // Generic categories, not named products: what a job board and a spreadsheet tracker
 // typically do at each moment of a search, next to what JobBear does. One icon per row of
 // copy.compare.rows.
-const ICONS: IconName[] = ['briefcase', 'mail', 'clock', 'chart', 'shield']
+const ICONS: IconName[] = ['briefcase', 'mail', 'send', 'clock', 'chart', 'shield']
 
 const delay = (index: number) => ({ '--d': `${index * 90}ms` }) as CSSProperties
 

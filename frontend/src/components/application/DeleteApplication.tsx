@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useDeleteApplication } from '../../hooks/useMutations'
 import { errorMessage } from '../../lib/apiErrors'
 import type { Application } from '../../types'
+import DangerBox from '../DangerBox'
 
 /** Delete the application, after asking. At the end of the page, away from everyday actions. */
 export default function DeleteApplication({ app }: { app: Application }) {
@@ -26,67 +27,64 @@ export default function DeleteApplication({ app }: { app: Application }) {
     requestAnimationFrame(() => deleteButton.current?.focus())
   }
 
-  if (!confirming) {
-    return (
-      <button
-        ref={deleteButton}
-        type="button"
-        onClick={ask}
-        className="btn-ghost -ml-3 text-berry hover:bg-berry-50 hover:text-berry"
-      >
-        Delete application
-      </button>
-    )
-  }
   return (
-    <div
-      ref={question}
-      className="scroll-mb-32 lg:scroll-mb-8"
-      role="group"
-      aria-labelledby="delete-question"
-      aria-describedby="delete-consequences"
-    >
-      <p id="delete-question" className="font-semibold wrap-break-word">
-        Delete {app.position}
-        {app.company && ` at ${app.company.name}`}?
-      </p>
-      <p
-        id="delete-consequences"
-        className="mt-1 max-w-[65ch] text-sm leading-relaxed text-bark-700"
+    <DangerBox>
+      <div
+        ref={question}
+        className="scroll-mb-32 lg:scroll-mb-8"
+        role="group"
+        aria-labelledby="delete-question"
+        aria-describedby="delete-consequences"
       >
-        Its notes, links, saved posting and history go too, and your stats stop counting it. This
-        can’t be undone.
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            if (remove.isPending) return
-            // Replace: Back should not return to a page that is gone.
-            remove.mutate(undefined, {
-              onSuccess: () => void navigate('/applications', { replace: true }),
-            })
-          }}
-          aria-busy={remove.isPending || undefined}
-          className="btn-soft text-berry hover:bg-berry-50 hover:text-berry"
+        <h2 id="delete-question" className="font-sans text-base font-semibold wrap-break-word">
+          {confirming
+            ? `Delete ${app.position}${app.company ? ` at ${app.company.name}` : ''}?`
+            : 'Delete this application'}
+        </h2>
+        <p
+          id="delete-consequences"
+          className="mt-1 max-w-[65ch] text-sm leading-relaxed text-bark-700"
         >
-          {remove.isPending ? 'Deleting…' : 'Yes, delete it'}
-        </button>
-        {/* The safe answer has the focus, so pressing Enter twice deletes nothing. */}
-        <button
-          type="button"
-          autoFocus
-          onClick={() => {
-            if (!remove.isPending) keep()
-          }}
-          className="btn-ghost"
-        >
-          Keep it
-        </button>
+          Its notes, links, saved posting and history go too, and your stats stop counting it. This
+          can’t be undone.
+        </p>
+        {confirming ? (
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (remove.isPending) return
+                // Replace: Back should not return to a page that is gone.
+                remove.mutate(undefined, {
+                  onSuccess: () => void navigate('/applications', { replace: true }),
+                })
+              }}
+              aria-busy={remove.isPending || undefined}
+              className="btn-danger"
+            >
+              {remove.isPending ? 'Deleting…' : 'Yes, delete it'}
+            </button>
+            {/* The safe answer has the focus, so pressing Enter twice deletes nothing. */}
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                if (!remove.isPending) keep()
+              }}
+              className="btn-soft"
+            >
+              Keep it
+            </button>
+          </div>
+        ) : (
+          <button ref={deleteButton} type="button" onClick={ask} className="btn-danger mt-4 w-full">
+            Delete application
+          </button>
+        )}
+        <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+          {remove.error ? errorMessage(remove.error, 'It wasn’t deleted. Try again.') : ''}
+        </p>
       </div>
-      <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
-        {remove.error ? errorMessage(remove.error, 'It wasn’t deleted. Try again.') : ''}
-      </p>
-    </div>
+    </DangerBox>
   )
 }

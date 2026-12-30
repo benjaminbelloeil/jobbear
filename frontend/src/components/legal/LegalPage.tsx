@@ -23,7 +23,7 @@ const COPY = {
     ],
     pagesLabel: 'Legal pages',
     contents: 'On this page',
-    updated: `Last updated ${LEGAL.updated}`,
+    updated: 'Last updated',
     draft: 'This is a draft and isn’t in force yet. Highlighted parts still have to be filled in.',
   },
   es: {
@@ -33,7 +33,7 @@ const COPY = {
     ],
     pagesLabel: 'Páginas legales',
     contents: 'En esta página',
-    updated: `Última actualización: ${LEGAL.updatedEs}`,
+    updated: 'Última actualización:',
     draft: 'Esto es un borrador y aún no está en vigor. Falta completar las partes resaltadas.',
   },
 }
@@ -53,11 +53,14 @@ const OTHER_LANGUAGE: Record<string, string> = {
 export default function LegalPage({
   lang = 'en',
   title,
+  updated,
   summary,
   sections,
 }: {
   lang?: 'en' | 'es'
   title: string
+  /** The day this page last changed, in both languages. */
+  updated: { en: string; es: string }
   /** The whole document in a few plain sentences. */
   summary: ReactNode
   sections: LegalSection[]
@@ -109,7 +112,9 @@ export default function LegalPage({
           <div className="mt-6 max-w-[65ch] space-y-4 text-lg leading-relaxed text-pretty text-birch-300">
             {summary}
           </div>
-          <p className="mt-6 text-sm text-birch-300">{copy.updated}</p>
+          <p className="mt-6 text-sm text-birch-300">
+            {copy.updated} {updated[lang]}
+          </p>
         </div>
       </div>
 

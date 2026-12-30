@@ -5,6 +5,7 @@ import type { LandingCopy } from './types'
 
 const PASS_FEATURES = [
   'JobBear reads replies and updates your applications',
+  'Send follow-ups from your own Gmail, without leaving JobBear',
   'AI included, no key needed',
   'Your own address to forward job emails to',
   'Updates and backups handled for you',
@@ -27,7 +28,7 @@ export const en: LandingCopy = {
     lead: 'Not a job board, and not another spreadsheet.',
     body: 'JobBear is a job application tracker that reads your recruiter emails, updates every application’s status on its own, and shows which channels actually get you replies.',
     seeHow: 'See how it works',
-    note: `No card needed. Track by hand for free, and try email reading free for ${TRIAL_DAYS} days.`,
+    note: `No card needed. Track by hand for free, and try the email features free for ${TRIAL_DAYS} days.`,
   },
   demo: {
     summary:
@@ -80,6 +81,12 @@ export const en: LandingCopy = {
         'It reads the email and updates the status for you',
       ],
       [
+        'Following up',
+        'Up to you to find the address and write',
+        'You keep the dates, then write each email yourself',
+        'Written for you when it’s due. With a pass, sent from your own Gmail once you confirm',
+      ],
+      [
         'Seeing what happened',
         'Usually just “Applied”, with little after that',
         'Only the latest value, unless you log every change',
@@ -101,7 +108,7 @@ export const en: LandingCopy = {
   },
   how: {
     title: 'How it works',
-    body: 'Four steps from a pile of recruiter emails to knowing where to spend your week.',
+    body: 'Five steps from a pile of recruiter emails to knowing where to spend your week.',
     emailLink: 'More about the email part',
     step: (n) => `Step ${n}`,
     steps: [
@@ -116,6 +123,10 @@ export const en: LandingCopy = {
       [
         'The bear sorts every reply',
         'When the model is sure, the status changes and the email is logged as the reason. When it isn’t, the email waits in your Inbox for a yes or no.',
+      ],
+      [
+        'Follow up without leaving JobBear',
+        'When a company goes quiet, the follow-up is already written. With a pass, you check it, confirm once, and it goes out from your own Gmail with your resume. Replies come to you.',
       ],
       [
         'See what’s actually getting replies',
@@ -144,6 +155,11 @@ export const en: LandingCopy = {
     automatically: 'automatically',
     unsureSubject: '“Quick question about your availability”',
     unsure: 'Not sure enough, so it waits in your Inbox for a yes or no.',
+    ready: 'Ready',
+    sent: 'Sent',
+    sendQuestion: 'Send 2 emails from sam@gmail.example?',
+    withResume: 'With your resume',
+    sendYes: 'Yes, send 2 emails',
     bySource: 'Got a response, by source',
     sources: [
       ['Referral', 75],
@@ -178,7 +194,7 @@ export const en: LandingCopy = {
       {
         heard: 'Am I being ghosted, or is it just slow?',
         answer:
-          'A quiet counter on every application, and an automatic “ghosted” after 21 days of silence, logged so you can undo it.',
+          'A quiet counter on every application, a follow-up written for you when it’s time to ask, and an automatic “ghosted” after 21 days of silence, logged so you can undo it.',
       },
       {
         heard: 'Duplicate, expired and phantom listings.',
@@ -205,8 +221,8 @@ export const en: LandingCopy = {
     aboveThreshold: 'Above your threshold, so it moved the card on its own.',
   },
   pricing: {
-    title: 'Track by hand for free. A pass reads your email.',
-    body: 'A free account has the whole tracker, with no time limit. Add a pass for the 30 or 90 days you’re searching and JobBear updates it from your email. It ends on its own unless you choose to renew it. Or run everything yourself, for free.',
+    title: 'Track by hand for free. A pass does the email.',
+    body: 'A free account has the whole tracker, with no time limit. Add a pass for the 30 or 90 days you’re searching: JobBear updates it from your email and sends your follow-ups from your own Gmail. It ends on its own unless you choose to renew it. Or run everything yourself, for free.',
     demo: 'Try the demo, no sign-up',
     bestValue: 'Best value',
     price: (amount) => amount,
@@ -232,6 +248,7 @@ export const en: LandingCopy = {
         'Status updates from recruiter email',
         'Your own Claude or Gemini key',
         'Gmail, or forwarding from any provider',
+        'Follow-ups sent from your own Gmail',
         'You run updates and backups',
       ],
       guide: 'Self-hosting guide',

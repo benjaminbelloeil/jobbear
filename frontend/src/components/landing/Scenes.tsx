@@ -4,7 +4,7 @@ import BearCharacter from '../BearCharacter'
 import Icon from '../Icon'
 import { useLandingCopy } from './copy/context'
 
-// Four small illustrations of how JobBear works, built from real UI pieces.
+// Five small illustrations of how JobBear works, built from real UI pieces.
 // They render their final state; the parent adds `.play` to replay the motion.
 
 const d = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
@@ -154,7 +154,63 @@ export function SortScene() {
   )
 }
 
-/** 4. The numbers tell you where to spend your time. */
+/** 4. The follow-ups that are due go out after one yes. */
+export function FollowUpScene() {
+  const { scenes } = useLandingCopy()
+  const rows = [
+    ['Halcyon Data', 'jobs@halcyon.example'],
+    ['Tidepool', 'hello@tidepool.example'],
+  ]
+  return (
+    <div className="flex h-full flex-col justify-center gap-4">
+      <div className={`${card} divide-y divide-birch-200 overflow-hidden`}>
+        {rows.map(([company, address], i) => (
+          <div
+            key={company}
+            data-a="drop"
+            style={d(i * 180)}
+            className="grid grid-cols-[1fr_auto] items-center gap-3 px-4 py-3"
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{company}</span>
+              <span className="block truncate text-sm text-bark-500">{address}</span>
+            </span>
+            <span className="relative inline-grid justify-items-end text-sm">
+              <span
+                data-a="out"
+                style={d(1500 + i * 250)}
+                className="col-start-1 row-start-1 text-bark-500 opacity-0"
+              >
+                {scenes.ready}
+              </span>
+              <span
+                data-a="in"
+                style={d(1550 + i * 250)}
+                className="col-start-1 row-start-1 flex items-center gap-1.5 font-medium text-pine"
+              >
+                <Icon name="check" size={16} />
+                {scenes.sent}
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <div data-a="in" style={d(600)} className={`${card} p-4`}>
+        <p className="font-medium">{scenes.sendQuestion}</p>
+        <p className="mt-1 flex items-center gap-2 text-sm text-bark-500">
+          <Icon name="file" size={15} />
+          {scenes.withResume}
+        </p>
+        <span data-a="pop" style={d(950)} className="btn-primary pointer-events-none mt-3">
+          <Icon name="send" size={15} />
+          {scenes.sendYes}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** 5. The numbers tell you where to spend your time. */
 export function InsightScene() {
   const { scenes } = useLandingCopy()
   return (
