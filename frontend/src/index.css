@@ -62,6 +62,37 @@
   @apply btn bg-berry py-3 font-semibold text-white hover:bg-[#98304A];
 }
 
+@utility btn-danger-outline {
+  /* Opens a delete question; .btn-danger answers it. White with a red edge until you point at
+     it, then red spreads from the middle, so the label is on red before it turns white. */
+  @apply btn border-[1.5px] border-berry bg-white py-3 font-semibold text-berry;
+  background-image: linear-gradient(theme(--color-berry), theme(--color-berry));
+  background-origin: border-box;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition:
+    background-size 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 120ms ease-out,
+    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    scale 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  &:active {
+    @apply text-white;
+    background-size: 100% 100%;
+  }
+  /* Touch screens keep "hover" after a tap, which would leave the button red. */
+  @media (hover: hover) {
+    &:hover {
+      @apply text-white;
+      background-size: 100% 100%;
+      box-shadow: 0 10px 22px -12px rgb(178 58 85 / 0.65);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 @utility btn-ghost {
   @apply btn text-bark-500 hover:bg-birch-200/60 hover:text-bark;
 }
