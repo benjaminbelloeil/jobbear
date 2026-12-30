@@ -94,7 +94,7 @@ export function InboxScene() {
       <div data-a="pop" style={d(950)} className="flex flex-col items-center text-center">
         <BearCharacter mood="reading" size={112} className="h-auto w-20 sm:w-28" />
         <span className="mt-1 text-sm font-medium">3 emails read</span>
-        <span className="text-xs text-bark-500">read-only access</span>
+        <span className="text-xs text-bark-500">forwarded by you</span>
       </div>
     </div>
   )
