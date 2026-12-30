@@ -489,9 +489,6 @@ def test_sends_only_from_the_mailbox_they_confirmed(
     for other in ({"provider": "gmail"}, {"email": "old@icloud.com"}):
         refused = send(client, application, mailbox=seen | other)
         assert (refused.status_code, refused.json()["detail"]) == (409, "mailbox_changed")
-    # A page from before the update, which can only have shown Gmail.
-    old_page = send(client, application, mailbox=None)
-    assert (old_page.status_code, old_page.json()["detail"]) == (409, "mailbox_changed")
     assert server.sent == []
     assert send(client, application, mailbox=seen).json()["state"] == "SENT"
 

@@ -36,7 +36,7 @@ from app.models import (
     SentEmail,
     User,
 )
-from app.schemas.mailbox import SendEmailRequest
+from app.schemas.mailbox import SendEmailRequest, SendFrom
 from app.services import mailbox
 from app.services.account import export_data
 
@@ -127,6 +127,7 @@ def send(client: TestClient, application: Application, **changes: Any) -> httpx.
         "subject": "Following up: Engineer application",
         "body": "Hello,\n\n¿Any news? 🐻",
         "follow_up": True,
+        "mailbox": {"provider": "gmail", "email": "sam@gmail.example"},
         **changes,
     }
     response: httpx.Response = client.post(  # type: ignore[assignment]
@@ -326,6 +327,17 @@ def test_nobody_can_be_added_to_the_email(
 ) -> None:
     connect(client, google)
     assert send(client, application, **changes).status_code == 422
+    assert google.sent == []
+
+
+def test_a_page_from_before_an_update_has_to_be_reloaded(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    # It may have shown another Gmail address than the one connected now.
+    refused = send(client, application, mailbox=None)
+    assert refused.status_code == 409
+    assert "Reload this page" in refused.json()["detail"]
     assert google.sent == []
 
 
@@ -745,7 +757,11 @@ def session(engine: Engine) -> Session:
 
 def send_for_real(engine: Engine, google: FakeGoogle, application_id: int, pause: Any) -> str:
     request = SendEmailRequest(
-        request_key=KEY, to="jobs@nimbus.example", subject="Hi", body="Any news?"
+        request_key=KEY,
+        to="jobs@nimbus.example",
+        subject="Hi",
+        body="Any news?",
+        mailbox=SendFrom(provider=MailProvider.GMAIL, email="sam@gmail.example"),
     )
     with (
         session(engine) as db,

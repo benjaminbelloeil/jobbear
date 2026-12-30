@@ -71,7 +71,7 @@ class SendEmailRequest(BaseModel):
     # The user was told that this earlier email went out, or may have, and wants a new one too.
     after_email: int | None = None
     # The mailbox the page named when they confirmed. Refused if another one is connected by now.
-    # None: a page from before this was sent. That still works for Gmail only.
+    # None: a page from before this was sent. Refused too, with a sentence that page can show.
     mailbox: SendFrom | None = None
 
 

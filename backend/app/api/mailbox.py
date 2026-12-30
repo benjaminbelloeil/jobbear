@@ -181,9 +181,9 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
         **NO_PASS,
         409: {
             "description": "No mailbox connected (not_connected), another one than confirmed "
-            "(mailbox_changed), no longer due (not_due), or an earlier email to ask about "
-            "first: reason (still_sending, maybe_sent, already_sent) "
-            "and email_id."
+            "(mailbox_changed) or none named (a sentence for the user), no longer "
+            "due (not_due), or an earlier email to ask about first: reason "
+            "(still_sending, maybe_sent, already_sent) and email_id."
         },
         413: {"description": "The resume is too big for this provider."},
         429: {"description": "Too many emails in the last 24 hours."},
@@ -210,6 +210,11 @@ def send_email(
         raise HTTPException(status.HTTP_409_CONFLICT, "not_connected") from e
     except mailbox.MailboxChangedError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "mailbox_changed") from e
+    except mailbox.OldPageError as e:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "It wasn’t sent: JobBear was updated. Reload this page, then send it again.",
+        ) from e
     except mailbox.NotDueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_due") from e
     except mailbox.AskFirstError as e:
