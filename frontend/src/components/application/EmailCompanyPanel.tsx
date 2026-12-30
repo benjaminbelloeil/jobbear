@@ -223,7 +223,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           : draft.to === found
             ? FOUND_IN[contact.data?.source ?? 'EMAIL']
             : draft.to
-              ? 'The address you typed. It’s kept for next time.'
+              ? 'The address you typed. It’s kept for next time once you send or open this email.'
               : 'Type an address to write to.'
 
   if (outcome?.state === 'sent') {
@@ -259,6 +259,8 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   }[box]
   const newTab = box === 'gmail' || box === 'outlook'
   // Gmail can go out from here, once it's connected and there is a pass.
+  // Also when sending from here surely failed, such as at the daily limit.
+  const asDraft = !from || outcome?.state === 'failed'
   const offer = box === 'gmail' && mailbox?.available && !from
 
   return (
@@ -445,7 +447,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             </div>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-2">
-            {from ? (
+            {from && (
               <button
                 type="button"
                 onClick={() => {
@@ -459,12 +461,13 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
                 <Icon name="send" size={15} />
                 Send
               </button>
-            ) : (
+            )}
+            {asDraft && (
               <a
                 href={draftLink.href}
                 {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}
                 onClick={openMailbox}
-                className={offer ? 'btn-soft' : 'btn-primary'}
+                className={offer || from ? 'btn-soft' : 'btn-primary'}
               >
                 {draftLink.label}
                 {newTab && (
@@ -490,7 +493,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
               {copied ? 'Message copied to the clipboard.' : ''}
             </span>
           </div>
-          {!from && (
+          {asDraft && (
             <p className="mt-3 max-w-[65ch] text-sm text-bark-500 empty:hidden">
               {[
                 box === 'icloud' && 'In Mail, check that From shows your iCloud address.',

@@ -534,3 +534,15 @@ it('never sends from Gmail once you write from another mailbox', async () => {
   expect(href(/Open in Mail/)).toMatch(/^mailto:ana@rd\.example/)
   expect(post).not.toHaveBeenCalled()
 })
+
+it('offers the Gmail draft when it couldn’t send from here', async () => {
+  vi.spyOn(api, 'post').mockRejectedValueOnce(
+    new ApiError(429, 'You can send 50 emails a day from here. Try again tomorrow.'),
+  )
+  await visit()
+  await screen.findByRole('button', { name: 'Send' })
+  expect(screen.queryByRole('link', { name: /Open in Gmail/ })).toBeNull()
+  await confirm()
+  expect(await screen.findByText(/Try again tomorrow/)).toBeVisible()
+  expect(href(/Open in Gmail/)).toMatch(/ana%40rd\.example/)
+})
