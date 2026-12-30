@@ -1,9 +1,5 @@
-import type { Mailbox, MailProvider } from '../types'
+import type { ConnectedMailbox, MailProvider } from '../types'
 
-/**
- * Which mailbox this browser last wrote from, so "Write email" asks only once. A shortcut, not a
- * setting: with storage blocked, it just asks again.
- */
 export const MAILBOXES = ['gmail', 'icloud', 'outlook', 'yahoo', 'other'] as const
 export type MailboxId = (typeof MAILBOXES)[number]
 
@@ -41,8 +37,8 @@ export const APP_PASSWORD_HELP: Record<
  * Where emails go out from, in words. Microsoft tells us who signed in, and a work account can send
  * from another address than that one.
  */
-export const senderName = ({ provider, email }: Pick<Mailbox, 'provider' | 'email'>) =>
-  provider === 'outlook' ? `Outlook, signed in as ${email}` : (email ?? '')
+export const senderName = ({ provider, email }: ConnectedMailbox) =>
+  provider === 'outlook' ? `Outlook, signed in as ${email}` : email
 
 /** Where a sent email shows up. iCloud and Yahoo get a copy: they don't fill the Sent folder. */
 export const lookInSent = (provider: MailProvider | null | undefined) =>
@@ -51,20 +47,40 @@ export const lookInSent = (provider: MailProvider | null | undefined) =>
 /** For an earlier email: it may have gone from another mailbox than the one connected now. */
 export const LOOK_FOR_EARLIER = 'Look in your Sent folder, or for a copy in your inbox'
 
+/** What to write from: one of the connected mailboxes, or an app that opens the draft. */
+export interface MailboxChoice {
+  box: MailboxId
+  /** The id of the connected mailbox. */
+  account?: number
+}
+
+/** The connected mailbox they chose. If that one is gone, another of the same provider. */
+export const chosenAccount = (
+  accounts: readonly ConnectedMailbox[],
+  choice: MailboxChoice | undefined,
+) =>
+  accounts.find(({ id }) => id === choice?.account) ??
+  accounts.find(({ provider }) => provider === choice?.box)
+
 export const MAILBOX_KEY = 'jobbear.write-from'
 
-export function lastMailbox(): MailboxId | undefined {
+/**
+ * What this browser last wrote from, such as "gmail 12", so "Write email" asks only once. A
+ * shortcut, not a setting: with storage blocked, it just asks again.
+ */
+export function lastMailbox(): MailboxChoice | undefined {
   try {
-    const saved = localStorage.getItem(MAILBOX_KEY)
-    return MAILBOXES.find((id) => id === saved)
+    const [saved, account] = (localStorage.getItem(MAILBOX_KEY) ?? '').split(' ')
+    const box = MAILBOXES.find((id) => id === saved)
+    return box && { box, account: account ? Number(account) : undefined }
   } catch {
     return undefined
   }
 }
 
-export function rememberMailbox(id: MailboxId) {
+export function rememberMailbox({ box, account }: MailboxChoice) {
   try {
-    localStorage.setItem(MAILBOX_KEY, id)
+    localStorage.setItem(MAILBOX_KEY, account === undefined ? box : `${box} ${account}`)
   } catch {
     // Storage blocked: the question comes back next time.
   }

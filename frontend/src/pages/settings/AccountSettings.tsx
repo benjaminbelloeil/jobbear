@@ -5,6 +5,7 @@ import BearCharacter from '../../components/BearCharacter'
 import PassOptions from '../../components/billing/PassOptions'
 import DangerBox from '../../components/DangerBox'
 import DangerButton, { Bin } from '../../components/DangerButton'
+import Swap from '../../components/Swap'
 import Icon from '../../components/Icon'
 import Panel from '../../components/Panel'
 import ErrorPanel from '../../components/states/ErrorPanel'
@@ -243,55 +244,60 @@ function DeletePanel({ email }: { email: string }) {
       </p>
       {isDemo() ? (
         <p className="mt-4 text-sm text-bark-700">There’s no account to delete in the demo.</p>
-      ) : !open ? (
-        <DangerButton className="mt-4" onClick={() => setOpen(true)}>
-          Delete my account
-        </DangerButton>
       ) : (
-        <form onSubmit={submit} className="mt-5 border-t border-ember/20 pt-5">
-          {billing.data?.state === 'pass' && (
-            <p className="mb-4 text-sm font-semibold text-berry">
-              Your pass is still active. The days left on it are lost with the account.
-            </p>
-          )}
-          <label htmlFor={inputId} className="label">
-            Type <span className="break-all">{email}</span> to confirm
-          </label>
-          <input
-            id={inputId}
-            type="email"
-            autoComplete="off"
-            autoFocus
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            className="mt-1.5 field"
-          />
-          <div className="mt-4 grid gap-2">
-            <button
-              type="submit"
-              className="btn-danger w-full aria-disabled:opacity-50"
-              aria-disabled={!matches || remove.isPending}
-            >
-              <Bin />
-              {remove.isPending ? 'Deleting…' : 'Delete everything'}
-            </button>
-            <button
-              type="button"
-              className="btn-soft w-full"
-              onClick={() => {
-                setOpen(false)
-                setTyped('')
-              }}
-            >
-              Keep my account
-            </button>
-          </div>
-          {remove.isError && (
-            <p role="alert" className="mt-3 text-sm text-berry">
-              Nothing was deleted. Try again in a moment.
-            </p>
-          )}
-        </form>
+        <Swap
+          open={open}
+          button={
+            <DangerButton className="mt-4" onClick={() => setOpen(true)}>
+              Delete my account
+            </DangerButton>
+          }
+        >
+          <form onSubmit={submit} className="mt-5 border-t border-ember/20 pt-5">
+            {billing.data?.state === 'pass' && (
+              <p className="mb-4 text-sm font-semibold text-berry">
+                Your pass is still active. The days left on it are lost with the account.
+              </p>
+            )}
+            <label htmlFor={inputId} className="label">
+              Type <span className="break-all">{email}</span> to confirm
+            </label>
+            <input
+              id={inputId}
+              type="email"
+              autoComplete="off"
+              data-first
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              className="mt-1.5 field"
+            />
+            <div className="mt-4 grid gap-2">
+              <button
+                type="submit"
+                className="btn-danger w-full aria-disabled:opacity-50"
+                aria-disabled={!matches || remove.isPending}
+              >
+                <Bin />
+                {remove.isPending ? 'Deleting…' : 'Delete everything'}
+              </button>
+              <button
+                type="button"
+                className="btn-soft w-full"
+                onClick={() => {
+                  setOpen(false)
+                  setTyped('')
+                }}
+              >
+                Keep my account
+              </button>
+            </div>
+            {remove.isError && (
+              <p role="alert" className="mt-3 text-sm text-berry">
+                Nothing was deleted. Try again in a moment.
+              </p>
+            )}
+          </form>
+        </Swap>
       )}
     </DangerBox>
   )

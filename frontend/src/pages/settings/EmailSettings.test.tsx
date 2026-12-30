@@ -80,7 +80,7 @@ describe('EmailSettings', () => {
       'GET /forwarding': forwarding(new Date().toISOString()),
       'GET /emails/activity': { body: activity },
       'GET /preferences': { body: prefs },
-      'GET /mailbox': { body: { providers: ['gmail'], provider: null, email: null } },
+      'GET /mailbox': { body: { providers: ['gmail'], mailboxes: [] } },
     })
     renderWithProviders(<EmailSettings />)
     expect(await screen.findByRole('button', { name: 'Connect Gmail' })).toBeInTheDocument()

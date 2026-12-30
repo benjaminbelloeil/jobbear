@@ -35,8 +35,7 @@ afterEach(() => {
 it('finishes the connection and goes back to where you were', async () => {
   const post = vi.spyOn(api, 'post').mockResolvedValue({
     providers: ['gmail'],
-    provider: 'gmail',
-    email: 'a@b.example',
+    mailboxes: [{ id: 1, provider: 'gmail', email: 'a@b.example' }],
   })
   leave('/applications/7#write')
   open('?code=c&state=s')
@@ -51,8 +50,7 @@ it('finishes the connection and goes back to where you were', async () => {
 it('never goes to another website', async () => {
   vi.spyOn(api, 'post').mockResolvedValue({
     providers: ['gmail'],
-    provider: 'gmail',
-    email: 'a@b.example',
+    mailboxes: [{ id: 1, provider: 'gmail', email: 'a@b.example' }],
   })
   leave('//evil.example')
   open('?code=c&state=s')
@@ -73,10 +71,17 @@ it('says when the box for sending was left empty', async () => {
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('tick it'))
 })
 
-it('understands an API from before Outlook, while a deploy is halfway', async () => {
-  vi.spyOn(api, 'post').mockResolvedValue({ available: true, email: 'a@b.example' })
+it('understands an API with one mailbox, while a deploy is halfway', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue({
+    providers: ['gmail'],
+    provider: 'gmail',
+    email: 'a@b.example',
+  })
   leave('/follow-ups')
   const client = open('?code=c&state=s')
   expect(await screen.findByText('Follow-ups page')).toBeInTheDocument()
-  expect(client.getQueryData(queryKeys.mailbox.all)).toMatchObject({ providers: [] })
+  expect(client.getQueryData(queryKeys.mailbox.all)).toEqual({
+    providers: ['gmail'],
+    mailboxes: [{ id: 0, provider: 'gmail', email: 'a@b.example' }],
+  })
 })

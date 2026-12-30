@@ -17,8 +17,10 @@ import {
   outlookLink,
 } from '../../lib/emailDraft'
 import {
+  chosenAccount,
   lastMailbox,
-  type MailboxId,
+  type MailboxChoice,
+  MAILBOXES,
   rememberMailbox,
   senderName,
   usesPassword,
@@ -140,11 +142,19 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const mailbox = useMailbox().data
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
-  // Only the connected mailbox is sent from here. The others open a ready draft.
-  const connected = locked ? undefined : (mailbox?.provider ?? undefined)
+  // Only connected mailboxes are sent from here. The others open a ready draft.
+  const accounts = locked ? [] : (mailbox?.mailboxes ?? [])
   const [chosen, setChosen] = useState(lastMailbox)
-  const box = chosen ?? connected
-  const from = box === connected && mailbox?.email ? senderName(mailbox) : undefined
+  const sender = chosen ? chosenAccount(accounts, chosen) : accounts[0]
+  const box = chosen?.box ?? sender?.provider
+  const from = sender && senderName(sender)
+  const offered = locked ? [] : (mailbox?.providers ?? [])
+  // Yahoo's own page can't open a draft, so without sending it is the same as Other.
+  const others = MAILBOXES.filter(
+    (id) =>
+      !accounts.some(({ provider }) => provider === id) &&
+      (id !== 'yahoo' || offered.includes(id) || box === id),
+  )
   const send = useSendEmail()
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
@@ -178,7 +188,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       resumeId: resume?.id ?? null,
       followUp: false,
       afterEmail: warning?.emailId ?? null,
-      mailbox,
+      mailbox: sender,
     })
     setOutcome(result)
     if (result.state === 'sent') setWarning(undefined)
@@ -186,12 +196,12 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     setSending(false)
     setConfirming(false)
   }
-  const pick = (id: MailboxId) => {
-    rememberMailbox(id)
-    setChosen(id)
+  const pick = (choice: MailboxChoice) => {
+    rememberMailbox(choice)
+    setChosen(choice)
     setConfirming(false)
     // A draft opened in the mailbox from before says nothing about this one.
-    if (id !== box) setOpened(false)
+    if (choice.box !== box) setOpened(false)
   }
   const keepAddress = () => {
     // Kept for the company, so the next email there doesn't ask again. The server also checks that
@@ -258,9 +268,11 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   return (
     <div>
       <MailboxPicker
-        value={box}
-        connected={connected}
-        offered={locked ? [] : (mailbox?.providers ?? [])}
+        accounts={accounts}
+        account={sender}
+        others={others}
+        box={box}
+        offered={offered}
         disabled={sending}
         onPick={pick}
       />
@@ -395,7 +407,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             className="flex view-in flex-wrap items-center justify-between gap-3 rounded-b-control bg-honey-50 p-4"
           >
             <p className="min-w-0 grow basis-60 text-sm font-semibold wrap-anywhere">
-              Send this to {draft.to}
+              Send this to {draft.to} from {from}
               {resume ? ` with ${resume.file_name}` : ' without a resume'}?
             </p>
             <div className="flex flex-wrap gap-2">

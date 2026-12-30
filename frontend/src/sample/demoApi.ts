@@ -19,6 +19,7 @@ import type {
   ApplicationContact,
   DueFollowUp,
   Mailbox,
+  ConnectedMailbox,
   MailProvider,
   ApplicationCreate,
   ApplicationEmail,
@@ -327,9 +328,10 @@ function needsTheUser(app: Application): boolean {
   return toDay(addDays(parseDay(last), db.preferences.follow_up_after_days)) <= SAMPLE_TODAY
 }
 
-/** An address that can't get email. */
-const DEMO_MAILBOX = 'sam@mail.example'
-let connectedMailbox: MailProvider | null = 'gmail'
+/** Addresses that can't get email. */
+let connectedMailboxes: ConnectedMailbox[] = [
+  { id: 1, provider: 'gmail', email: 'sam@mail.example' },
+]
 
 /** Addresses typed in the demo, by company. */
 const savedContacts = new Map<number, string>()
@@ -728,19 +730,22 @@ export const demoApi = {
   mailbox(): Mailbox {
     return {
       providers: ['gmail', 'outlook'],
-      provider: connectedMailbox,
-      email: connectedMailbox && DEMO_MAILBOX,
+      mailboxes: connectedMailboxes,
     }
   },
 
   /** The demo never goes to Google or Microsoft: it pretends you did. */
   connectMailbox(provider: MailProvider): Mailbox {
-    connectedMailbox = provider
+    const id = Math.max(0, ...connectedMailboxes.map((mailbox) => mailbox.id)) + 1
+    connectedMailboxes = [
+      ...connectedMailboxes,
+      { id, provider, email: `sam${id}@${provider}.example` },
+    ]
     return demoApi.mailbox()
   },
 
-  disconnectMailbox(): void {
-    connectedMailbox = null
+  disconnectMailbox(id: number): void {
+    connectedMailboxes = connectedMailboxes.filter((mailbox) => mailbox.id !== id)
   },
 
   dueFollowUps(): DueFollowUp[] {

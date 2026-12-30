@@ -40,9 +40,15 @@ it('leads to the original, where the attachments are', async () => {
   )
 })
 
-it('has no link to an email that came without an ID', () => {
-  show(7, { message_id: '<missing-1@jobbear>', sender: 'jobs@acme.example' })
-  expect(screen.queryByRole('link')).toBeNull()
-  expect(screen.getByText(/Search it for the subject/)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Copy subject' })).toBeInTheDocument()
+it('copies the subject for the apps that can’t open one email', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mac', clipboard: { writeText } })
+  show(7, { message_id: '<missing-1@jobbear>' })
+  expect(screen.queryByRole('link', { name: /Apple Mail/ })).toBeNull()
+  const outlook = screen.getByRole('link', { name: /Open in Outlook/ })
+  expect(outlook).toHaveAttribute('href', 'https://outlook.live.com/mail/')
+  fireEvent.click(outlook)
+  expect(await screen.findByText(/The subject is copied/)).toBeInTheDocument()
+  expect(writeText).toHaveBeenCalledWith('Your offer')
+  vi.unstubAllGlobals()
 })

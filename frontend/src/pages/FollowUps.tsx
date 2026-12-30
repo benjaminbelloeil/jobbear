@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 
 import SendingOff from '../components/billing/SendingOff'
 import ConnectMailbox from '../components/email/ConnectMailbox'
+import MailboxPicker from '../components/email/MailboxPicker'
 import EmptyState from '../components/EmptyState'
 import AutoTextarea from '../components/form/AutoTextarea'
 import Icon from '../components/Icon'
@@ -16,7 +17,13 @@ import { type SendOutcome, useFollowUps, useMailbox, useSendEmail } from '../hoo
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
-import { LOOK_FOR_EARLIER, senderName } from '../lib/mailboxChoice'
+import {
+  chosenAccount,
+  lastMailbox,
+  LOOK_FOR_EARLIER,
+  rememberMailbox,
+  senderName,
+} from '../lib/mailboxChoice'
 import { errorMessage, hasStatus } from '../lib/apiErrors'
 import { emailIsOff } from '../lib/passes'
 import type { DueFollowUp, Resume } from '../types'
@@ -78,7 +85,10 @@ export default function FollowUps() {
 
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
-  const from = !locked && mailbox.data?.email ? senderName(mailbox.data) : undefined
+  const accounts = locked ? [] : (mailbox.data?.mailboxes ?? [])
+  const [box, setBox] = useState(lastMailbox)
+  const sender = chosenAccount(accounts, box) ?? accounts[0]
+  const from = sender && senderName(sender)
   const finished = (id: number) =>
     ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 
@@ -144,7 +154,7 @@ export default function FollowUps() {
         resumeId: email.resume?.id ?? null,
         followUp: true,
         afterEmail: email.earlier,
-        mailbox: mailbox.data,
+        mailbox: sender,
       })
       setProgress((old) => ({ ...old, [email.id]: outcome }))
       if (outcome.state === 'ask') {
@@ -221,6 +231,19 @@ export default function FollowUps() {
                 </p>
               )}
             </Panel>
+          )}
+
+          {accounts.length > 1 && (
+            <MailboxPicker
+              accounts={accounts}
+              account={sender}
+              disabled={sending}
+              onPick={(choice) => {
+                rememberMailbox(choice)
+                setBox(choice)
+                setConfirming(false)
+              }}
+            />
           )}
 
           <ul className="space-y-4">

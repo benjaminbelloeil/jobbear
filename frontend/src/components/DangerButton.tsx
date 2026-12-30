@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import type { ReactNode } from 'react'
 
 /** A bin whose lid lifts while its button is pointed at (see .bin-lid in index.css). */
 export function Bin() {
@@ -27,34 +27,31 @@ export function Bin() {
 }
 
 /**
- * Opens a delete question; a .btn-danger answers it. Red spreads from the middle when you point at
- * it. The label is drawn twice, red on pale and white on red, and the red layer is uncovered over
- * the pale one, so every letter stays readable halfway through.
+ * Opens a delete question; a .btn-danger answers it. A deeper red spreads from where the pointer
+ * came in, like an ember catching, while the bin's lid lifts.
  */
 export default function DangerButton({
   children,
   onClick,
   className = '',
-  ref,
 }: {
   children: ReactNode
   onClick: () => void
   className?: string
-  ref?: Ref<HTMLButtonElement>
 }) {
   return (
     <button
-      ref={ref}
       type="button"
       onClick={onClick}
-      className={`btn-danger-outline w-full ${className}`}
+      onPointerEnter={(event) => {
+        const box = event.currentTarget.getBoundingClientRect()
+        event.currentTarget.style.setProperty('--x', `${event.clientX - box.left}px`)
+        event.currentTarget.style.setProperty('--y', `${event.clientY - box.top}px`)
+      }}
+      className={`btn-danger btn-ember w-full ${className}`}
     >
       <Bin />
       {children}
-      <span aria-hidden className="danger-fill">
-        <Bin />
-        {children}
-      </span>
     </button>
   )
 }

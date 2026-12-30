@@ -33,7 +33,7 @@ import httpx
 import jwt
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -79,11 +79,7 @@ class InvalidFlowError(Exception):
 
 
 class NotConnectedError(Exception):
-    """No mailbox to send from."""
-
-
-class MailboxChangedError(Exception):
-    """Another mailbox is connected than the one they confirmed sending from."""
+    """The mailbox they confirmed sending from isn't connected, or not anymore."""
 
 
 class OldPageError(Exception):
@@ -143,10 +139,16 @@ def providers(settings: Settings) -> list[MailProvider]:
     return found
 
 
-def connection(db: Session, settings: Settings, user_id: int) -> MailboxConnection | None:
-    """The mailbox this user sends from, if this server still can."""
-    row = db.get(MailboxConnection, user_id)
-    return row if row is not None and row.provider in providers(settings) else None
+def connections(db: Session, settings: Settings, user_id: int) -> Sequence[MailboxConnection]:
+    """The mailboxes this user connected that this server can still send from, oldest first."""
+    return db.scalars(
+        select(MailboxConnection)
+        .where(
+            MailboxConnection.user_id == user_id,
+            MailboxConnection.provider.in_(providers(settings)),
+        )
+        .order_by(MailboxConnection.id)
+    ).all()
 
 
 def start(settings: Settings, user: User, provider: MailProvider, now: datetime) -> Start:
@@ -181,7 +183,7 @@ def finish(
     state: str,
     flow: str,
     client: httpx.Client,
-) -> MailboxConnection:
+) -> None:
     """Keep the key to the mailbox. Raises InvalidFlowError or a MailboxError."""
     try:
         claims = jwt.decode(
@@ -204,7 +206,7 @@ def finish(
     connected = service.connect(
         settings, code=code, code_verifier=claims["verifier"], nonce=claims["nonce"], client=client
     )
-    return _keep(db, settings, user.id, provider, connected, client)
+    _keep(db, settings, user.id, provider, connected)
 
 
 def connect_with_password(
@@ -215,51 +217,51 @@ def connect_with_password(
     provider: MailProvider,
     email: str,
     password: str,
-    client: httpx.Client,
-) -> MailboxConnection:
+) -> None:
     """Log in once to check the app password, and keep it. Raises a MailboxError."""
     connected = smtp_send.connect(provider, email, password)
-    return _keep(db, settings, user.id, provider, connected, client)
+    _keep(db, settings, user.id, provider, connected)
 
 
 def _keep(
-    db: Session,
-    settings: Settings,
-    user_id: int,
-    provider: MailProvider,
-    connected: Connected,
-    client: httpx.Client,
-) -> MailboxConnection:
-    # Leaving Gmail for another provider gives that permission back. Not when Gmail is connected
-    # again: Google would take back the new permission along with the old one.
-    replaced = None if provider == MailProvider.GMAIL else google_key(db, settings, user_id)
-    row = db.merge(
-        MailboxConnection(
-            user_id=user_id,
-            provider=provider,
-            email=connected.email,
-            refresh_token=_locked(settings, connected.key),
+    db: Session, settings: Settings, user_id: int, provider: MailProvider, connected: Connected
+) -> None:
+    """Add the mailbox, or give the one with this address its new key."""
+    # The old key isn't given back to Google: that would take back the new permission too.
+    key = _locked(settings, connected.key)
+    db.execute(
+        insert(MailboxConnection)
+        .values(user_id=user_id, provider=provider, email=connected.email, refresh_token=key)
+        .on_conflict_do_update(
+            constraint="uq_mailbox_connections_address", set_={"refresh_token": key}
         )
     )
     db.commit()
-    if replaced is not None:
-        gmail_send.revoke(replaced, client)
-    return row
 
 
-def google_key(db: Session, settings: Settings, user_id: int) -> str | None:
-    """The key to give back to Google. The other providers have no way to give one back."""
-    row = db.get(MailboxConnection, user_id)
-    if row is None or row.provider != MailProvider.GMAIL:
-        return None
-    return _unlocked(settings, row.refresh_token)
+def google_keys(db: Session, settings: Settings, user_id: int) -> list[str]:
+    """The keys to give back to Google. The other providers have no way to give one back."""
+    rows = db.scalars(
+        select(MailboxConnection.refresh_token).where(
+            MailboxConnection.user_id == user_id, MailboxConnection.provider == MailProvider.GMAIL
+        )
+    )
+    return [key for row in rows if (key := _unlocked(settings, row)) is not None]
 
 
-def disconnect(db: Session, settings: Settings, user_id: int, client: httpx.Client) -> None:
-    """Forget the mailbox, and tell Google that its key is no longer needed."""
-    token = google_key(db, settings, user_id)
-    db.execute(delete(MailboxConnection).where(MailboxConnection.user_id == user_id))
+def disconnect(
+    db: Session, settings: Settings, user_id: int, mailbox_id: int, client: httpx.Client
+) -> None:
+    """Forget one mailbox. If it is a Gmail, tell Google that its key is no longer needed."""
+    row = db.execute(
+        delete(MailboxConnection)
+        .where(MailboxConnection.id == mailbox_id, MailboxConnection.user_id == user_id)
+        .returning(MailboxConnection.provider, MailboxConnection.refresh_token)
+    ).one_or_none()
     db.commit()
+    if row is None or row.provider != MailProvider.GMAIL:
+        return
+    token = _unlocked(settings, row.refresh_token)
     if token is not None:
         gmail_send.revoke(token, client)
 
@@ -319,17 +321,22 @@ def send(
     # Only now: what happened to an earlier email can be read without a pass.
     if not has_email_access(user, settings, now):
         raise NeedsPassError
-    mailbox = connection(db, settings, user.id)
+    confirmed = email.mailbox
+    if confirmed is None:
+        raise OldPageError
+    mailbox = next(
+        (
+            row
+            for row in connections(db, settings, user.id)
+            if (row.provider, row.email) == (confirmed.provider, confirmed.email)
+        ),
+        None,
+    )
     token = _unlocked(settings, mailbox.refresh_token) if mailbox is not None else None
     if mailbox is None or token is None:
         raise NotConnectedError
     # Read now: after the commit below, the row may be another connection.
     used, provider, address = mailbox.refresh_token, mailbox.provider, mailbox.email
-    confirmed = email.mailbox
-    if confirmed is None:
-        raise OldPageError
-    if (confirmed.provider, confirmed.email) != (provider, address):
-        raise MailboxChangedError
     if _sent_today(db, user.id, now) >= MAX_PER_DAY:
         raise DailyLimitError
     if email.follow_up and not _is_due(db, user.id, application.id, now):

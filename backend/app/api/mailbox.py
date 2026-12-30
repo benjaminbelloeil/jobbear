@@ -6,6 +6,7 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
 from app.api.deps import SENDING_NEEDS_A_PASS, CurrentUser, DbSession, require_sending_access
 from app.config import settings
@@ -16,8 +17,9 @@ from app.integrations.mail_sending import (
     MissingPermissionError,
     WrongPasswordError,
 )
-from app.models import Application, MailboxConnection, MailProvider, SendState
+from app.models import Application, MailProvider, SendState
 from app.schemas.mailbox import (
+    ConnectedMailbox,
     ConnectFinish,
     ConnectPassword,
     ConnectStart,
@@ -62,18 +64,20 @@ def _require(provider: MailProvider | None = None) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not available here.")
 
 
-def _read(row: MailboxConnection | None) -> MailboxRead:
+def _read(db: Session, user_id: int) -> MailboxRead:
     return MailboxRead(
         providers=mailbox.providers(settings),
-        provider=MailProvider(row.provider) if row else None,
-        email=row.email if row else None,
+        mailboxes=[
+            ConnectedMailbox.model_validate(row)
+            for row in mailbox.connections(db, settings, user_id)
+        ],
     )
 
 
 @router.get("/mailbox", response_model=MailboxRead)
 def read_mailbox(db: DbSession, user: CurrentUser) -> MailboxRead:
-    """Whether you can send from here, and from which address."""
-    return _read(mailbox.connection(db, settings, user.id))
+    """Whether you can send from here, and from which mailboxes."""
+    return _read(db, user.id)
 
 
 @router.post(
@@ -110,7 +114,7 @@ def connect_finish(
     """Keep what Google or Microsoft sent back, encrypted."""
     _require()
     try:
-        row = mailbox.finish(
+        mailbox.finish(
             db,
             settings,
             user,
@@ -122,7 +126,7 @@ def connect_finish(
     except (mailbox.InvalidFlowError, MailboxError) as e:
         code, reason = next((c, r) for kind, c, r in CONNECT_REFUSALS if isinstance(e, kind))
         raise HTTPException(code, reason) from e
-    return _read(row)
+    return _read(db, user.id)
 
 
 @router.post(
@@ -136,9 +140,7 @@ def connect_finish(
         502: {"description": "The mail server couldn't be reached (provider)."},
     },
 )
-def connect_password(
-    payload: ConnectPassword, db: DbSession, user: CurrentUser, client: Google
-) -> MailboxRead:
+def connect_password(payload: ConnectPassword, db: DbSession, user: CurrentUser) -> MailboxRead:
     """Connect iCloud or Yahoo with an app password, kept encrypted."""
     _require(payload.provider)
     if not _password_tries.allow(str(user.id), PASSWORD_TRIES_PER_HOUR, datetime.now(UTC)):
@@ -146,26 +148,25 @@ def connect_password(
             status.HTTP_429_TOO_MANY_REQUESTS, "Too many tries. Wait an hour, then try again."
         )
     try:
-        row = mailbox.connect_with_password(
+        mailbox.connect_with_password(
             db,
             settings,
             user,
             provider=payload.provider,
             email=payload.email,
             password=payload.password.get_secret_value(),
-            client=client,
         )
     except WrongPasswordError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_password") from e
     except MailboxError as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "provider") from e
-    return _read(row)
+    return _read(db, user.id)
 
 
-@router.delete("/mailbox", status_code=status.HTTP_204_NO_CONTENT)
-def disconnect(db: DbSession, user: CurrentUser, client: Google) -> None:
-    """Forget your mailbox. With Gmail, also give the permission back to Google."""
-    mailbox.disconnect(db, settings, user.id, client)
+@router.delete("/mailbox/{mailbox_id}", status_code=status.HTTP_204_NO_CONTENT)
+def disconnect(mailbox_id: int, db: DbSession, user: CurrentUser, client: Google) -> None:
+    """Forget one of your mailboxes. With Gmail, also give the permission back to Google."""
+    mailbox.disconnect(db, settings, user.id, mailbox_id, client)
 
 
 @router.get("/follow-ups", response_model=list[DueFollowUp])
@@ -181,8 +182,8 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     responses={
         **NO_PASS,
         409: {
-            "description": "No mailbox connected (not_connected), another one than confirmed "
-            "(mailbox_changed) or none named (a sentence for the user), no longer "
+            "description": "The mailbox they confirmed isn't connected (not_connected), "
+            "none was named (a sentence for the user), no longer "
             "due (not_due), or an earlier email to ask about first: reason "
             "(still_sending, maybe_sent, already_sent) and email_id."
         },
@@ -210,8 +211,6 @@ def send_email(
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, SENDING_NEEDS_A_PASS) from e
     except (mailbox.NotConnectedError, AccessLostError) as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_connected") from e
-    except mailbox.MailboxChangedError as e:
-        raise HTTPException(status.HTTP_409_CONFLICT, "mailbox_changed") from e
     except mailbox.OldPageError as e:
         raise HTTPException(
             status.HTTP_409_CONFLICT,

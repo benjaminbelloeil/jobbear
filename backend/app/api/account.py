@@ -71,7 +71,7 @@ def delete_my_account(
     A POST with a body, not DELETE: the typed email has to travel in the body (never in a
     URL, which ends up in logs), and some proxies drop the body of a DELETE.
     """
-    mailbox_key = mailbox.google_key(db, settings, user.id)
+    mailbox_keys = mailbox.google_keys(db, settings, user.id)
     try:
         delete_account(db, user, payload.confirm_email, provider)
     except ConfirmationMismatchError as e:
@@ -84,5 +84,5 @@ def delete_my_account(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Automatic renewal couldn't be stopped, so nothing was deleted. Try again.",
         ) from e
-    if mailbox_key is not None:
-        revoke(mailbox_key, google)
+    for key in mailbox_keys:
+        revoke(key, google)
