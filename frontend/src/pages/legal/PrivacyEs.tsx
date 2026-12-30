@@ -321,9 +321,9 @@ const SECTIONS: LegalSection[] = [
         <p>
           JobBear también guarda algunas cosas en el almacenamiento de tu navegador: tu sesión, si
           quieres mantenerla abierta, cómo entraste la última vez (con tu correo, si elegiste
-          mantener la sesión abierta), preferencias de diseño como la barra lateral contraída, qué
-          avisos cerraste y, hasta que cierres la pestaña, cuál de nuestros enlaces te trajo. Las
-          páginas de pago de Polar pueden usar sus propias cookies.
+          mantener la sesión abierta), preferencias de diseño como la barra lateral contraída, desde
+          qué correo escribes, qué avisos cerraste y, hasta que cierres la pestaña, cuál de nuestros
+          enlaces te trajo. Las páginas de pago de Polar pueden usar sus propias cookies.
         </p>
         <p>
           Si usas la extensión de JobBear para el navegador, lee una página cuando haces clic en

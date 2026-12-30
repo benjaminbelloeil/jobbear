@@ -16,11 +16,18 @@ import {
   mentionResume,
   outlookLink,
 } from '../../lib/emailDraft'
+import {
+  lastMailbox,
+  MAILBOX_NAMES,
+  type MailboxId,
+  rememberMailbox,
+} from '../../lib/mailboxChoice'
 import { emailIsOff } from '../../lib/passes'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
 import SendingOff from '../billing/SendingOff'
 import ConnectGmailButton from '../email/ConnectGmail'
+import MailboxPicker, { MailboxMark } from '../email/MailboxPicker'
 import Select from '../form/Select'
 import Icon from '../Icon'
 import Panel from '../Panel'
@@ -36,6 +43,13 @@ const FOUND_IN = {
   POSTING: 'From the job description. Check it before you send.',
   WEBSITE: 'From the company’s website. Check it before you send.',
 }
+
+/** A line of the email: no box of its own, it warms up while you type in it. */
+const ROW =
+  'border-b border-birch-200 px-4 transition duration-200 focus-within:bg-honey-50 focus-within:ring-1 focus-within:ring-honey-600 focus-within:ring-inset last:border-b-0'
+const ROW_LABEL = 'w-16 shrink-0 text-sm text-bark-500'
+const PLAIN =
+  'w-full min-w-0 bg-transparent text-sm text-bark placeholder:text-bark-500 focus:outline-hidden'
 
 /** Write to the company from here, and send it from your own mailbox. */
 export default function EmailCompanyPanel({ app }: { app: Application }) {
@@ -61,9 +75,13 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
     <div ref={panel} className="scroll-mt-24">
       <Panel
         title={`Email ${app.company?.name ?? 'the company'}`}
-        description="It goes out from your own mailbox, so replies come to you."
+        description={writing ? undefined : 'From your own mailbox, so replies come to you.'}
         actions={
-          !writing && (
+          writing ? (
+            <button type="button" onClick={close} aria-label="Close" className="btn-ghost">
+              <Icon name="x" size={18} />
+            </button>
+          ) : (
             <button
               ref={writeButton}
               type="button"
@@ -119,7 +137,11 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const mailbox = useMailbox().data
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
-  const from = locked ? undefined : mailbox?.email
+  const [box, setBox] = useState(lastMailbox)
+  const [choosing, setChoosing] = useState(box === undefined)
+  // Only Gmail can be sent from here. The others open a ready draft.
+  const gmail = locked ? undefined : mailbox?.email
+  const from = box === 'gmail' ? gmail : undefined
   const send = useSendEmail()
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
@@ -158,6 +180,14 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     setSending(false)
     setConfirming(false)
   }
+  const pick = (id: MailboxId) => {
+    rememberMailbox(id)
+    setBox(id)
+    setChoosing(false)
+    setConfirming(false)
+    // A draft opened in the mailbox from before says nothing about this one.
+    if (id !== box) setOpened(false)
+  }
   const keepAddress = () => {
     // Kept for the company, so the next email there doesn't ask again.
     if (draft.to && draft.to !== found && to.current?.validity.valid) saveContact.mutate(draft.to)
@@ -193,7 +223,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           : draft.to === found
             ? FOUND_IN[contact.data?.source ?? 'EMAIL']
             : draft.to
-              ? 'The address you typed. It’s kept for next time once you open your mailbox.'
+              ? 'The address you typed. It’s kept for next time.'
               : 'Type an address to write to.'
 
   if (outcome?.state === 'sent') {
@@ -205,48 +235,168 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           today.
         </p>
         <button type="button" onClick={onClose} className="btn-soft mt-3">
-          Close
+          Done
         </button>
       </div>
     )
   }
 
+  if (choosing || !box) {
+    return (
+      <MailboxPicker
+        current={box}
+        gmail={gmail ? 'Sends from JobBear' : 'Opens a ready draft'}
+        onPick={pick}
+      />
+    )
+  }
+
+  const draftLink = {
+    gmail: { href: gmailLink(draft), label: 'Open in Gmail' },
+    outlook: { href: outlookLink(draft), label: 'Open in Outlook' },
+    icloud: { href: mailAppLink(draft), label: 'Open in Mail' },
+    other: { href: mailAppLink(draft), label: 'Open in my mail app' },
+  }[box]
+  const newTab = box === 'gmail' || box === 'outlook'
+  // Gmail can go out from here, once it's connected and there is a pass.
+  const offer = box === 'gmail' && mailbox?.available && !from
+
   return (
     <div>
-      <label htmlFor={`${id}-to`} className="label">
-        To
-      </label>
-      <input
-        ref={to}
-        id={`${id}-to`}
-        type="email"
-        autoFocus
-        autoComplete="off"
-        maxLength={320}
-        value={typed.to ?? found ?? ''}
-        onChange={(event) => setTyped({ ...typed, to: event.target.value })}
-        aria-describedby={`${id}-hint`}
-        placeholder="name@company.com"
-        className="mt-1.5 field"
-      />
-      <p id={`${id}-hint`} role="status" className="mt-1.5 min-h-5 text-sm text-bark-500">
-        {hint}
-        {found && draft.to === found && contact.data?.page && (
-          <>
-            {' '}
-            <a
-              href={contact.data.page}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2 hover:text-bark"
-            >
-              See the page
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          </>
+      {/* One sheet, like an email, instead of a stack of boxes. */}
+      <div className="rounded-control border border-birch-300 bg-white">
+        <div className="flex min-h-13 items-center gap-3 border-b border-birch-200 py-1.5 pr-2 pl-4">
+          <MailboxMark id={box} />
+          <p className="min-w-0 flex-1 text-sm wrap-anywhere">
+            <span className="text-bark-500">From</span>{' '}
+            <span className="font-medium">
+              {from ?? (box === 'other' ? 'your mail app' : MAILBOX_NAMES[box])}
+            </span>
+          </p>
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => setChoosing(true)}
+            aria-label="Change mailbox"
+            className="btn-ghost disabled:opacity-50"
+          >
+            Change
+          </button>
+        </div>
+
+        <div className={ROW}>
+          <div className="flex items-baseline gap-3">
+            <label htmlFor={`${id}-to`} className={ROW_LABEL}>
+              To
+            </label>
+            <input
+              ref={to}
+              id={`${id}-to`}
+              type="email"
+              autoFocus
+              autoComplete="off"
+              maxLength={320}
+              value={typed.to ?? found ?? ''}
+              onChange={(event) => setTyped({ ...typed, to: event.target.value })}
+              aria-describedby={`${id}-hint`}
+              placeholder="name@company.com"
+              className={`${PLAIN} py-3 font-medium`}
+            />
+          </div>
+          <p
+            id={`${id}-hint`}
+            role="status"
+            className="-mt-1.5 pb-3 text-sm text-bark-500 empty:hidden sm:pl-19"
+          >
+            {hint}
+            {found && draft.to === found && contact.data?.page && (
+              <>
+                {' '}
+                <a
+                  href={contact.data.page}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-bark"
+                >
+                  See the page
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              </>
+            )}
+          </p>
+        </div>
+
+        <div className={`${ROW} flex items-baseline gap-3`}>
+          <label htmlFor={`${id}-subject`} className={ROW_LABEL}>
+            Subject
+          </label>
+          <input
+            id={`${id}-subject`}
+            maxLength={300}
+            value={draft.subject}
+            onChange={(event) => setTyped({ ...typed, subject: event.target.value })}
+            className={`${PLAIN} py-3 font-medium`}
+          />
+        </div>
+
+        <div className={ROW}>
+          <label htmlFor={`${id}-body`} className="sr-only">
+            Message
+          </label>
+          <AutoTextarea
+            id={`${id}-body`}
+            minRows={6}
+            maxLength={MAX_MESSAGE}
+            value={draft.body}
+            onChange={(event) => setTyped({ ...typed, body: event.target.value })}
+            className={`${PLAIN} block py-4 leading-relaxed`}
+          />
+        </div>
+
+        {(!resumes.data || versions.length > 0) && (
+          <div className="p-3">
+            {!resumes.data && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-sm text-bark-500">
+                <p role="status">
+                  {resumes.isError
+                    ? 'Couldn’t load your resumes, so none goes with this email.'
+                    : 'Loading your resumes…'}
+                </p>
+                {resumes.isError && (
+                  <button type="button" onClick={() => void resumes.refetch()} className="btn-soft">
+                    Try again
+                  </button>
+                )}
+              </div>
+            )}
+            {versions.length > 0 && (
+              <Select
+                id={`${id}-resume`}
+                label="Resume"
+                hideLabel
+                icon="file"
+                value={resume ? String(resume.id) : ''}
+                onChange={setPicked}
+                options={[
+                  { value: '', label: 'No resume' },
+                  ...versions.map((version) => ({
+                    value: String(version.id),
+                    label: version.name,
+                    hint:
+                      version.id === app.resume_id
+                        ? 'Sent with this application'
+                        : version.is_default
+                          ? 'Your default'
+                          : undefined,
+                  })),
+                ]}
+              />
+            )}
+          </div>
         )}
-      </p>
-      <div role="alert" className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+      </div>
+
+      <div role="alert" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
         {saveContact.isError && saveContact.variables === draft.to && (
           <>
             <p className="text-sm font-medium text-berry">
@@ -258,126 +408,105 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           </>
         )}
       </div>
-      <label htmlFor={`${id}-subject`} className="mt-3 block label">
-        Subject
-      </label>
-      <input
-        id={`${id}-subject`}
-        maxLength={300}
-        value={draft.subject}
-        onChange={(event) => setTyped({ ...typed, subject: event.target.value })}
-        className="mt-1.5 field"
-      />
-      <label htmlFor={`${id}-body`} className="mt-4 block label">
-        Message
-      </label>
-      <AutoTextarea
-        id={`${id}-body`}
-        minRows={6}
-        maxLength={MAX_MESSAGE}
-        value={draft.body}
-        onChange={(event) => setTyped({ ...typed, body: event.target.value })}
-        className="mt-1.5 field"
-      />
-
-      {!resumes.data && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-bark-500">
-          <p role="status">
-            {resumes.isError
-              ? 'Couldn’t load your resumes, so none will download with this email.'
-              : 'Loading your resumes… If you open your mailbox before they load, none will download.'}
-          </p>
-          {resumes.isError && (
-            <button type="button" onClick={() => void resumes.refetch()} className="btn-soft">
-              Try again
-            </button>
-          )}
-        </div>
-      )}
-      {versions.length > 0 && (
-        <div className="mt-4">
-          <Select
-            id={`${id}-resume`}
-            label="Resume"
-            icon="file"
-            value={resume ? String(resume.id) : ''}
-            onChange={setPicked}
-            options={[
-              { value: '', label: 'Don’t attach one' },
-              ...versions.map((version) => ({
-                value: String(version.id),
-                label: version.name,
-                hint:
-                  version.id === app.resume_id
-                    ? 'Sent with this application'
-                    : version.is_default
-                      ? 'Your default'
-                      : undefined,
-              })),
-            ]}
-          />
-          {resume && (
-            <p className="mt-1.5 text-sm text-bark-500">
-              {from
-                ? `${resume.file_name} goes with the email.`
-                : `${resume.file_name} downloads when you open your mailbox. Attach it there: JobBear can’t do that for you.`}
-            </p>
-          )}
-          <p role="alert" className="mt-1.5 text-sm font-medium text-berry empty:hidden">
-            {download.error
-              ? errorMessage(download.error, 'The resume didn’t download. Get it from Resumes.')
-              : ''}
-          </p>
-        </div>
-      )}
-
       {/* Outside the send controls: these still count when a pass ends and the controls go. */}
-      <p role="alert" className="mt-5 text-sm font-medium text-honey-800 empty:hidden">
+      <p role="alert" className="mt-4 text-sm font-medium text-honey-800 empty:hidden">
         {warning?.message}
       </p>
-      {from && (
-        <div className={warning ? 'mt-3' : 'mt-5'}>
-          {confirming ? (
-            <div role="group" aria-label="Confirm">
-              <p className="font-medium wrap-anywhere">
-                Send this to {draft.to} from {from}
-                {resume ? `, with ${resume.file_name}` : ', without a resume'}?
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  autoFocus
-                  aria-disabled={sending || undefined}
-                  onClick={() => void sendNow()}
-                  className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
-                >
-                  <Icon name="send" size={15} />
-                  {sending ? 'Sending…' : 'Yes, send it'}
-                </button>
-                {!sending && (
-                  <button type="button" onClick={() => setConfirming(false)} className="btn-soft">
-                    Go back
-                  </button>
-                )}
-              </div>
+
+      {confirming && from ? (
+        <div role="group" aria-label="Confirm" className="mt-5">
+          <p className="font-medium wrap-anywhere">
+            Send this to {draft.to}
+            {resume ? ` with ${resume.file_name}` : ' without a resume'}?
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              autoFocus
+              aria-disabled={sending || undefined}
+              onClick={() => void sendNow()}
+              className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+            >
+              <Icon name="send" size={15} />
+              {sending ? 'Sending…' : 'Yes, send it'}
+            </button>
+            {!sending && (
+              <button type="button" onClick={() => setConfirming(false)} className="btn-soft">
+                Go back
+              </button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {offer && (
+            <div className="mt-5">
+              {locked ? <SendingOff billing={locked} /> : <ConnectGmailButton />}
             </div>
-          ) : (
+          )}
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {from ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (to.current?.value && to.current.reportValidity() && draft.subject.trim()) {
+                    setOutcome(undefined)
+                    setConfirming(true)
+                  } else to.current?.focus()
+                }}
+                className="btn-primary"
+              >
+                <Icon name="send" size={15} />
+                Send
+              </button>
+            ) : (
+              <a
+                href={draftLink.href}
+                {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}
+                onClick={openMailbox}
+                className={offer ? 'btn-soft' : 'btn-primary'}
+              >
+                {draftLink.label}
+                {newTab && (
+                  <>
+                    <Icon name="external" size={15} />
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </>
+                )}
+              </a>
+            )}
             <button
               type="button"
               onClick={() => {
-                if (to.current?.value && to.current.reportValidity() && draft.subject.trim()) {
-                  setOutcome(undefined)
-                  setConfirming(true)
-                } else to.current?.focus()
+                void copy('message', draft.body)
+                written()
               }}
-              className="btn-primary"
+              className="btn-ghost"
             >
-              <Icon name="send" size={15} />
-              Send from {from}
+              <Icon name={copied ? 'check' : 'note'} size={15} />
+              {copied ? 'Copied' : 'Copy message'}
             </button>
+            <span role="status" className="sr-only">
+              {copied ? 'Message copied to the clipboard.' : ''}
+            </span>
+          </div>
+          {!from && (
+            <p className="mt-3 max-w-[65ch] text-sm text-bark-500 empty:hidden">
+              {[
+                box === 'icloud' && 'In Mail, check that From shows your iCloud address.',
+                resume && `${resume.file_name} downloads too. Attach it before you press Send.`,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </p>
           )}
-        </div>
+        </>
       )}
+      <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+        {download.error
+          ? errorMessage(download.error, 'The resume didn’t download. Get it from Resumes.')
+          : ''}
+      </p>
       <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
         {outcome?.state === 'failed' || outcome?.state === 'unclear'
           ? outcome.state === 'unclear' && !from
@@ -387,59 +516,6 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             ? 'An earlier version already went out. This one didn’t.'
             : ''}
       </p>
-      {mailbox?.available && !from && (
-        <div className="mt-5">
-          {locked ? <SendingOff billing={locked} /> : <ConnectGmailButton />}
-        </div>
-      )}
-
-      {mailbox?.available && (
-        <p className="mt-5 text-sm text-bark-500">Or finish it in your own mailbox:</p>
-      )}
-      <div className={`flex flex-wrap gap-2 ${mailbox?.available ? 'mt-2' : 'mt-5'}`}>
-        <a
-          href={gmailLink(draft)}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={openMailbox}
-          className={mailbox?.available ? 'btn-soft' : 'btn-primary'}
-        >
-          Open in Gmail
-          <Icon name="external" size={15} />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
-        <a
-          href={outlookLink(draft)}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={openMailbox}
-          className="btn-soft"
-        >
-          Open in Outlook
-          <Icon name="external" size={15} />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
-        <a href={mailAppLink(draft)} onClick={openMailbox} className="btn-soft">
-          Open in my mail app
-        </a>
-        <button
-          type="button"
-          onClick={() => {
-            void copy('message', draft.body)
-            written()
-          }}
-          className="btn-ghost"
-        >
-          <Icon name={copied ? 'check' : 'note'} size={15} />
-          {copied ? 'Copied' : 'Copy message'}
-        </button>
-        <button type="button" onClick={onClose} className="btn-ghost">
-          Close
-        </button>
-        <span role="status" className="sr-only">
-          {copied ? 'Message copied to the clipboard.' : ''}
-        </span>
-      </div>
 
       {/* Always here, so a screen reader notices when the question appears in it. */}
       <p
