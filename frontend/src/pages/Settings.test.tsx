@@ -94,6 +94,22 @@ describe('Settings', () => {
     )
   })
 
+  it('keeps a name you typed but haven’t saved while you move between tabs', async () => {
+    mockFetch({
+      'GET /billing': billing(),
+      'GET /preferences': { body: prefs },
+      'GET /account': {
+        body: { email: 'alex@example.com', name: 'Alex', created_at: '2026-12-17T09:00:00Z' },
+      },
+    })
+    renderWithProviders(<Settings />, { route: '/settings' })
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Alex Kim' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Tracking' }))
+    await screen.findByRole('slider', { name: 'Mark as ghosted after' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Account' }))
+    expect(await screen.findByLabelText('Name')).toHaveValue('Alex Kim')
+  })
+
   it('won’t save an empty goal', async () => {
     const fetchMock = mockFetch({ 'GET /billing': billing(), 'GET /preferences': { body: prefs } })
     renderWithProviders(<Settings />, { route: '/settings?tab=goals' })

@@ -40,3 +40,11 @@ test('people who already have an account can still sign in from the header', () 
   const header = screen.getByRole('navigation', { name: 'Site' })
   expect(within(header).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
 })
+
+test('sending follow-ups is listed in both passes', () => {
+  renderLanding()
+  for (const name of ['Hunt Pass', 'Season Pass']) {
+    const card = screen.getByRole('heading', { name }).closest('article')!
+    expect(within(card).getByText(/Send follow-ups from your own Gmail/)).toBeInTheDocument()
+  }
+})

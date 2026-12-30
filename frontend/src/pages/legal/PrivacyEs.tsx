@@ -250,6 +250,16 @@ const SECTIONS: LegalSection[] = [
           crear una cuenta aceptas que estas empresas reciban lo indicado, porque sin ello JobBear
           no puede funcionar. Solo compartimos datos con alguien más si la ley lo exige.
         </p>
+        <p>
+          <strong>Lo que recibimos de Google:</strong> el uso que JobBear hace de la información
+          recibida de las API de Google cumplirá la{' '}
+          <a href={LEGAL.googleUserData}>
+            Política de Datos del Usuario de los Servicios de API de Google
+          </a>
+          , incluidos los requisitos de Uso Limitado (Limited Use). Usamos tu conexión con Gmail
+          solo para enviar los correos que confirmas. Nunca vendemos lo que Google nos da, ni lo
+          usamos para anuncios o para entrenar IA.
+        </p>
       </>
     ),
   },
@@ -286,9 +296,9 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          En la aplicación, <Link to="/profile">Profile</Link> te permite descargar todo lo que hay
-          en tu cuenta en un archivo o eliminarla. También puedes dejar de reenviar correos,
-          bloquear a un remitente o desconectar tu Gmail cuando quieras.
+          En la aplicación, <Link to="/settings?tab=account">Settings</Link> te permite descargar
+          todo lo que hay en tu cuenta en un archivo o eliminarla. También puedes dejar de reenviar
+          correos, bloquear a un remitente o desconectar tu Gmail cuando quieras.
         </p>
         <p>
           Puedes pedirnos acceder a tus datos, rectificarlos, cancelarlos u oponerte a su uso
@@ -322,8 +332,9 @@ const SECTIONS: LegalSection[] = [
           JobBear también guarda algunas cosas en el almacenamiento de tu navegador: tu sesión, si
           quieres mantenerla abierta, cómo entraste la última vez (con tu correo, si elegiste
           mantener la sesión abierta), preferencias de diseño como la barra lateral contraída, qué
-          avisos cerraste y, hasta que cierres la pestaña, cuál de nuestros enlaces te trajo. Las
-          páginas de pago de Polar pueden usar sus propias cookies.
+          proveedor de correo eliges para escribir, qué avisos cerraste y, hasta que cierres la
+          pestaña, cuál de nuestros enlaces te trajo. Las páginas de pago de Polar pueden usar sus
+          propias cookies.
         </p>
         <p>
           Si usas la extensión de JobBear para el navegador, lee una página cuando haces clic en
@@ -378,6 +389,7 @@ export default function PrivacyEs() {
     <LegalPage
       lang="es"
       title="Aviso de privacidad"
+      updated={LEGAL.privacyUpdated}
       summary={
         <>
           <p>

@@ -1,7 +1,10 @@
 import { useState } from 'react'
 
+import { useBilling } from '../../hooks/useBilling'
 import { useDisconnectMailbox, useMailbox } from '../../hooks/useMailbox'
 import { errorMessage } from '../../lib/apiErrors'
+import { emailIsOff } from '../../lib/passes'
+import SendingOff from '../billing/SendingOff'
 import Panel from '../Panel'
 import ErrorPanel from '../states/ErrorPanel'
 import ConnectGmailButton from './ConnectGmail'
@@ -10,6 +13,8 @@ import ConnectGmailButton from './ConnectGmail'
 export default function MailboxPanel() {
   const query = useMailbox()
   const mailbox = query.data
+  const billing = useBilling().data
+  const locked = emailIsOff(billing) ? billing : undefined
   const disconnect = useDisconnectMailbox()
   const [asking, setAsking] = useState(false)
   if (query.isError && !mailbox) {
@@ -30,13 +35,19 @@ export default function MailboxPanel() {
       icon="send"
       description="Write to companies from JobBear. Replies go to your own inbox."
     >
+      {locked && (
+        <div className={mailbox.email ? 'mb-5' : ''}>
+          <SendingOff billing={locked} />
+        </div>
+      )}
       {!mailbox.email ? (
-        <ConnectGmailButton />
+        !locked && <ConnectGmailButton />
       ) : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <p className="min-w-0 flex-1 basis-60 text-sm text-bark-700">
-            You send from <strong className="wrap-anywhere text-bark">{mailbox.email}</strong>.
-            JobBear can’t read this mailbox.
+            {locked ? 'Still connected:' : 'You send from'}{' '}
+            <strong className="wrap-anywhere text-bark">{mailbox.email}</strong>. JobBear can’t read
+            this mailbox.
           </p>
           {asking ? (
             <div role="group" aria-label="Disconnect Gmail" className="flex flex-wrap gap-2">

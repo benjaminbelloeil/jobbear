@@ -23,7 +23,7 @@ export default function PassOptions({ billing }: { billing: Billing }) {
     <section aria-labelledby="buy-title" className="panel">
       <div className="p-5 pb-0 sm:p-6 sm:pb-0">
         <h2 id="buy-title" className="text-lg font-bold tracking-tight">
-          Let JobBear read your email
+          Let JobBear read your email and send your follow-ups
         </h2>
         <p className="mt-0.5 max-w-[65ch] text-sm text-bark-500">
           Tracking by hand stays free. A pass is one payment, and it ends on its own.{' '}

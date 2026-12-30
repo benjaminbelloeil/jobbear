@@ -23,6 +23,13 @@ const ROWS: [icon: IconName, moment: string, board: string, sheet: string, bear:
     'It reads the email and updates the status for you',
   ],
   [
+    'send',
+    'Following up',
+    'Up to you to find the address and write',
+    'You keep the dates, then write each email yourself',
+    'Written for you when it’s due. With a pass, sent from your own Gmail once you confirm',
+  ],
+  [
     'clock',
     'Seeing what happened',
     'Usually just “Applied”, with little after that',

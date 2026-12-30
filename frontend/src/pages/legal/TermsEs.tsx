@@ -56,7 +56,7 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li>
           Con una cuenta gratis puedes registrar tus postulaciones a mano, sin límite de tiempo.
-          Para que JobBear lea tu correo necesitas un pase.
+          Para que JobBear lea tu correo, o envíe correos desde tu propio Gmail, necesitas un pase.
         </li>
         <li>
           Puedes probarlo gratis durante 7 días, una sola vez. Los días empiezan cuando presionas el
@@ -72,12 +72,13 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>Un pase termina solo, a menos que actives la renovación automática.</li>
         <li>
-          Cuando termina tu prueba o tu pase, JobBear deja de leer tu correo. Conservas tus datos y
-          puedes seguir registrando a mano.
+          Cuando ya no tienes una prueba ni un pase activos, JobBear deja de leer tu correo y de
+          enviar desde tu Gmail. Conservas tus datos y puedes seguir registrando a mano.
         </li>
         <li>
-          Puedes pausar un Season Pass dos veces. Mientras está en pausa, JobBear no lee tu correo y
-          tus días no corren. Para pausarlo, la renovación automática debe estar desactivada.
+          Puedes pausar un Season Pass dos veces. Mientras está en pausa, JobBear no lee ni envía
+          correos y tus días no corren. Para pausarlo, la renovación automática debe estar
+          desactivada.
         </li>
         <li>
           Polar es el vendedor. Muestra el precio y los impuestos antes de que pagues, cobra y envía
@@ -202,9 +203,9 @@ const SECTIONS: LegalSection[] = [
     title: 'Si te vas',
     body: (
       <p>
-        Puedes eliminar tu cuenta cuando quieras en <Link to="/profile">Profile</Link>. Es
-        inmediato, detiene la renovación automática y no se puede deshacer. Los días no usados no se
-        reembolsan automáticamente, así que pide antes el reembolso si te corresponde.
+        Puedes eliminar tu cuenta cuando quieras en <Link to="/settings?tab=account">Settings</Link>
+        . Es inmediato, detiene la renovación automática y no se puede deshacer. Los días no usados
+        no se reembolsan automáticamente, así que pide antes el reembolso si te corresponde.
       </p>
     ),
   },
@@ -263,6 +264,7 @@ export default function TermsEs() {
     <LegalPage
       lang="es"
       title="Términos del servicio"
+      updated={LEGAL.termsUpdated}
       summary={
         <>
           <p>

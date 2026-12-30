@@ -252,6 +252,13 @@ const SECTIONS: LegalSection[] = [
           making an account you accept that these companies get what’s listed, because JobBear can’t
           run without it. We share data with anyone else only if the law requires it.
         </p>
+        <p>
+          <strong>What we get from Google:</strong> JobBear’s use of information received from
+          Google APIs will adhere to the{' '}
+          <a href={LEGAL.googleUserData}>Google API Services User Data Policy</a>, including the
+          Limited Use requirements. We use your Gmail connection only to send the emails you
+          confirm. We never sell what Google gives us, or use it for ads or to train AI.
+        </p>
       </>
     ),
   },
@@ -288,9 +295,9 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          In the app, <Link to="/profile">Profile</Link> lets you download everything in your
-          account as one file, or delete your account. You can also stop forwarding, block a sender
-          or disconnect your Gmail at any time.
+          In the app, <Link to="/settings?tab=account">Settings</Link> lets you download everything
+          in your account as one file, or delete your account. You can also stop forwarding, block a
+          sender or disconnect your Gmail at any time.
         </p>
         <p>
           You can ask us for a copy of your data, to correct it, to delete it, or to stop using it
@@ -323,9 +330,9 @@ const SECTIONS: LegalSection[] = [
         <p>
           JobBear also keeps a few things in your browser’s own storage: your sign-in, whether to
           keep you signed in, how you last signed in (with your email address if you chose to stay
-          signed in), layout choices such as a collapsed sidebar, which notices you closed, and,
-          until you close the tab, which of our links brought you. Polar’s checkout pages may set
-          their own cookies.
+          signed in), layout choices such as a collapsed sidebar, which email provider you write
+          from, which notices you closed, and, until you close the tab, which of our links brought
+          you. Polar’s checkout pages may set their own cookies.
         </p>
         <p>
           If you use the JobBear browser extension, it reads a page when you click it: the job’s
@@ -377,6 +384,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="Privacy policy"
+      updated={LEGAL.privacyUpdated}
       summary={
         <>
           <p>

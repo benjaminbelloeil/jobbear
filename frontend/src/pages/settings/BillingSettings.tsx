@@ -73,13 +73,13 @@ function Access({ billing }: { billing: Billing }) {
         }
       : {
           title: 'Free plan',
-          body: 'Track applications by hand for as long as you like. JobBear reads your job email again as soon as you have a pass.',
+          body: 'Track applications by hand for as long as you like. With a pass, JobBear reads your job email and sends your follow-ups from your own Gmail.',
         },
     trial: {
       title: `Free trial: ${plural(left, 'day')} left`,
       body: renewing
         ? `Your first pass starts ${until}.`
-        : `JobBear reads your email until ${until}. After that you’re on the free plan and track by hand.`,
+        : `JobBear reads your email and sends your follow-ups until ${until}. After that you’re on the free plan and track by hand.`,
     },
     pass: {
       title: `${name}: ${plural(left, 'day')} left`,
@@ -91,7 +91,7 @@ function Access({ billing }: { billing: Billing }) {
     },
     paused: {
       title: `${name} paused: ${plural(left, 'day')} kept`,
-      body: `Paused ${formatDate(billing.paused_at ?? billing.access_until)}. Your days don’t run and JobBear isn’t reading your email. You can still track by hand.`,
+      body: `Paused ${formatDate(billing.paused_at ?? billing.access_until)}. Your days don’t run and JobBear isn’t reading or sending email. You can still track by hand.`,
     },
   }[billing.state]
 

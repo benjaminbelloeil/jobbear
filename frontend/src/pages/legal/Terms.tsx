@@ -56,7 +56,7 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li>
           A free account can track applications by hand, with no time limit. Having JobBear read
-          your email needs a pass.
+          your email, or send email from your own Gmail, needs a pass.
         </li>
         <li>
           You can try that free for 7 days, once. The days start when you press the button, and no
@@ -72,12 +72,12 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>A pass ends on its own, unless you turn on automatic renewal.</li>
         <li>
-          When your trial or pass ends, JobBear stops reading your email. You keep your data and can
-          go on tracking by hand.
+          Once you have no active trial or pass, JobBear stops reading your email and sending from
+          your Gmail. You keep your data and can go on tracking by hand.
         </li>
         <li>
-          You can pause a Season Pass twice. While it’s paused, JobBear doesn’t read your email and
-          your days don’t run. To pause, automatic renewal must be off.
+          You can pause a Season Pass twice. While it’s paused, JobBear doesn’t read or send email
+          and your days don’t run. To pause, automatic renewal must be off.
         </li>
         <li>
           Polar is the seller. It shows the price and any tax before you pay, takes the payment and
@@ -199,9 +199,9 @@ const SECTIONS: LegalSection[] = [
     title: 'Leaving',
     body: (
       <p>
-        You can delete your account at any time in <Link to="/profile">Profile</Link>. It takes
-        effect right away, stops automatic renewal and can’t be undone. Unused days aren’t refunded
-        automatically, so ask for a refund first if you’re owed one.
+        You can delete your account at any time in <Link to="/settings?tab=account">Settings</Link>.
+        It takes effect right away, stops automatic renewal and can’t be undone. Unused days aren’t
+        refunded automatically, so ask for a refund first if you’re owed one.
       </p>
     ),
   },
@@ -259,6 +259,7 @@ export default function Terms() {
   return (
     <LegalPage
       title="Terms of service"
+      updated={LEGAL.termsUpdated}
       summary={
         <>
           <p>

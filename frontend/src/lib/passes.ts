@@ -41,7 +41,11 @@ export const PASSES: readonly {
     name: 'Hunt Pass',
     days: 30,
     blurb: 'For a short, focused search.',
-    perks: ['JobBear reads your job email', 'Updates and adds applications for you'],
+    perks: [
+      'JobBear reads your job email',
+      'Updates and adds applications for you',
+      'Send follow-ups from your own Gmail, without leaving JobBear',
+    ],
     featured: false,
   },
   {
@@ -82,7 +86,10 @@ export function livePasses(billing: Billing, now = Date.now()): PassPurchase[] {
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
 }
 
-/** Is JobBear not reading this account's email? Unknown (still loading) counts as no. */
+/**
+ * Is JobBear not reading this account's email, nor sending from its Gmail? Unknown (still
+ * loading) counts as no: the API refuses anyway.
+ */
 export const emailIsOff = (billing: Billing | undefined) =>
   billing?.state === 'free' || billing?.state === 'paused'
 

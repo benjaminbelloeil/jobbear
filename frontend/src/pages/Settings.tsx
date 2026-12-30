@@ -7,9 +7,15 @@ import Tabs, { TabPanel, type TabItem } from '../components/Tabs'
 import { SettingsTabSkeleton } from '../components/states/skeletons'
 import { useIsHosted } from '../hooks/useBilling'
 import { usePreferences, useUpdatePreferences } from '../hooks/usePreferences'
-import { type Draftable, pendingChanges, SettingsDraftContext } from './settings/draft'
+import {
+  type Draftable,
+  NameDraftContext,
+  pendingChanges,
+  SettingsDraftContext,
+} from './settings/draft'
 
 // Each tab is its own chunk, loaded when it's first opened.
+const AccountSettings = lazy(() => import('./settings/AccountSettings'))
 const BillingSettings = lazy(() => import('./settings/BillingSettings'))
 const EmailSettings = lazy(() => import('./settings/EmailSettings'))
 const GoalSettings = lazy(() => import('./settings/GoalSettings'))
@@ -22,6 +28,7 @@ const TrackingSettings = lazy(() => import('./settings/TrackingSettings'))
 // the sidebar's "Edit goals" link lands on the right one. Every control on every tab saves:
 // a setting without an endpoint doesn't get a control.
 const TABS = [
+  { id: 'account', label: 'Account', icon: 'user' },
   { id: 'email', label: 'Email', icon: 'mail' },
   { id: 'goals', label: 'Goals', icon: 'target' },
   { id: 'tracking', label: 'Tracking', icon: 'activity' },
@@ -33,6 +40,7 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id']
 
 const VIEWS: Record<TabId, ComponentType> = {
+  account: AccountSettings,
   email: EmailSettings,
   goals: GoalSettings,
   tracking: TrackingSettings,
@@ -48,13 +56,14 @@ export default function Settings() {
   // Status is about the server (database, AI key, scheduler) and its fixes are commands to
   // run on it: useful to whoever runs it, noise to a customer.
   const tabs = TABS.filter((tab) => tab.id !== 'status' || isOperator)
-  const tab = tabs.find(({ id }) => id === params.get('tab'))?.id ?? 'email'
+  const tab = tabs.find(({ id }) => id === params.get('tab'))?.id ?? 'account'
   const setTab = (id: TabId) => setParams({ tab: id }, { replace: true })
   const View = VIEWS[tab]
 
   const saved = usePreferences().data
   const update = useUpdatePreferences()
   const [draft, setDraft] = useState<Partial<Draftable>>({})
+  const nameDraft = useState<string>()
   const [invalid, setInvalid] = useState(false)
   const changes = pendingChanges(draft, saved)
   const changed = Object.keys(changes).length > 0
@@ -82,7 +91,7 @@ export default function Settings() {
     <SettingsDraftContext value={context}>
       <PageHeader
         title="Settings"
-        description="Your email, your goals, and how JobBear keeps score."
+        description="Your account, your email, and how JobBear keeps score."
       />
       {/* Stays at the top while the tab scrolls (under the app bar on phones), so Save is
           always within reach. */}
@@ -125,7 +134,9 @@ export default function Settings() {
       </div>
       <TabPanel key={tab} id={tab} className="mt-6">
         <Suspense fallback={<SettingsTabSkeleton tab={tab} />}>
-          <View />
+          <NameDraftContext value={nameDraft}>
+            <View />
+          </NameDraftContext>
         </Suspense>
       </TabPanel>
     </SettingsDraftContext>

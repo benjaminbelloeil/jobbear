@@ -108,7 +108,7 @@ export default function PrivacySettings() {
             Download everything as one file, or delete your account and all of it. Deleting is
             immediate and can’t be undone.
           </p>
-          <Link to="/profile#data" className="btn-honey mt-4">
+          <Link to="/settings?tab=account#data" className="btn-honey mt-4">
             <Icon name="download" size={15} />
             Export or delete
           </Link>

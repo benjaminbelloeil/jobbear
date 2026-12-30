@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 
 import OnboardingGate from './auth/OnboardingGate'
 import RequireAuth from './auth/RequireAuth'
@@ -24,7 +24,6 @@ import {
   NewApplication,
   Privacy,
   PrivacyEs,
-  Profile,
   Resumes,
   SearchReport,
   Settings,
@@ -90,7 +89,8 @@ function AppRoutes() {
               {/* Google sends people back here (backend: services/mailbox.py). */}
               <Route path="/auth/gmail" element={<ConnectGmail />} />
               <Route path="/calendar" element={<Calendar />} />
-              <Route path="/profile" element={<Profile />} />
+              {/* Profile moved into Settings; old links and bookmarks still land on it. */}
+              <Route path="/profile" element={<ProfileMoved />} />
               <Route path="/resumes" element={<Resumes />} />
               <Route path="/report" element={<SearchReport />} />
               <Route path="/extension" element={<Extension />} />
@@ -105,6 +105,10 @@ function AppRoutes() {
       </Suspense>
     </ErrorBoundary>
   )
+}
+
+function ProfileMoved() {
+  return <Navigate to={`/settings?tab=account${useLocation().hash}`} replace />
 }
 
 export default function App() {
