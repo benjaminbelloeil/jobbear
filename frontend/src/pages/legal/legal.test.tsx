@@ -36,6 +36,15 @@ describe('Privacy policy', () => {
     expect(screen.queryByText(oldClaim)).toBeNull()
   })
 
+  it.each([
+    ['English', Privacy, /Limited Use requirements/],
+    ['Spanish', PrivacyEs, /Uso Limitado \(Limited Use\)/],
+  ])('says in %s that it follows Google’s data policy', (_language, Page, statement) => {
+    renderWithProviders(<Page />)
+    const paragraph = screen.getByText(statement, { selector: 'p' })
+    expect(within(paragraph).getByRole('link')).toHaveAttribute('href', LEGAL.googleUserData)
+  })
+
   it('says how to export or delete your data', () => {
     renderWithProviders(<Privacy />, { route: '/privacy' })
     expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile')

@@ -250,6 +250,16 @@ const SECTIONS: LegalSection[] = [
           crear una cuenta aceptas que estas empresas reciban lo indicado, porque sin ello JobBear
           no puede funcionar. Solo compartimos datos con alguien más si la ley lo exige.
         </p>
+        <p>
+          <strong>Lo que recibimos de Google:</strong> el uso que JobBear hace de la información
+          recibida de las API de Google cumplirá la{' '}
+          <a href={LEGAL.googleUserData}>
+            Política de Datos del Usuario de los Servicios de API de Google
+          </a>
+          , incluidos los requisitos de Uso Limitado (Limited Use). Usamos tu conexión con Gmail
+          solo para enviar los correos que confirmas. Nunca vendemos lo que Google nos da, ni lo
+          usamos para anuncios o para entrenar IA.
+        </p>
       </>
     ),
   },
