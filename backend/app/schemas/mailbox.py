@@ -1,17 +1,24 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, SecretStr, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StringConstraints
 
 from app.models.mailbox import MailProvider
 from app.schemas.application import ApplicationRead, ContactRead
 
 
+class ConnectedMailbox(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    provider: MailProvider
+    email: str
+
+
 class MailboxRead(BaseModel):
-    """What this server can send from, and the mailbox this user connected."""
+    """What this server can send from, and the mailboxes this user connected, oldest first."""
 
     providers: list[MailProvider]
-    provider: MailProvider | None
-    email: str | None
+    mailboxes: list[ConnectedMailbox]
 
 
 class ConnectWith(BaseModel):
@@ -70,7 +77,7 @@ class SendEmailRequest(BaseModel):
     follow_up: bool = False
     # The user was told that this earlier email went out, or may have, and wants a new one too.
     after_email: int | None = None
-    # The mailbox the page named when they confirmed. Refused if another one is connected by now.
+    # The mailbox the page named when they confirmed. Refused if it isn't connected anymore.
     # None: a page from before this was sent. Refused too, with a sentence that page can show.
     mailbox: SendFrom | None = None
 

@@ -140,7 +140,7 @@ def send(client: TestClient, application: Application, **changes: Any) -> httpx.
 
 
 def test_off_without_its_settings(client: TestClient, application: Application) -> None:
-    assert client.get("/mailbox").json() == {"providers": [], "provider": None, "email": None}
+    assert client.get("/mailbox").json() == {"providers": [], "mailboxes": []}
     assert client.post("/mailbox/connect/start").status_code == 404
     assert send(client, application).status_code == 404
 
@@ -153,15 +153,14 @@ def test_connects_with_permission_to_send_and_nothing_else(
     assert query["scope"] == [f"openid email {SEND_SCOPE}"]
     assert query["redirect_uri"] == ["https://app.example/auth/gmail"]
 
-    assert connect(client, google).json() == {
+    shown = connect(client, google).json()
+    row = db_session.scalars(select(MailboxConnection)).one()
+    assert shown == {
         "providers": ["gmail"],
-        "provider": "gmail",
-        "email": "sam@gmail.example",
+        "mailboxes": [{"id": row.id, "provider": "gmail", "email": "sam@gmail.example"}],
     }
-    assert client.get("/mailbox").json()["email"] == "sam@gmail.example"
+    assert client.get("/mailbox").json() == shown
 
-    row = db_session.get(MailboxConnection, user.id)
-    assert row is not None
     assert b"lasting-key" not in row.refresh_token
     exported = export_data(db_session, user, datetime.now(UTC))
     assert "lasting-key" not in json.dumps(exported, default=str)
@@ -184,18 +183,59 @@ def test_says_so_when_sending_was_not_allowed(client: TestClient, google: FakeGo
     google.scope = "openid email"
     refused = connect(client, google)
     assert (refused.status_code, refused.json()["detail"]) == (403, "permission")
-    assert client.get("/mailbox").json()["email"] is None
+    assert client.get("/mailbox").json()["mailboxes"] == []
 
 
 def test_disconnecting_gives_the_permission_back(client: TestClient, google: FakeGoogle) -> None:
-    connect(client, google)
-    assert client.delete("/mailbox").status_code == 204
+    mine = connect(client, google).json()["mailboxes"][0]["id"]
+    assert client.delete(f"/mailbox/{mine}").status_code == 204
     assert google.revoked == ["lasting-key"]
-    assert client.get("/mailbox").json()["email"] is None
-    assert client.delete("/mailbox").status_code == 204
+    assert client.get("/mailbox").json()["mailboxes"] == []
+    assert client.delete(f"/mailbox/{mine}").status_code == 204
+    assert google.revoked == ["lasting-key"]
+
+
+def test_connecting_the_same_mailbox_again_keeps_one(
+    client: TestClient, google: FakeGoogle
+) -> None:
+    first = connect(client, google).json()
+    assert connect(client, google).json() == first
+    # Giving the old key back would take back the new permission too.
+    assert google.revoked == []
+
+
+def test_only_your_own_mailbox_can_be_disconnected(
+    client: TestClient, google: FakeGoogle, db_session: Session
+) -> None:
+    other = User(email="other@example.com")
+    db_session.add(other)
+    db_session.flush()
+    key = Fernet(settings.mailbox_encryption_key).encrypt(b"their-key")
+    theirs = MailboxConnection(user_id=other.id, email="other@gmail.example", refresh_token=key)
+    db_session.add(theirs)
+    db_session.commit()
+    assert client.delete(f"/mailbox/{theirs.id}").status_code == 204
+    assert google.revoked == []
+    assert db_session.scalars(select(MailboxConnection)).all() == [theirs]
+    assert client.get("/mailbox").json()["mailboxes"] == []
 
 
 # --- Sending ---
+
+
+def test_nothing_is_sent_to_an_address_that_can_not_receive_it(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    monkeypatch.setattr("app.services.mailbox.can_receive", lambda _address: False)
+    response = send(client, application, to="jobs@nimbus.exmaple")
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("nimbus.exmaple doesn’t take email.")
+    assert db_session.scalars(select(SentEmail)).all() == []
 
 
 def test_sends_with_the_resume_and_starts_the_wait_again(
@@ -292,7 +332,7 @@ def test_a_permission_taken_back_asks_to_connect_again(
     google.refresh = httpx.Response(400, json={"error": "invalid_grant"})
     refused = send(client, application)
     assert (refused.status_code, refused.json()["detail"]) == (409, "not_connected")
-    assert client.get("/mailbox").json()["email"] is None
+    assert client.get("/mailbox").json()["mailboxes"] == []
     assert google.sent == []
 
 
@@ -334,7 +374,7 @@ def test_a_page_from_before_an_update_has_to_be_reloaded(
     client: TestClient, google: FakeGoogle, application: Application
 ) -> None:
     connect(client, google)
-    # It may have shown another Gmail address than the one connected now.
+    # It didn't say which mailbox the email would go out from.
     refused = send(client, application, mailbox=None)
     assert refused.status_code == 409
     assert "Reload this page" in refused.json()["detail"]
@@ -485,7 +525,7 @@ def test_connecting_again_during_a_failed_send_keeps_the_new_connection(
 
     google.on_send = answer
     assert send(client, application).json()["detail"] == "not_connected"
-    assert client.get("/mailbox").json()["email"] is not None
+    assert len(client.get("/mailbox").json()["mailboxes"]) == 1
 
 
 def test_a_next_step_chosen_during_the_send_is_kept(
@@ -661,7 +701,7 @@ def test_sending_is_part_of_a_pass(
     monkeypatch: pytest.MonkeyPatch,
     access: str,
 ) -> None:
-    connect(client, google)  # before the pass ended
+    mine = connect(client, google).json()["mailboxes"][0]["id"]  # before the pass ended
     monkeypatch.setattr(settings, "billing_enabled", True)
     monkeypatch.setattr(settings, "admin_email", "owner@example.com")
     now = datetime.now(UTC)
@@ -683,7 +723,7 @@ def test_sending_is_part_of_a_pass(
     else:
         assert tried.json() == {"state": "SENT"}
         assert again.status_code == 200
-    assert client.delete("/mailbox").status_code == 204
+    assert client.delete(f"/mailbox/{mine}").status_code == 204
 
 
 def test_what_happened_can_still_be_read_after_the_pass_ended(

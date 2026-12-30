@@ -60,17 +60,6 @@ def save_posting(application: Application, now: datetime) -> None:
         _keep(application, *found, now)
 
 
-def find_and_save(application: Application, now: datetime) -> bool:
-    """Look for the job on the company's own board and keep its text. No commit.
-
-    True if it was found. The link goes with it, so the user can check it is their job.
-    """
-    found = _search(application)
-    if found:
-        _keep(application, *found, now)
-    return found is not None
-
-
 def find_missing(db: Session, now: datetime) -> int:
     """Look again for the descriptions still missing. Returns how many were found.
 

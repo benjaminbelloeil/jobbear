@@ -4,8 +4,8 @@ In this order, the surest first (find_contact):
     1. someone at the company who wrote about it (contact_address);
     2. the address the user typed for the company;
     3. a hiring address written in the saved job posting;
-    4. one on the company's website (integrations.company_site). Searching it takes seconds, so
-       it is a request of its own and the result is kept on the company.
+    4. one that JobBear found on the company's website, back when it searched them. It no longer
+       does: of 36 real companies, only 5 had an address there that a program could find.
 
 None is ever guessed. A wrong address is worse than none (the user can type one), so one from an
 email counts only if:
@@ -19,20 +19,18 @@ there. The sender can write anything in it, so the same rules apply.
 """
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.integrations.company_site import (
-    SiteRefusedError,
+from app.integrations.email_parsing import email_address
+from app.integrations.mail_addresses import (
     addresses_in,
     automatic_mailbox,
-    find_address,
+    can_receive,
     hiring_address,
     site_host,
 )
-from app.integrations.email_parsing import email_address
 from app.integrations.matching import (
     ASSESSMENT_SITES,
     FREE_MAIL,
@@ -44,8 +42,14 @@ from app.models import Application, Company
 from app.schemas.application import ContactRead, ContactSource
 from app.services.email_applications import at_saved_domain, known_sender, vouched_for
 
-# A website without an address may get one, but not today.
-SEARCH_AGAIN_AFTER = timedelta(days=30)
+
+class UndeliverableError(Exception):
+    """The address's domain takes no email."""
+
+    def __init__(self, address: str) -> None:
+        super().__init__()
+        domain = address.rpartition("@")[2]
+        self.message = f"{domain} doesn’t take email. Check the address for a typo."
 
 
 def _read_by_someone(header: str) -> bool:
@@ -99,14 +103,7 @@ def _site_of(website: str | None, domain: str | None) -> str | None:
     return None
 
 
-def _searched_lately(company: Company, now: datetime) -> bool:
-    return (
-        company.contact_searched_at is not None
-        and now - company.contact_searched_at < SEARCH_AGAIN_AFTER
-    )
-
-
-def find_contact(application: Application, now: datetime | None = None) -> ContactRead:
+def find_contact(application: Application) -> ContactRead:
     """The best address known already. Opens nothing."""
     company = application.company
     if address := contact_address(application):
@@ -119,40 +116,7 @@ def find_contact(application: Application, now: datetime | None = None) -> Conta
         return ContactRead(
             address=company.contact_email, source=ContactSource.WEBSITE, page=company.contact_page
         )
-    return ContactRead(
-        address=None,
-        can_search=_website(company) is not None
-        and not _searched_lately(company, now or datetime.now(UTC)),
-    )
-
-
-def search_website(db: Session, application: Application) -> ContactRead:
-    """Look for an address on the company's website, unless one is known or it was just done."""
-    known = find_contact(application)
-    company = application.company
-    website = _website(company)
-    if not known.can_search or website is None:
-        return known
-    # The search takes seconds: give the connection back, so a few slow websites can't use up
-    # the database's connections.
-    company_id, application_id = company.id, application.id
-    db.commit()
-    try:
-        found = find_address(website)
-    except SiteRefusedError:
-        found = None
-    fresh = db.get(Company, company_id, with_for_update=True, populate_existing=True)
-    if fresh is None:  # deleted meanwhile
-        return ContactRead(address=None)
-    if _website(fresh) == website:  # else the user corrected it, and this is the old one's
-        fresh.contact_searched_at = datetime.now(UTC)
-        if found is not None and fresh.contact_email is None:  # they may have typed one meanwhile
-            fresh.contact_email, fresh.contact_page = found.address, found.page[:1000]
-    db.commit()
-    # Read again: meanwhile the application may have moved to another company, or be gone.
-    db.expire(application)
-    current = db.get(Application, application_id)
-    return find_contact(current) if current else ContactRead(address=None)
+    return ContactRead(address=None)
 
 
 def forget_old_website(company: Company, changes: Mapping[str, Any]) -> None:
@@ -164,13 +128,17 @@ def forget_old_website(company: Company, changes: Mapping[str, Any]) -> None:
     domain = changes.get("domain", company.domain)
     if _site_of(website, domain) == _website(company):  # maybe written another way
         return
-    company.contact_searched_at = None
     if company.contact_page is not None:
         company.contact_email = company.contact_page = None
 
 
 def save_contact(db: Session, application: Application, address: str) -> ContactRead:
-    """Keep the address the user typed, for every application at this company."""
+    """Keep the address the user typed, for every application at this company.
+
+    Raises UndeliverableError if nothing sent there can arrive.
+    """
+    if not can_receive(address):
+        raise UndeliverableError(address)
     # Locked and read again: a website search may be saving what it found right now.
     company = db.get_one(
         Company, application.company_id, with_for_update=True, populate_existing=True

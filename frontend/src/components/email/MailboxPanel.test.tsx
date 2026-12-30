@@ -18,8 +18,7 @@ it('says so when it doesn’t load, and tries again', async () => {
     if (!offline)
       return Promise.resolve({
         providers: ['gmail'],
-        provider: 'gmail',
-        email: 'sam@gmail.example',
+        mailboxes: [{ id: 1, provider: 'gmail', email: 'sam@gmail.example' }],
       })
     offline = false
     return Promise.reject(new Error('offline'))
@@ -43,7 +42,7 @@ it('offers a pass when it ended before connecting', async () => {
     Promise.resolve(
       path === '/billing'
         ? { state, can_start_trial: false }
-        : { providers: ['gmail'], provider: null, email: null },
+        : { providers: ['gmail'], mailboxes: [] },
     ),
   )
   vi.spyOn(api, 'post').mockImplementation(() => {

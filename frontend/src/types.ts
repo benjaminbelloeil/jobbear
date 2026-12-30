@@ -173,7 +173,7 @@ export interface TokenResponse {
 /** One of an application's emails. Its text comes from GET /emails/{id}/body. */
 export type ApplicationEmail = Pick<
   Email,
-  'id' | 'sender' | 'subject' | 'snippet' | 'received_at' | 'classification'
+  'id' | 'message_id' | 'sender' | 'subject' | 'snippet' | 'received_at' | 'classification'
 >
 
 export interface Email {
@@ -463,19 +463,23 @@ export interface ApplicationContact {
   source: 'EMAIL' | 'SAVED' | 'POSTING' | 'WEBSITE' | null
   /** The page of the company's website that has it. */
   page: string | null
-  /** No address yet, but there is a website to search. */
-  can_search: boolean
 }
 
 export type MailProvider = 'gmail' | 'outlook' | 'icloud' | 'yahoo'
 
-/** GET /mailbox: the mailbox you send from. */
+/** One mailbox you connected. */
+export interface ConnectedMailbox {
+  id: number
+  provider: MailProvider
+  email: string
+}
+
+/** GET /mailbox: what you can send from. */
 export interface Mailbox {
   /** What this server can send from. Empty: nothing, so it opens drafts instead. */
   providers: MailProvider[]
-  /** The mailbox you connected, or null. */
-  provider: MailProvider | null
-  email: string | null
+  /** The mailboxes you connected, oldest first. */
+  mailboxes: ConnectedMailbox[]
 }
 
 /** GET /follow-ups: one whose day has come, with who to write to. */
@@ -496,7 +500,7 @@ export interface OutgoingEmail {
   follow_up: boolean
   /** The earlier email the user was told about, and wants a new one after. */
   after_email: number | null
-  /** The mailbox named when they confirmed. Refused if another one is connected by now. */
+  /** The mailbox named when they confirmed. Refused if it isn't connected anymore. */
   mailbox: { provider: MailProvider; email: string } | null
 }
 

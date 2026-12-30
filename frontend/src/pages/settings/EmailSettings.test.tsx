@@ -74,4 +74,20 @@ describe('EmailSettings', () => {
     )
     expect(await panel.findByRole('button', { name: 'Remove news.example' })).toBeInTheDocument()
   })
+
+  it('opens the forwarding guide on the mailbox you press', async () => {
+    mockFetch({
+      'GET /forwarding': forwarding(new Date().toISOString()),
+      'GET /emails/activity': { body: activity },
+      'GET /preferences': { body: prefs },
+      'GET /mailbox': { body: { providers: ['gmail'], mailboxes: [] } },
+    })
+    renderWithProviders(<EmailSettings />)
+    expect(await screen.findByRole('button', { name: 'Connect Gmail' })).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Set up Outlook' }))
+    expect(screen.getByRole('radio', { name: /Outlook/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
 })

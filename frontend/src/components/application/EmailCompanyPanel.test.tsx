@@ -36,7 +36,6 @@ function show(
               address,
               source: address ? 'EMAIL' : null,
               page: null,
-              can_search: false,
               ...contact,
             },
     ),
@@ -59,10 +58,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const switchTo = (mailbox: RegExp) => {
-  fireEvent.click(screen.getByRole('button', { name: 'Change mailbox' }))
-  fireEvent.click(screen.getByRole('button', { name: mailbox }))
-}
+const switchTo = (mailbox: RegExp) => fireEvent.click(screen.getByRole('radio', { name: mailbox }))
 const href = (name: RegExp) => screen.getByRole('link', { name }).getAttribute('href')!
 
 it('opens a ready follow-up in Gmail, Outlook or the mail app', async () => {
@@ -91,9 +87,8 @@ it('opens a ready follow-up in Gmail, Outlook or the mail app', async () => {
   )
 })
 
-it('lets you type the address when no email has one', async () => {
+it('lets you type the address when no email has one', () => {
   show(null)
-  expect(await screen.findByText(/found no address/)).toBeInTheDocument()
   // Typed text stays an address: it can't add a copy to someone else.
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a@b.example?cc=x@y.example' } })
   switchTo(/Other/)
@@ -214,24 +209,26 @@ it('stays closed until you want to write', () => {
   expect(screen.getByLabelText('Message')).toBeInTheDocument()
 })
 
-it('searches the company’s website when no address is known', async () => {
-  const post = vi.spyOn(api, 'post').mockResolvedValue({
-    address: 'careers@rd.example',
-    source: 'WEBSITE',
-    page: 'https://rd.example/careers',
-    can_search: false,
-  })
-  show(null, {}, '#write', [], { can_search: true })
-  expect(await screen.findByText(/Looking for an address on R&D Labs’s website/)).toBeVisible()
-  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('careers@rd.example'))
-  expect(href(/See the page/)).toBe('https://rd.example/careers')
-  expect(post).toHaveBeenCalledOnce()
-})
-
-it('asks you when the search fails', async () => {
-  vi.spyOn(api, 'post').mockRejectedValue(new Error('offline'))
-  show(null, {}, '#write', [], { can_search: true })
-  expect(await screen.findByText(/You can type it/)).toBeVisible()
+it('says when the typed address can’t receive email, and sends nothing there', async () => {
+  const patch = vi
+    .spyOn(api, 'patch')
+    .mockRejectedValue(new ApiError(422, 'rd.exmaple doesn’t take email. Check the address.'))
+  const post = vi.spyOn(api, 'post')
+  await visit()
+  const to = screen.getByLabelText('To')
+  fireEvent.change(to, { target: { value: 'ana@rd.exmaple' } })
+  fireEvent.blur(to)
+  expect(await screen.findByText(/rd\.exmaple doesn’t take email/)).toBeVisible()
+  expect(screen.queryByText(/didn’t keep this address/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(screen.queryByRole('button', { name: 'Yes, send it' })).toBeNull()
+  // Fixed: the error was about the other one.
+  fireEvent.change(to, { target: { value: 'ana@rd.example' } })
+  expect(screen.queryByText(/doesn’t take email/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
+  expect(patch).toHaveBeenCalledOnce()
+  expect(post).not.toHaveBeenCalled()
 })
 
 it('keeps the address you typed once you open your mailbox', async () => {
@@ -239,7 +236,6 @@ it('keeps the address you typed once you open your mailbox', async () => {
     address: 'ana@rd.example',
     source: 'SAVED',
     page: null,
-    can_search: false,
   })
   show(null)
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'not an address' } })
@@ -258,7 +254,10 @@ it('sends it from your Gmail after you confirm', async () => {
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
-      ? Promise.resolve({ providers: ['gmail'], provider: 'gmail', email: 'sam@gmail.example' })
+      ? Promise.resolve({
+          providers: ['gmail'],
+          mailboxes: [{ id: 1, provider: 'gmail', email: 'sam@gmail.example' }],
+        })
       : get(path, options),
   )
   cleanup()
@@ -287,9 +286,6 @@ it('says where an address is from only while it is that address', async () => {
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ana@rd.example' } })
   expect(screen.queryByText(/From the company’s website/)).toBeNull()
   expect(screen.queryByRole('link', { name: /See the page/ })).toBeNull()
-  expect(screen.getByText(/The address you typed/)).toBeVisible()
-  fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } })
-  expect(screen.getByText('Type an address to write to.')).toBeVisible()
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'careers@rd.example' } })
   expect(screen.getByText(/From the company’s website/)).toBeVisible()
 })
@@ -305,7 +301,6 @@ it('says so when the typed address isn’t kept, and tries again', async () => {
     address: 'ana@rd.example',
     source: 'SAVED',
     page: null,
-    can_search: false,
   })
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(screen.queryByText(/didn’t keep this address/)).toBeNull())
@@ -337,7 +332,10 @@ it('asks again before sending when the company changes', async () => {
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
-      ? Promise.resolve({ providers: ['gmail'], provider: 'gmail', email: 'sam@gmail.example' })
+      ? Promise.resolve({
+          providers: ['gmail'],
+          mailboxes: [{ id: 1, provider: 'gmail', email: 'sam@gmail.example' }],
+        })
       : get(path, options),
   )
   cleanup()
@@ -393,7 +391,10 @@ async function visit(billing: object = { state: 'pass' }) {
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
-      ? Promise.resolve({ providers: ['gmail'], provider: 'gmail', email: 'sam@gmail.example' })
+      ? Promise.resolve({
+          providers: ['gmail'],
+          mailboxes: [{ id: 1, provider: 'gmail', email: 'sam@gmail.example' }],
+        })
       : path === '/billing'
         ? Promise.resolve(billing)
         : get(path, options),
@@ -509,18 +510,27 @@ it('points to the Sent folder when sending turned off after a lost answer', asyn
   expect(screen.queryByText(/Send it again/)).not.toBeInTheDocument()
 })
 
-it('asks which mailbox first, and only once', async () => {
+it('shows every mailbox, picks none for you, and remembers yours', async () => {
   localStorage.clear()
   show('ana@rd.example')
-  expect(screen.getByText('Which mailbox do you want to write from?')).toBeVisible()
-  expect(screen.queryByLabelText('Message')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: /iCloud/ }))
-  expect(await screen.findByLabelText('Message')).toBeVisible()
-  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Open in Mail'])
+  const names = () => screen.getAllByRole('radio').map((radio) => radio.parentElement?.textContent)
+  expect(names()).toHaveLength(4)
+  expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+  expect(screen.getByText(/Pick where to send it from/)).toBeVisible()
+  expect(screen.queryByRole('link')).toBeNull()
+  switchTo(/iCloud/)
+  expect(screen.getByRole('link', { name: 'Open in Mail' })).toBeVisible()
+  expect(names()).toHaveLength(4)
   cleanup()
   show('ana@rd.example')
-  expect(screen.getByLabelText('Message')).toBeVisible()
-  expect(screen.getByRole('link', { name: 'Open in Mail' })).toBeVisible()
+  expect(screen.getByRole('radio', { name: /iCloud/ })).toBeChecked()
+})
+
+it('starts from the mailbox you connected', async () => {
+  localStorage.clear()
+  await visit()
+  expect(await screen.findByRole('radio', { name: /Gmail, connected/ })).toBeChecked()
+  expect(screen.getByRole('button', { name: 'Send' })).toBeVisible()
 })
 
 it('never sends from Gmail once you write from another mailbox', async () => {

@@ -16,6 +16,7 @@ import jwt
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import mailbox as mailbox_api
@@ -166,10 +167,10 @@ def connect_password(client: TestClient, **changes: str) -> httpx.Response:
 
 
 def send(client: TestClient, application: Application, **changes: Any) -> httpx.Response:
-    """Confirmed for the mailbox that is connected now, unless the test names another."""
-    now = client.get("/mailbox").json()
+    """Confirmed for the first mailbox that is connected, unless the test names another."""
+    now = client.get("/mailbox").json()["mailboxes"]
     body = {
-        "mailbox": now["provider"] and {"provider": now["provider"], "email": now["email"]},
+        "mailbox": now[0] if now else {"provider": "outlook", "email": "sam@outlook.example"},
         "request_key": "0123456789abcdef-1",
         "to": "jobs@nimbus.example",
         "subject": "Following up",
@@ -211,11 +212,9 @@ def test_outlook_asks_to_send_and_never_to_read(client: TestClient) -> None:
 def test_sends_from_outlook_with_the_resume(
     client: TestClient, microsoft: FakeMicrosoft, db_session: Session, application: Application
 ) -> None:
-    assert connect_outlook(client, microsoft).json() == {
-        "providers": ["outlook", "icloud", "yahoo"],
-        "provider": "outlook",
-        "email": "sam@outlook.example",
-    }
+    connected = connect_outlook(client, microsoft).json()
+    assert connected["providers"] == ["outlook", "icloud", "yahoo"]
+    assert connected["mailboxes"][0]["email"] == "sam@outlook.example"
     sent = send(client, application, resume_id=resume(db_session, application))
     assert sent.json() == {"state": "SENT"}
     (message,) = microsoft.sent
@@ -252,7 +251,7 @@ def test_an_answer_that_is_not_for_us_connects_nothing(
     client: TestClient, microsoft: FakeMicrosoft, claims: dict[str, Any]
 ) -> None:
     assert connect_outlook(client, microsoft, **claims).status_code == 502
-    assert client.get("/mailbox").json()["email"] is None
+    assert client.get("/mailbox").json()["mailboxes"] == []
 
 
 def test_outlook_without_permission_to_send(client: TestClient, microsoft: FakeMicrosoft) -> None:
@@ -285,7 +284,7 @@ def test_outlook_permission_taken_back(
     connect_outlook(client, microsoft)
     microsoft.refresh = httpx.Response(400, json={"error": "invalid_grant"})
     assert send(client, application).json()["detail"] == "not_connected"
-    assert client.get("/mailbox").json()["email"] is None
+    assert client.get("/mailbox").json()["mailboxes"] == []
     assert microsoft.sent == []
 
 
@@ -316,25 +315,49 @@ def test_a_resume_too_big_for_outlook_sends_nothing(
     assert send(client, application).json() == {"state": "SENT"}
 
 
-def test_leaving_gmail_gives_that_permission_back(
+def test_several_mailboxes_stay_connected_and_each_can_send(
+    client: TestClient, microsoft: FakeMicrosoft, server: FakeServer, application: Application
+) -> None:
+    connect_outlook(client, microsoft)
+    connect_outlook(client, microsoft, preferred_username="work@outlook.example")
+    mailboxes = connect_password(client).json()["mailboxes"]
+    assert [(row["provider"], row["email"]) for row in mailboxes] == [
+        ("outlook", "sam@outlook.example"),
+        ("outlook", "work@outlook.example"),
+        ("icloud", "sam@icloud.com"),
+    ]
+    earlier = None
+    for number, row in enumerate(mailboxes):
+        this = {"mailbox": row, "request_key": f"0123456789abcdef-{number}"}
+        if number:  # a second email to the same company needs a yes
+            earlier = send(client, application, **this).json()["detail"]["email_id"]
+        assert send(client, application, **this, after_email=earlier).json() == {"state": "SENT"}
+    assert (len(microsoft.sent), len(server.sent)) == (2, 1)
+
+    assert client.delete(f"/mailbox/{mailboxes[1]['id']}").status_code == 204
+    assert client.get("/mailbox").json()["mailboxes"] == [mailboxes[0], mailboxes[2]]
+
+
+def test_only_a_gmail_key_is_given_back(
     client: TestClient, microsoft: FakeMicrosoft, db_session: Session, user: User
 ) -> None:
     key = Fernet(settings.mailbox_encryption_key).encrypt(b"gmail-key")
-    db_session.add(
-        MailboxConnection(
-            user_id=user.id,
-            provider=MailProvider.GMAIL,
-            email="sam@gmail.example",
-            refresh_token=key,
-        )
+    gmail = MailboxConnection(
+        user_id=user.id,
+        provider=MailProvider.GMAIL,
+        email="sam@gmail.example",
+        refresh_token=key,
     )
+    db_session.add(gmail)
     db_session.commit()
     # Gmail is off on this server, so it isn't offered as connected.
-    assert client.get("/mailbox").json()["email"] is None
-    connect_outlook(client, microsoft)
-    assert microsoft.revoked == ["gmail-key"]
+    assert client.get("/mailbox").json()["mailboxes"] == []
+    outlook = connect_outlook(client, microsoft).json()["mailboxes"][0]
+    assert microsoft.revoked == []
     # Microsoft has nothing to give back to, and Google must not get its key.
-    assert client.delete("/mailbox").status_code == 204
+    assert client.delete(f"/mailbox/{outlook['id']}").status_code == 204
+    assert microsoft.revoked == []
+    assert client.delete(f"/mailbox/{gmail.id}").status_code == 204
     assert microsoft.revoked == ["gmail-key"]
 
 
@@ -351,9 +374,8 @@ def test_sends_with_an_app_password_and_a_copy_to_you(
     provider: str,
 ) -> None:
     connected = connect_password(client, provider=provider, password=" abcd-efgh- ijkl-mnop ")
-    assert connected.json()["provider"] == provider
-    row = db_session.get(MailboxConnection, application.user_id)
-    assert row is not None
+    assert connected.json()["mailboxes"][0]["provider"] == provider
+    row = db_session.scalars(select(MailboxConnection)).one()
     assert APP_PASSWORD.encode() not in row.refresh_token
 
     sent = send(client, application, resume_id=resume(db_session, application))
@@ -371,7 +393,7 @@ def test_a_wrong_password_keeps_nothing(
 ) -> None:
     refused = connect_password(client, password="wrong")
     assert (refused.status_code, refused.json()["detail"]) == (400, "wrong_password")
-    assert client.get("/mailbox").json()["email"] is None
+    assert client.get("/mailbox").json()["mailboxes"] == []
 
 
 def test_password_tries_are_limited(
@@ -399,7 +421,7 @@ def test_a_deleted_app_password_asks_to_connect_again(
     connect_password(client)
     server.password = "a new one"
     assert send(client, application).json()["detail"] == "not_connected"
-    assert client.get("/mailbox").json()["email"] is None
+    assert client.get("/mailbox").json()["mailboxes"] == []
 
 
 def _raises(error: Exception) -> Callable[[], dict[str, Any]]:
@@ -484,11 +506,11 @@ def test_an_address_with_other_letters_travels_in_its_plain_form(
 def test_sends_only_from_the_mailbox_they_confirmed(
     client: TestClient, microsoft: FakeMicrosoft, server: FakeServer, application: Application
 ) -> None:
-    shown = connect_password(client).json()
+    shown = connect_password(client).json()["mailboxes"][0]
     seen = {"provider": shown["provider"], "email": shown["email"]}
     for other in ({"provider": "gmail"}, {"email": "old@icloud.com"}):
         refused = send(client, application, mailbox=seen | other)
-        assert (refused.status_code, refused.json()["detail"]) == (409, "mailbox_changed")
+        assert (refused.status_code, refused.json()["detail"]) == (409, "not_connected")
     assert server.sent == []
     assert send(client, application, mailbox=seen).json()["state"] == "SENT"
 

@@ -58,53 +58,98 @@
 }
 
 @utility btn-danger {
-  /* Only for deleting something for good. */
-  @apply btn bg-berry py-3 font-semibold text-white hover:bg-[#98304A];
+  /* Only for deleting something for good. The same little slab as honey: a lighter top edge and a
+     darker lip. */
+  @apply btn bg-ember py-3 font-semibold text-white hover:bg-ember-700;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    inset 0 -2px 0 rgb(92 20 8 / 0.3);
 }
 
-@utility btn-danger-outline {
-  /* Opens a delete question; .btn-danger answers it. White with a red edge until you point at
-     it, then red spreads from the middle. The label, a full-width <span>, is painted by the
-     same moving split in white on red, so every letter stays readable in both directions. */
-  @apply btn border-[1.5px] border-berry bg-white p-0 font-semibold;
-  /* 101% when full: a hair over, so no white shows along the border. */
-  --fill: 0%;
-  background-image: linear-gradient(theme(--color-berry), theme(--color-berry));
-  background-origin: border-box;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: var(--fill) 100%;
+@utility btn-ember {
+  /* See DangerButton: the deeper red grows from --x, --y under the label. */
+  @apply relative isolate overflow-hidden hover:bg-ember;
   transition:
-    background-size 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1),
-    scale 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  & > span {
-    /* As wide as the button with its border, so both splits line up. */
-    @apply -mx-[1.5px] w-[calc(100%+3px)] shrink-0 py-3 text-transparent;
-    background-image:
-      linear-gradient(white, white), linear-gradient(theme(--color-berry), theme(--color-berry));
-    background-clip: text;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size:
-      var(--fill) 100%,
-      100% 100%;
-    transition: background-size 420ms cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(
+      circle at var(--x, 50%) var(--y, 50%),
+      theme(--color-ember-700) 55%,
+      #b32c16
+    );
+    clip-path: circle(0% at var(--x, 50%) var(--y, 50%));
+    transition: clip-path 640ms cubic-bezier(0.16, 1, 0.3, 1);
   }
-  &:active {
-    --fill: 101%;
+  &:active::before {
+    clip-path: circle(150% at var(--x, 50%) var(--y, 50%));
   }
-  /* Touch screens keep "hover" after a tap, which would leave the button red. */
+  /* Touch screens keep "hover" after a tap, which would leave the button dark. */
   @media (hover: hover) {
     &:hover {
-      --fill: 101%;
-      box-shadow: 0 10px 22px -12px rgb(178 58 85 / 0.65);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.22),
+        inset 0 -2px 0 rgb(92 20 8 / 0.3),
+        0 10px 24px -10px rgb(197 54 31 / 0.65);
+    }
+    &:hover::before {
+      clip-path: circle(150% at var(--x, 50%) var(--y, 50%));
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    &,
-    & > span {
+    &::before {
       transition: none;
+    }
+  }
+}
+
+@utility swap-pane {
+  /* See Swap: one pane folds away while the other unfolds. */
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 200ms ease-out,
+    visibility 0s 420ms;
+  &[data-open='true'] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows 420ms cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 320ms ease-out 80ms,
+      visibility 0s;
+    /* The second click of a double click must not land on the answer that unfolds under it. */
+    animation: swap-guard 500ms;
+  }
+  & > * {
+    /* The margin leaves room for the focus rings and shadows that the clipping would cut. */
+    min-height: 0;
+    overflow: hidden;
+    margin: 0 -0.75rem;
+    padding: 0 0.75rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-open='true'] {
+      transition: none;
+    }
+  }
+}
+
+@utility bin-lid {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    button:hover & {
+      transform: translateY(-1.5px) rotate(-16deg);
     }
   }
 }
@@ -327,6 +372,19 @@
   }
 }
 
+@utility connect-row {
+  /* A mailbox to connect or set up: its logo, what it covers, and the action at the end. */
+  @apply flex w-full items-center gap-3.5 rounded-control border border-birch-300 bg-white p-3 text-left transition duration-200 hover:border-bark-400 hover:bg-honey-50/50 active:scale-[0.99] motion-reduce:transform-none;
+}
+
+@utility connect-logo {
+  @apply grid h-11 w-11 shrink-0 place-items-center rounded-[0.7rem] border border-birch-200 bg-birch-50;
+}
+
+@utility connect-go {
+  @apply inline-flex shrink-0 items-center gap-1.5 rounded-control bg-bark px-3 py-2 text-sm font-medium text-birch-50 transition-colors duration-200 group-hover:bg-bark-700;
+}
+
 @utility icon-tile {
   /* An icon on a tinted square, used beside panel titles and list rows. */
   /* One neutral tile for every icon. Colour is reserved for status and honey for what's urgent,
@@ -437,6 +495,33 @@
   }
 }
 
+/* An email went out: the disc lands, then the check is drawn. */
+.sent-disc {
+  transform-origin: center;
+  animation: sent-disc 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.sent-check {
+  stroke-dasharray: 1;
+  animation: sent-check 380ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes sent-disc {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@keyframes sent-check {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sent-disc,
+  .sent-check {
+    animation: none;
+  }
+}
+
 /* Panels answer the pointer with a slightly deeper shadow, nothing more. */
 /* /extension: the description in the pictured panel fills in. */
 .extension-fill {
@@ -509,6 +594,13 @@
 @keyframes rise {
   from {
     transform: scaleY(0);
+  }
+}
+
+@keyframes swap-guard {
+  from,
+  99% {
+    pointer-events: none;
   }
 }
 

@@ -8,7 +8,7 @@ import { useCopy } from '../../hooks/useCopy'
 import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
 import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
-import { errorMessage } from '../../lib/apiErrors'
+import { errorMessage, hasStatus } from '../../lib/apiErrors'
 import {
   firstDraft,
   gmailLink,
@@ -17,9 +17,10 @@ import {
   outlookLink,
 } from '../../lib/emailDraft'
 import {
+  chosenAccount,
   lastMailbox,
-  MAILBOX_NAMES,
-  type MailboxId,
+  type MailboxChoice,
+  MAILBOXES,
   rememberMailbox,
   senderName,
   usesPassword,
@@ -29,7 +30,8 @@ import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
 import SendingOff from '../billing/SendingOff'
 import ConnectMailbox from '../email/ConnectMailbox'
-import MailboxPicker, { MailboxMark } from '../email/MailboxPicker'
+import MailboxPicker from '../email/MailboxPicker'
+import SentReceipt, { type Sent } from '../email/SentReceipt'
 import Select from '../form/Select'
 import Icon from '../Icon'
 import Panel from '../Panel'
@@ -77,6 +79,7 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
     <div ref={panel} className="scroll-mt-24">
       <Panel
         title={`Email ${app.company?.name ?? 'the company'}`}
+        icon="send"
         description={writing ? undefined : 'From your own mailbox, so replies come to you.'}
         actions={
           writing ? (
@@ -88,9 +91,9 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
               ref={writeButton}
               type="button"
               onClick={() => setWriting(true)}
-              className="btn-soft"
+              className="btn-primary"
             >
-              <Icon name="mail" size={15} />
+              <Icon name="pencil" size={15} />
               Write email
             </button>
           )
@@ -139,40 +142,53 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const mailbox = useMailbox().data
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
-  const [box, setBox] = useState(lastMailbox)
-  const [choosing, setChoosing] = useState(box === undefined)
-  // Only the connected mailbox is sent from here. The others open a ready draft.
-  const connected = locked ? undefined : (mailbox?.provider ?? undefined)
-  const from = box === connected && mailbox?.email ? senderName(mailbox) : undefined
+  // Only connected mailboxes are sent from here. The others open a ready draft.
+  const accounts = locked ? [] : (mailbox?.mailboxes ?? [])
+  const [chosen, setChosen] = useState(lastMailbox)
+  const sender = chosen ? chosenAccount(accounts, chosen) : accounts[0]
+  const box = chosen?.box ?? sender?.provider
+  const from = sender && senderName(sender)
+  const offered = locked ? [] : (mailbox?.providers ?? [])
+  // Yahoo's own page can't open a draft, so without sending it is the same as Other.
+  const others = MAILBOXES.filter(
+    (id) =>
+      !accounts.some(({ provider }) => provider === id) &&
+      (id !== 'yahoo' || offered.includes(id) || box === id),
+  )
   const send = useSendEmail()
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
   const [outcome, setOutcome] = useState<SendOutcome>()
   // As it went out: the form can change while the mailbox answers.
-  const [went, setWent] = useState<{ to: string; from: string; box?: MailboxId }>({
-    to: '',
-    from: '',
-  })
+  const [went, setWent] = useState<Sent>({ to: '', subject: '' })
   // What the user has to know about an earlier email. Stays until one surely goes out.
   const [warning, setWarning] = useState<{ message: string; emailId: number }>()
+  // The typed address that was last sent to be kept, so leaving the field and sending save it once.
+  const [kept, setKept] = useState<string>()
   // An address typed for one company is not another's. The message can stay,
   // but a question already open was about the old one.
   const [companyId, setCompanyId] = useState(app.company_id)
   if (companyId !== app.company_id) {
     setCompanyId(app.company_id)
     setTyped((now) => ({ ...now, to: undefined }))
+    setKept(undefined)
     setConfirming(false)
   }
   const sendNow = async () => {
     if (sending) return
     setSending(true)
-    setWent({ to: draft.to, from: from ?? '', box })
+    setWent({
+      to: draft.to,
+      subject: draft.subject,
+      from: from && box ? { box, address: from } : undefined,
+      resume: resume?.file_name,
+    })
     keepAddress()
     const result = await send(app.id, draft, {
       resumeId: resume?.id ?? null,
       followUp: false,
       afterEmail: warning?.emailId ?? null,
-      mailbox,
+      mailbox: sender,
     })
     setOutcome(result)
     if (result.state === 'sent') setWarning(undefined)
@@ -180,17 +196,19 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     setSending(false)
     setConfirming(false)
   }
-  const pick = (id: MailboxId) => {
-    rememberMailbox(id)
-    setBox(id)
-    setChoosing(false)
+  const pick = (choice: MailboxChoice) => {
+    rememberMailbox(choice)
+    setChosen(choice)
     setConfirming(false)
     // A draft opened in the mailbox from before says nothing about this one.
-    if (id !== box) setOpened(false)
+    if (choice.box !== box) setOpened(false)
   }
   const keepAddress = () => {
-    // Kept for the company, so the next email there doesn't ask again.
-    if (draft.to && draft.to !== found && to.current?.validity.valid) saveContact.mutate(draft.to)
+    // Kept for the company, so the next email there doesn't ask again. The server also checks that
+    // its domain takes email, so a typo shows before anything is sent.
+    if (!draft.to || draft.to === found || draft.to === kept || !to.current?.validity.valid) return
+    setKept(draft.to)
+    saveContact.mutate(draft.to)
   }
   const written = () => {
     setOpened(true)
@@ -211,45 +229,25 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   // Where a sent email changes something: a reminder starts again, or your next step is done.
   const counts =
     app.status === 'APPLIED' || app.next_action === 'FOLLOW_UP' || app.next_action === 'SEND_EMAIL'
-  const company = app.company?.name ?? 'this company'
-  const hint = contact.isPending
-    ? ''
-    : contact.isError
-      ? 'Couldn’t look up the address. You can type it.'
-      : contact.isSearching
-        ? `Looking for an address on ${company}’s website…`
-        : !found
-          ? `JobBear found no address for ${company}. Type one, and it’s kept for next time.`
-          : draft.to === found
-            ? FOUND_IN[contact.data?.source ?? 'EMAIL']
-            : draft.to
-              ? 'The address you typed. It’s kept for next time once you send or open this email.'
-              : 'Type an address to write to.'
+  const saveFailed = saveContact.isError && saveContact.variables === draft.to
+  // Nothing sent there can arrive.
+  const refused = saveFailed && hasStatus(saveContact.error, 422)
+  const hint = refused
+    ? errorMessage(saveContact.error, 'That address can’t receive email.')
+    : found && draft.to === found
+      ? FOUND_IN[contact.data?.source ?? 'EMAIL']
+      : ''
 
   if (outcome?.state === 'sent') {
     return (
-      <div role="status">
-        <p className="font-medium">Sent to {went.to}.</p>
-        <p className="mt-1 text-sm text-bark-500">
-          {outcome.unsureFrom
+      <SentReceipt
+        sent={outcome.unsureFrom ? { ...went, from: undefined } : went}
+        note={`${
+          outcome.unsureFrom
             ? 'It’s in the Sent folder of the mailbox it went from, or a copy is in its inbox. Replies come there too.'
-            : `${usesPassword(went.box) ? 'A copy is in your inbox' : 'It’s in your Sent folder'}, and replies come to ${went.box === 'outlook' ? 'your Outlook inbox' : went.from}.`}{' '}
-          Your next reminder counts from today.
-        </p>
-        <button type="button" onClick={onClose} className="btn-soft mt-3">
-          Done
-        </button>
-      </div>
-    )
-  }
-
-  if (choosing || !box) {
-    return (
-      <MailboxPicker
-        current={box}
-        connected={connected}
-        offered={locked ? [] : (mailbox?.providers ?? [])}
-        onPick={pick}
+            : `${usesPassword(went.from?.box) ? 'A copy is in your inbox' : 'It’s in your Sent folder'}, and replies come to your own inbox.`
+        } Your next reminder counts from today.`}
+        onClose={onClose}
       />
     )
   }
@@ -260,36 +258,27 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     icloud: { href: mailAppLink(draft), label: 'Open in Mail' },
     yahoo: { href: mailAppLink(draft), label: 'Open in my mail app' },
     other: { href: mailAppLink(draft), label: 'Open in my mail app' },
-  }[box]
+  }[box ?? 'other']
   const newTab = box === 'gmail' || box === 'outlook'
   // A mailbox can go out from here, once it's connected and there is a pass.
   // Also when sending from here surely failed, such as at the daily limit.
-  const asDraft = !from || outcome?.state === 'failed'
+  const asDraft = box && (!from || outcome?.state === 'failed')
   const offer = !from && mailbox?.providers.find((provider) => provider === box)
 
   return (
     <div>
-      {/* One sheet, like an email, instead of a stack of boxes. */}
-      <div className="rounded-control border border-birch-300 bg-white">
-        <div className="flex min-h-13 items-center gap-3 border-b border-birch-200 py-1.5 pr-2 pl-4">
-          <MailboxMark id={box} />
-          <p className="min-w-0 flex-1 text-sm wrap-anywhere">
-            <span className="text-bark-500">From</span>{' '}
-            <span className="font-medium">
-              {from ?? (box === 'other' ? 'your mail app' : MAILBOX_NAMES[box])}
-            </span>
-          </p>
-          <button
-            type="button"
-            disabled={sending}
-            onClick={() => setChoosing(true)}
-            aria-label="Change mailbox"
-            className="btn-ghost disabled:opacity-50"
-          >
-            Change
-          </button>
-        </div>
+      <MailboxPicker
+        accounts={accounts}
+        account={sender}
+        others={others}
+        box={box}
+        offered={offered}
+        disabled={sending}
+        onPick={pick}
+      />
 
+      {/* One sheet, like an email, instead of a stack of boxes. Its foot sends it. */}
+      <div className="mt-4 rounded-control border border-birch-300 bg-white">
         <div className={ROW}>
           <div className="flex items-baseline gap-3">
             <label htmlFor={`${id}-to`} className={ROW_LABEL}>
@@ -304,6 +293,8 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
               maxLength={320}
               value={typed.to ?? found ?? ''}
               onChange={(event) => setTyped({ ...typed, to: event.target.value })}
+              onBlur={keepAddress}
+              aria-invalid={refused || undefined}
               aria-describedby={`${id}-hint`}
               placeholder="name@company.com"
               className={`${PLAIN} py-3 font-medium`}
@@ -312,7 +303,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           <p
             id={`${id}-hint`}
             role="status"
-            className="-mt-1.5 pb-3 text-sm text-bark-500 empty:hidden sm:pl-19"
+            className={`-mt-1.5 pb-3 text-sm empty:hidden sm:pl-19 ${refused ? 'font-medium text-berry' : 'text-bark-500'}`}
           >
             {hint}
             {found && draft.to === found && contact.data?.page && (
@@ -360,7 +351,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         </div>
 
         {(!resumes.data || versions.length > 0) && (
-          <div className="p-3">
+          <div className="border-b border-birch-200 p-3">
             {!resumes.data && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-sm text-bark-500">
                 <p role="status">
@@ -398,12 +389,119 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
                 ]}
               />
             )}
+            {asDraft && resume && (
+              <p className="mt-2 flex items-start gap-2 px-1 text-sm text-bark-500">
+                <Icon name="download" size={15} className="mt-0.5 shrink-0" />
+                <span className="min-w-0 wrap-anywhere">
+                  {resume.file_name} downloads with the draft, for you to attach.
+                </span>
+              </p>
+            )}
+          </div>
+        )}
+
+        {confirming && from && !refused ? (
+          <div
+            role="group"
+            aria-label="Confirm"
+            className="flex view-in flex-wrap items-center justify-between gap-3 rounded-b-control bg-honey-50 p-4"
+          >
+            <p className="min-w-0 grow basis-60 text-sm font-semibold wrap-anywhere">
+              Send this to {draft.to} from {from}
+              {resume ? ` with ${resume.file_name}` : ' without a resume'}?
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!sending && (
+                <button type="button" onClick={() => setConfirming(false)} className="btn-soft">
+                  Go back
+                </button>
+              )}
+              <button
+                type="button"
+                autoFocus
+                aria-disabled={sending || undefined}
+                onClick={() => void sendNow()}
+                className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+              >
+                <Icon name="send" size={15} />
+                {sending ? 'Sending…' : 'Yes, send it'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-b-control bg-birch-50 p-4">
+            {!box && <p className="text-sm text-bark-700">Pick where to send it from, above.</p>}
+            {offer && (
+              <div className="mb-3">
+                {locked ? <SendingOff billing={locked} /> : <ConnectMailbox providers={[offer]} />}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {from && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (
+                      !refused &&
+                      to.current?.value &&
+                      to.current.reportValidity() &&
+                      draft.subject.trim()
+                    ) {
+                      setOutcome(undefined)
+                      setConfirming(true)
+                    } else to.current?.focus()
+                  }}
+                  className="btn-primary px-5"
+                >
+                  <Icon name="send" size={15} />
+                  Send
+                </button>
+              )}
+              {asDraft && (
+                <a
+                  href={draftLink.href}
+                  {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}
+                  onClick={openMailbox}
+                  className={offer || from ? 'btn-soft' : 'btn-primary'}
+                >
+                  {draftLink.label}
+                  {newTab && (
+                    <>
+                      <Icon name="external" size={15} />
+                      <span className="sr-only">(opens in a new tab)</span>
+                    </>
+                  )}
+                </a>
+              )}
+              {from && !asDraft && (
+                <p className="min-w-0 text-sm wrap-anywhere text-bark-500">from {from}</p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  void copy('message', draft.body)
+                  written()
+                }}
+                className="btn-ghost ml-auto"
+              >
+                <Icon name={copied ? 'check' : 'note'} size={15} />
+                {copied ? 'Copied' : 'Copy message'}
+              </button>
+              <span role="status" className="sr-only">
+                {copied ? 'Message copied to the clipboard.' : ''}
+              </span>
+            </div>
+            {asDraft && box === 'icloud' && (
+              <p className="mt-3 text-sm text-bark-500">
+                In Mail, check that From shows your iCloud address.
+              </p>
+            )}
           </div>
         )}
       </div>
 
       <div role="alert" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
-        {saveContact.isError && saveContact.variables === draft.to && (
+        {saveFailed && !refused && (
           <>
             <p className="text-sm font-medium text-berry">
               JobBear didn’t keep this address for next time. You can still send your email.
@@ -419,96 +517,6 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         {warning?.message}
       </p>
 
-      {confirming && from ? (
-        <div role="group" aria-label="Confirm" className="mt-5">
-          <p className="font-medium wrap-anywhere">
-            Send this to {draft.to}
-            {resume ? ` with ${resume.file_name}` : ' without a resume'}?
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              autoFocus
-              aria-disabled={sending || undefined}
-              onClick={() => void sendNow()}
-              className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
-            >
-              <Icon name="send" size={15} />
-              {sending ? 'Sending…' : 'Yes, send it'}
-            </button>
-            {!sending && (
-              <button type="button" onClick={() => setConfirming(false)} className="btn-soft">
-                Go back
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <>
-          {offer && (
-            <div className="mt-5">
-              {locked ? <SendingOff billing={locked} /> : <ConnectMailbox providers={[offer]} />}
-            </div>
-          )}
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            {from && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (to.current?.value && to.current.reportValidity() && draft.subject.trim()) {
-                    setOutcome(undefined)
-                    setConfirming(true)
-                  } else to.current?.focus()
-                }}
-                className="btn-primary"
-              >
-                <Icon name="send" size={15} />
-                Send
-              </button>
-            )}
-            {asDraft && (
-              <a
-                href={draftLink.href}
-                {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}
-                onClick={openMailbox}
-                className={offer || from ? 'btn-soft' : 'btn-primary'}
-              >
-                {draftLink.label}
-                {newTab && (
-                  <>
-                    <Icon name="external" size={15} />
-                    <span className="sr-only">(opens in a new tab)</span>
-                  </>
-                )}
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                void copy('message', draft.body)
-                written()
-              }}
-              className="btn-ghost"
-            >
-              <Icon name={copied ? 'check' : 'note'} size={15} />
-              {copied ? 'Copied' : 'Copy message'}
-            </button>
-            <span role="status" className="sr-only">
-              {copied ? 'Message copied to the clipboard.' : ''}
-            </span>
-          </div>
-          {asDraft && (
-            <p className="mt-3 max-w-[65ch] text-sm text-bark-500 empty:hidden">
-              {[
-                box === 'icloud' && 'In Mail, check that From shows your iCloud address.',
-                resume && `${resume.file_name} downloads too. Attach it before you press Send.`,
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            </p>
-          )}
-        </>
-      )}
       <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
         {download.error
           ? errorMessage(download.error, 'The resume didn’t download. Get it from Resumes.')
@@ -524,35 +532,36 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             : ''}
       </p>
 
-      {/* Always here, so a screen reader notices when the question appears in it. */}
-      <p
-        role="status"
+      <div
         className={
-          opened && counts ? 'mt-5 border-t border-birch-200 pt-4 text-sm text-bark-700' : ''
+          opened && counts
+            ? 'mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-honey/50 bg-honey-50 p-4'
+            : ''
         }
       >
-        {opened && counts
-          ? 'Did you send it? JobBear can’t see that. Say so, and your next reminder counts from today.'
-          : ''}
-      </p>
-      {opened && counts && (
-        <div className="mt-3">
+        {/* Always here, so a screen reader notices when the question appears in it. */}
+        <p role="status" className="min-w-0 grow basis-60 text-sm text-bark-700 empty:hidden">
+          {opened && counts
+            ? 'Did you send it? Say so, and your next reminder counts from today.'
+            : ''}
+        </p>
+        {opened && counts && (
           <button
             type="button"
             aria-disabled={followedUp.isPending || undefined}
             onClick={() => {
               if (!followedUp.isPending) followedUp.mutate(undefined, { onSuccess: onClose })
             }}
-            className="btn-soft aria-disabled:cursor-wait aria-disabled:opacity-70"
+            className="btn-honey aria-disabled:cursor-wait aria-disabled:opacity-70"
           >
             <Icon name="check" size={15} />
             {followedUp.isPending ? 'Saving…' : 'I sent it'}
           </button>
-          <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
-            {followedUp.error ? errorMessage(followedUp.error, 'That didn’t save. Try again.') : ''}
-          </p>
-        </div>
-      )}
+        )}
+      </div>
+      <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+        {followedUp.error ? errorMessage(followedUp.error, 'That didn’t save. Try again.') : ''}
+      </p>
     </div>
   )
 }

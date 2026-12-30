@@ -13,23 +13,33 @@ import type { MailProvider } from '../../types'
 import Icon from '../Icon'
 import { MailboxMark } from './MailboxPicker'
 
-/** One button for each mailbox you can connect here, with what JobBear can and can't do. */
+const ACCOUNTS: Record<MailProvider, string> = {
+  gmail: 'Personal or Google Workspace',
+  outlook: 'Hotmail, Live, Microsoft 365',
+  icloud: 'me.com or mac.com too',
+  yahoo: 'Personal Yahoo Mail',
+}
+
+/** One row for each kind of mailbox you can connect here. Several of the same kind work too. */
 export default function ConnectMailbox({ providers }: { providers: MailProvider[] }) {
+  const id = useId()
   const connect = useConnectMailbox()
   // Here, not in the form: a login still going has to hold back the other buttons too, or the one
   // that finishes last would win.
   const login = useConnectPassword()
   const busy = connect.isPending || login.isPending
-  const connected = useMailbox().data
+  const connected = useMailbox().data?.mailboxes ?? []
+  const another = (provider: MailProvider) => connected.some((one) => one.provider === provider)
   const [typing, setTyping] = useState<PasswordProvider>()
-  const bySignIn = providers.some((provider) => !usesPassword(provider))
   return (
     <div>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-2.5">
         {providers.map((provider) => (
           <button
             key={provider}
             type="button"
+            aria-label={`Connect ${another(provider) ? 'another ' : ''}${MAILBOX_NAMES[provider]}`}
+            aria-describedby={`${id}-${provider}`}
             aria-disabled={busy || undefined}
             aria-expanded={usesPassword(provider) ? typing === provider : undefined}
             onClick={() => {
@@ -41,30 +51,39 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
                 connect.mutate(provider)
               }
             }}
-            className={`${providers.length === 1 ? 'btn-primary' : 'btn-soft'} aria-disabled:cursor-wait aria-disabled:opacity-70`}
+            className="group connect-row aria-disabled:cursor-wait aria-disabled:opacity-70"
           >
-            {providers.length === 1 ? (
-              <Icon name="mail" size={15} />
-            ) : (
-              <MailboxMark id={provider} size={16} />
-            )}
-            {connect.isPending && connect.variables === provider
-              ? `Opening ${provider === 'gmail' ? 'Google' : 'Microsoft'}…`
-              : `Connect ${MAILBOX_NAMES[provider]}`}
+            <span className="connect-logo">
+              <MailboxMark id={provider} size={22} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{MAILBOX_NAMES[provider]}</span>
+              <span id={`${id}-${provider}`} className="block text-sm text-bark-500">
+                {ACCOUNTS[provider]}
+              </span>
+            </span>
+            <span className="connect-go">
+              {connect.isPending && connect.variables === provider
+                ? `Opening ${provider === 'gmail' ? 'Google' : 'Microsoft'}…`
+                : another(provider)
+                  ? 'Add another'
+                  : 'Connect'}
+              <Icon
+                name="arrowRight"
+                size={14}
+                className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+              />
+            </span>
           </button>
         ))}
       </div>
-      {typing && <PasswordForm key={typing} provider={typing} connect={login} />}
-      {!typing && bySignIn && (
-        <p className="mt-2 max-w-[60ch] text-sm text-bark-500">
-          JobBear can send for you and nothing more: it can’t read, change or delete your email.
-          Nothing is sent until you confirm it.
-        </p>
-      )}
-      {connected?.provider && connected.email && !providers.includes(connected.provider) && (
-        <p className="mt-2 max-w-[60ch] text-sm wrap-anywhere text-bark-700">
-          This replaces {connected.email}. JobBear sends from one mailbox at a time.
-        </p>
+      {typing && (
+        <PasswordForm
+          key={typing}
+          provider={typing}
+          connect={login}
+          onConnected={() => setTyping(undefined)}
+        />
       )}
       <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
         {connect.error
@@ -81,9 +100,11 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
 function PasswordForm({
   provider,
   connect,
+  onConnected,
 }: {
   provider: PasswordProvider
   connect: ReturnType<typeof useConnectPassword>
+  onConnected: () => void
 }) {
   const id = useId()
   const [email, setEmail] = useState('')
@@ -100,7 +121,8 @@ function PasswordForm({
       className="mt-4 max-w-md"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!connect.isPending) connect.mutate({ provider, email: email.trim(), password })
+        if (connect.isPending) return
+        connect.mutate({ provider, email: email.trim(), password }, { onSuccess: onConnected })
       }}
     >
       <label htmlFor={`${id}-email`} className="block label">

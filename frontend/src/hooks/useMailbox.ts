@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 
@@ -15,22 +15,25 @@ import {
   MAILBOX_NAMES,
   type PasswordProvider,
 } from '../lib/mailboxChoice'
-import type {
-  ApplicationContact,
-  DueFollowUp,
-  Mailbox,
-  MailProvider,
-  OutgoingEmail,
-} from '../types'
+import type { ConnectedMailbox, DueFollowUp, Mailbox, MailProvider, OutgoingEmail } from '../types'
 import { fromApiOrDemo } from './demoQuery'
 
-/** An API from before Outlook doesn't list the providers, for the minutes a deploy takes. */
-export const readMailbox = (mailbox: Mailbox): Mailbox => ({
-  ...mailbox,
-  providers: mailbox.providers ?? [],
-})
+/** An API from before several mailboxes names only one, for the minutes a deploy takes. */
+export const readMailbox = (
+  answer:
+    Mailbox | { providers: MailProvider[]; provider: MailProvider | null; email: string | null },
+): Mailbox =>
+  'mailboxes' in answer
+    ? answer
+    : {
+        providers: answer.providers ?? [],
+        mailboxes:
+          answer.provider && answer.email
+            ? [{ id: 0, provider: answer.provider, email: answer.email }]
+            : [],
+      }
 
-/** GET /mailbox: whether this server can send, and the address you connected. */
+/** GET /mailbox: whether this server can send, and the mailboxes you connected. */
 export function useMailbox() {
   return useQuery({
     queryKey: queryKeys.mailbox.all,
@@ -86,27 +89,19 @@ export function useConnectPassword() {
   })
 }
 
-/** DELETE /mailbox: forget it. With Gmail, also give the permission back to Google. */
+/** DELETE /mailbox/{id}: forget that one. With Gmail, also give the permission back to Google. */
 export function useDisconnectMailbox() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      if (isDemo()) demoApi.disconnectMailbox()
-      else await api.delete('/mailbox')
+    mutationFn: async (id: number) => {
+      if (isDemo()) demoApi.disconnectMailbox(id)
+      else await api.delete(`/mailbox/${id}`)
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.mailbox.all }),
   })
 }
 
-export interface FollowUpRow extends DueFollowUp {
-  /** The company's website is being searched for an address. */
-  searching: boolean
-}
-
-/**
- * GET /follow-ups: the ones that are due. For each without an address, the company's website is
- * searched (POST /applications/{id}/contact/search) and its answer takes over.
- */
+/** GET /follow-ups: the ones that are due, with who to write to. */
 export function useFollowUps() {
   const query = useQuery({
     queryKey: queryKeys.followUps.all,
@@ -115,25 +110,12 @@ export function useFollowUps() {
       () => demoApi.dueFollowUps(),
     ),
   })
-  const due = query.data ?? []
-  const searches = useQueries({
-    queries: due.map(({ application, contact }) => ({
-      queryKey: [...queryKeys.applications.contact(application.id), 'search'],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        api.post<ApplicationContact>(`/applications/${application.id}/contact/search`, undefined, {
-          signal,
-        }),
-      enabled: contact.can_search,
-      retry: false,
-    })),
-  })
-  const rows: FollowUpRow[] = due.map((row, index) => ({
-    ...row,
-    // Only while there is none: an address saved since then beats an older search.
-    contact: (row.contact.can_search && searches[index]?.data) || row.contact,
-    searching: searches[index]?.isFetching ?? false,
-  }))
-  return { rows, isPending: query.isPending, error: query.error, refetch: query.refetch }
+  return {
+    rows: query.data ?? [],
+    isPending: query.isPending,
+    error: query.error,
+    refetch: query.refetch,
+  }
 }
 
 export type SendOutcome =
@@ -202,7 +184,7 @@ export function useSendEmail() {
       /** The earlier email the user was told about before saying yes to this one. */
       afterEmail: number | null
       /** The one the page named when they confirmed. */
-      mailbox: Mailbox | undefined
+      mailbox: ConnectedMailbox | undefined
     },
   ): Promise<SendOutcome> => {
     const { provider, email } = mailbox ?? {}
@@ -278,15 +260,6 @@ export function useSendEmail() {
         return {
           state: 'failed',
           message: `${name} no longer lets JobBear send. Connect it again.`,
-          stop: true,
-        }
-      }
-      if (detail === 'mailbox_changed') {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox.all })
-        return {
-          state: 'failed',
-          message:
-            'It wasn’t sent: another mailbox is connected now. Check which one, then send it again.',
           stop: true,
         }
       }

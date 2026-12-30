@@ -125,7 +125,7 @@ export function useSaveContact(id: number) {
     onMutate: companyOf,
     onSuccess: async (saved, _address, savedFor) => {
       const contact = queryKeys.applications.contact(id)
-      // A read or a search that started before the save would put the old answer back.
+      // A read that started before the save would put the old answer back.
       await queryClient.cancelQueries({ queryKey: contact })
       // The application may have moved to another company while this was being saved. Asked only
       // now, after the wait above, so nothing can change before the answer is used.
@@ -201,24 +201,6 @@ export function useRemoveLink(id: number) {
     ),
     // Also when it was already gone: the list shows what is left.
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) }),
-  })
-}
-
-/** POST /applications/{id}/posting/find: look for the description on the company's job board. */
-export function useFindPosting(id: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: apiOrDemo(
-      () => api.post<Application>(`/applications/${id}/posting/find`),
-      () => demoApi.findPosting(),
-    ),
-    onSuccess: (app: Application) => {
-      queryClient.setQueryData(queryKeys.applications.detail(id), app)
-      // The job posting is one of the links.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.links(id) })
-      // The posting may have filled in "remote", which the lists show.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
-    },
   })
 }
 

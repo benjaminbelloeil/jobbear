@@ -1,40 +1,14 @@
 import { type ReactNode, useId, useState } from 'react'
-import { siGmail } from 'simple-icons'
 
 import { useCopy } from '../hooks/useCopy'
 import { DEFAULT_KEYWORDS, parseKeywords } from '../lib/forwardingFilter'
 import { ago } from '../lib/time'
 import type { Forwarding } from '../types'
 import ChipInput from './email/ChipInput'
+import { PROVIDERS } from './email/forwardingProviders'
 import { type Provider, type Scope, type Step, stepsFor } from './email/forwardingSteps'
 import ScreenSketch from './email/ScreenSketch'
 import Icon from './Icon'
-import OutlookMark from './OutlookMark'
-
-const PROVIDERS: { id: Provider; label: string; detail: string; mark: ReactNode }[] = [
-  {
-    id: 'gmail',
-    label: 'Gmail',
-    detail: 'Personal or Workspace',
-    mark: (
-      <svg viewBox="0 0 24 24" width={20} height={20} aria-hidden>
-        <path d={siGmail.path} fill={`#${siGmail.hex}`} />
-      </svg>
-    ),
-  },
-  {
-    id: 'outlook',
-    label: 'Outlook',
-    detail: 'Hotmail, Live, Microsoft 365',
-    mark: <OutlookMark />,
-  },
-  {
-    id: 'other',
-    label: 'Something else',
-    detail: 'iCloud, Yahoo, Proton…',
-    mark: <Icon name="globe" size={20} className="text-bark-500" />,
-  },
-]
 
 /** Waiting for something to arrive: a quiet pulse, so it's clear the page is watching. */
 function Watching({ children }: { children: ReactNode }) {
@@ -304,8 +278,17 @@ export function AddressRow({ address }: { address: string }) {
  * Setting up forwarding: which email you use, what to send, then the steps one at a time
  * with a sketch of each screen. Shared by Settings → Email and the onboarding email step.
  */
-export function ForwardingGuide({ data, address }: { data: Forwarding; address: string }) {
-  const [provider, setProvider] = useState<Provider>('gmail')
+export function ForwardingGuide({
+  data,
+  address,
+  start = 'gmail',
+}: {
+  data: Forwarding
+  address: string
+  /** The provider picked before the guide opened. */
+  start?: Provider
+}) {
+  const [provider, setProvider] = useState(start)
   const [scope, setScope] = useState<Scope>('keywords')
   const [keywords, setKeywords] = useState(DEFAULT_KEYWORDS)
   const providerName = useId()

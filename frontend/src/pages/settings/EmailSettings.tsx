@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import EmailOff from '../../components/billing/EmailOff'
 import EmailActivityChart from '../../components/charts/EmailActivityChart'
 import ChipInput from '../../components/email/ChipInput'
 import MailboxPanel from '../../components/email/MailboxPanel'
+import type { Provider } from '../../components/email/forwardingSteps'
+import { PROVIDERS } from '../../components/email/forwardingProviders'
 import { ForwardingGuide } from '../../components/ForwardingSetup'
 import Icon from '../../components/Icon'
 import Panel from '../../components/Panel'
@@ -24,15 +26,6 @@ const SELF_HOST_DOCS =
 
 /** Settings → Email: your private address, what came in, who to ignore, and the setup. */
 export default function EmailSettings() {
-  return (
-    <div className="space-y-6">
-      <IncomingEmail />
-      <MailboxPanel />
-    </div>
-  )
-}
-
-function IncomingEmail() {
   const forwarding = useForwarding()
   const activity = useEmailActivity()
   const billing = useBilling().data
@@ -40,12 +33,15 @@ function IncomingEmail() {
   if (forwarding.isPending) return <SettingsTabSkeleton tab="email" />
   if (forwarding.isError)
     return (
-      <ErrorPanel
-        error={forwarding.error}
-        what="your address"
-        onRetry={() => void forwarding.refetch()}
-        compact
-      />
+      <div className="space-y-6">
+        <ErrorPanel
+          error={forwarding.error}
+          what="your address"
+          onRetry={() => void forwarding.refetch()}
+          compact
+        />
+        <MailboxPanel />
+      </div>
     )
 
   const data = forwarding.data
@@ -54,7 +50,13 @@ function IncomingEmail() {
   const locked = emailIsOff(billing) ? billing : undefined
 
   // No email was ever set up, and JobBear wouldn’t read it yet: one next step, not a guide.
-  if (locked && !works) return <EmailOff billing={locked} />
+  if (locked && !works)
+    return (
+      <div className="space-y-6">
+        <EmailOff billing={locked} />
+        <MailboxPanel />
+      </div>
+    )
 
   return (
     <div className="space-y-6">
@@ -76,7 +78,7 @@ function IncomingEmail() {
         </Panel>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel
           title="What came in"
           icon="chart"
@@ -103,31 +105,86 @@ function IncomingEmail() {
         <BlockedSenders />
       </div>
 
-      {data.enabled && address && works && (
-        <details id="setup" className="group panel">
-          <summary className="flex cursor-pointer list-none items-center gap-3 rounded-panel p-5 sm:px-6 [&::-webkit-details-marker]:hidden">
-            <span className="icon-tile">
-              <Icon name="send" size={18} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-display text-lg font-bold tracking-tight">
-                Forwarding setup
-              </span>
-              <span className="block text-sm text-bark-500">
-                Add another inbox, or change which emails you send.
-              </span>
-            </span>
-            <span className="btn-soft pointer-events-none">
-              <span className="group-open:hidden">Open guide</span>
-              <span className="hidden group-open:inline">Close</span>
-            </span>
-          </summary>
-          <div className="border-t border-birch-200 p-5 sm:p-6">
-            <ForwardingGuide data={data} address={address} />
-          </div>
-        </details>
+      {data.enabled && address && works ? (
+        <Mailboxes data={data} address={address} />
+      ) : (
+        <MailboxPanel />
       )}
     </div>
+  )
+}
+
+/** Both ways a mailbox works with JobBear, side by side: email coming in, and email going out. */
+function Mailboxes({ data, address }: { data: Forwarding; address: string }) {
+  const [guide, setGuide] = useState<Provider>()
+  const opened = useRef<HTMLHeadingElement>(null)
+  const id = useId()
+  return (
+    <>
+      {/* One column when this server can't send, and there is no second card. */}
+      <div className="grid gap-6 lg:auto-cols-fr lg:grid-flow-col">
+        <Panel
+          title="Forwarding setup"
+          icon="inbox"
+          description="Add another inbox, or change which emails you send."
+          className="flex flex-col"
+        >
+          <div className="grid flex-1 gap-2.5 lg:auto-rows-fr">
+            {PROVIDERS.map(({ id: provider, label, detail, mark }) => (
+              <button
+                key={provider}
+                type="button"
+                aria-label={`Set up ${label}`}
+                aria-describedby={`${id}-${provider}`}
+                onClick={() => {
+                  setGuide(provider)
+                  requestAnimationFrame(() => {
+                    opened.current?.focus({ preventScroll: true })
+                    opened.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+                  })
+                }}
+                className="group connect-row"
+              >
+                <span className="connect-logo">{mark}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{label}</span>
+                  <span id={`${id}-${provider}`} className="block text-sm text-bark-500">
+                    {detail}
+                  </span>
+                </span>
+                <span className="connect-go">
+                  Set up
+                  <Icon
+                    name="arrowRight"
+                    size={14}
+                    className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                  />
+                </span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+        <MailboxPanel />
+      </div>
+      {guide && (
+        <section id="setup" aria-labelledby={`${id}-guide`} className="view-in panel p-5 sm:p-6">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <h2
+              ref={opened}
+              id={`${id}-guide`}
+              tabIndex={-1}
+              className="scroll-mt-24 text-lg font-bold tracking-tight outline-none"
+            >
+              Set up forwarding
+            </h2>
+            <button type="button" className="btn-soft" onClick={() => setGuide(undefined)}>
+              Close
+            </button>
+          </div>
+          <ForwardingGuide key={guide} data={data} address={address} start={guide} />
+        </section>
+      )}
+    </>
   )
 }
 
@@ -308,6 +365,7 @@ function BlockedSenders() {
       title="Never read from"
       icon="x"
       description="Senders JobBear drops: not stored, not shown to the AI."
+      className="flex flex-col"
     >
       {preferences.isError ? (
         <ErrorPanel
@@ -328,9 +386,16 @@ function BlockedSenders() {
           parse={parseSenders}
           problem={senderProblem}
           placeholder="company.com"
-          hint="A domain covers everyone there. Job alerts from LinkedIn, Indeed and Glassdoor are already skipped."
+          hint="A domain covers everyone there."
         />
       )}
+      {/* The card is as tall as the chart beside it: what is skipped anyway sits at its foot. */}
+      <div className="mt-auto pt-5">
+        <p className="flex items-start gap-2 border-t border-birch-200 pt-4 text-sm text-bark-500">
+          <Icon name="check" size={16} className="mt-0.5 shrink-0 text-pine" />
+          Job alerts from LinkedIn, Indeed and Glassdoor are always skipped.
+        </p>
+      </div>
       {update.isError && (
         <p role="alert" className="field-error">
           The list wasn’t saved. Try again in a moment.
