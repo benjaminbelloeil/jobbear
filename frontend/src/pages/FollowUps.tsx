@@ -26,8 +26,8 @@ import type { Resume } from '../types'
 interface Changes extends Partial<Draft> {
   included?: boolean
   withResume?: boolean
-  /** The earlier email the API asked about. */
-  asked?: number
+  /** The earlier email the API asked about, and the one the list named at that time. */
+  asked?: { emailId: number; instead: number | null }
   /** The earlier email you had been told about when you ticked this one. */
   agreed?: number | null
   /** The company the address was typed for. */
@@ -43,7 +43,7 @@ interface Prepared {
   /** The resume that would go with it, also while it is turned off. */
   usual: Resume | undefined
   included: boolean
-  /** An email to them that went out, or may have. The newest one JobBear knows of. */
+  /** An email to them that went out, or may have, to say yes to first. */
   earlier: number | null
   /** The user wrote in the message. */
   edited: boolean
@@ -96,7 +96,9 @@ export default function FollowUps() {
       subject: mine.subject ?? first.subject,
       body: mine.body ?? first.body,
     }
-    const earlier = Math.max(mine.asked ?? 0, row.maybe_sent ?? 0) || null
+    // The API's question is the latest word, until the list has been read again and says otherwise.
+    const earlier =
+      mine.asked && mine.asked.instead === row.maybe_sent ? mine.asked.emailId : row.maybe_sent
     return {
       row,
       id: app.id,
@@ -145,7 +147,11 @@ export default function FollowUps() {
         afterEmail: email.earlier,
       })
       setProgress((old) => ({ ...old, [email.id]: outcome }))
-      if (outcome.state === 'ask') change(email.id, { asked: outcome.emailId })
+      if (outcome.state === 'ask') {
+        change(email.id, {
+          asked: { emailId: outcome.emailId, instead: email.row.maybe_sent },
+        })
+      }
       if ('stop' in outcome && outcome.stop) break
     }
     running.current = false

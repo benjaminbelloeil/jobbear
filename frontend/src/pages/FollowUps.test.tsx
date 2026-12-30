@@ -298,3 +298,22 @@ it('unticks one you had ticked when a newer email to them turns up', async () =>
   await screen.findByText('Sent')
   expect(bodies(post).map((body) => body.after_email)).toEqual([8])
 })
+
+it('asks about an older email when the one it knew of turns out not to have gone out', async () => {
+  const post = vi
+    .spyOn(api, 'post')
+    .mockRejectedValueOnce(new ApiError(409, { reason: 'maybe_sent', email_id: 8 }))
+  post.mockResolvedValueOnce({ state: 'SENT' })
+  show([due(1, 'Acme', 'jobs@acme.example', { maybe_sent: 9 })])
+  const box = await screen.findByLabelText('Send the email to Acme')
+  fireEvent.click(box)
+  await press(/^Send 1 email$/)
+  await press(/Yes, send/)
+  await waitFor(() => expect(box).not.toBeChecked())
+
+  fireEvent.click(box)
+  await press(/^Send 1 email$/)
+  await press(/Yes, send/)
+  await screen.findByText('Sent')
+  expect(bodies(post).map((body) => body.after_email)).toEqual([9, 8])
+})
