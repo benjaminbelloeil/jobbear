@@ -439,7 +439,7 @@ function EmailCard({
               />
             </>
           ) : (
-            <div className="bg-birch mt-3 rounded-control p-3 text-sm text-bark-700">
+            <div className="mt-3 rounded-control bg-birch p-3 text-sm text-bark-700">
               <p className="font-medium wrap-anywhere text-bark">{draft.subject}</p>
               <p className="mt-1.5 wrap-anywhere whitespace-pre-line">{draft.body}</p>
             </div>
