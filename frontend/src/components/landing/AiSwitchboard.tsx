@@ -5,6 +5,7 @@ import { useInView } from '../../hooks/useInView'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import BearMark from '../BearMark'
 import Icon from '../Icon'
+import { useLandingCopy } from './copy/context'
 import type { LogoPath } from './providerLogos'
 
 // Only the providers the backend supports (AI_PROVIDER in backend/app/config.py): this is a
@@ -83,6 +84,7 @@ function ProviderGlyph({ provider, size }: { provider: Provider; size: number })
  * email. Cycles on its own while on screen; picking a tile stops the cycle.
  */
 export default function AiSwitchboard() {
+  const { ai, demo, sure } = useLandingCopy()
   const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.3 })
   const reducedMotion = usePrefersReducedMotion()
   const [active, setActive] = useState(0)
@@ -154,7 +156,7 @@ export default function AiSwitchboard() {
         </div>
 
         {/* Provider tiles */}
-        <ul aria-label="AI providers JobBear works with">
+        <ul aria-label={ai.providers}>
           {PROVIDERS.map((p, index) => {
             const { x, y } = spot(index)
             const on = index === active
@@ -233,14 +235,14 @@ export default function AiSwitchboard() {
               <span className="flex items-center gap-1.5 text-[0.6875rem] font-semibold text-bark-500">
                 <Icon name="mail" size={12} />
                 Meridian Maps
-                <span className="ml-auto pr-6">now</span>
+                <span className="ml-auto pr-6">{demo.now}</span>
               </span>
               <p className="mt-1 truncate font-display text-[0.9375rem] leading-snug font-bold">
-                Can we <mark className="handoff-mark text-bark">schedule an interview</mark>?
+                {demo.subject.before}
+                <mark className="handoff-mark text-bark">{demo.subject.middle}</mark>
+                {demo.subject.after}
               </p>
-              <p className="mt-0.5 truncate text-xs text-bark-500">
-                The team loved your application. Are you free next week?
-              </p>
+              <p className="mt-0.5 truncate text-xs text-bark-500">{demo.preview}</p>
               {/* The read: a soft honey band sweeps across the email */}
               <span className="handoff-scan pointer-events-none absolute inset-y-0 left-0 w-full">
                 <span className="absolute inset-y-0 left-0 w-20 -translate-x-full bg-linear-to-r from-transparent via-honey/30 to-transparent" />
@@ -257,20 +259,20 @@ export default function AiSwitchboard() {
             <div className="min-w-0">
               <p className="truncate font-display font-bold">Meridian Maps</p>
               <p className="flex items-center gap-1.5 truncate text-xs text-bark-500">
-                Data Engineer Intern
+                {demo.role}
                 <span className="text-birch-300">·</span>
                 <span className="inline-flex items-center gap-1">
-                  by <ProviderGlyph provider={provider} size={12} /> {provider.name}
+                  {ai.by} <ProviderGlyph provider={provider} size={12} /> {provider.name}
                 </span>
               </p>
             </div>
             <span className="grid shrink-0 justify-items-end">
               <span className="handoff-applied rounded-full bg-lake-50 px-2.5 py-1 text-xs font-semibold text-lake ring-1 ring-lake/25 [grid-area:1/1] ring-inset">
-                Applied
+                {demo.applied}
               </span>
               <span className="handoff-interviewing inline-flex items-center gap-1 rounded-full bg-honey px-3 py-1 text-xs font-bold text-bark shadow-[0_8px_18px_-8px_rgba(233,168,37,0.9)] [grid-area:1/1]">
                 <Icon name="check" size={12} />
-                Interviewing
+                {demo.interviewing}
               </span>
             </span>
           </div>
@@ -279,9 +281,9 @@ export default function AiSwitchboard() {
         {/* How sure it was, against your threshold */}
         <div data-a="in" style={delay(2500)} className="mt-6">
           <div className="flex items-baseline justify-between text-xs text-birch-300">
-            <span>Confidence</span>
+            <span>{ai.confidence}</span>
             <span className="font-display text-base font-bold text-birch-50 tabular-nums">
-              {provider.sure}% sure
+              {sure(provider.sure)}
             </span>
           </div>
           <div className="relative mt-2">
@@ -297,7 +299,7 @@ export default function AiSwitchboard() {
           </div>
           <p className="mt-2.5 flex items-center gap-1.5 text-xs text-birch-300">
             <Icon name="check" size={13} className="text-honey" />
-            Above your threshold, so it moved the card on its own.
+            {ai.aboveThreshold}
           </p>
         </div>
       </div>

@@ -24,6 +24,16 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     description:
       'JobBear reads your recruiter emails, updates each application for you and shows which channels get you replies. Open source. Free to track by hand or self-host.',
     lang: 'en',
+    translation: '/es',
+    prerender: true,
+  },
+  {
+    path: '/es',
+    title: 'JobBear: seguimiento de postulaciones que lee tu correo',
+    description:
+      'Lleva el control de tus postulaciones de trabajo. JobBear lee los correos de los reclutadores y te muestra qué canales te dan respuestas. Empieza gratis.',
+    lang: 'es',
+    translation: '/',
     prerender: true,
   },
   {

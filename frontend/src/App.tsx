@@ -20,6 +20,7 @@ import {
   FollowUps,
   Inbox,
   GoogleSignIn,
+  LandingEs,
   Login,
   NewApplication,
   Privacy,
@@ -61,6 +62,7 @@ function AppRoutes() {
       <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route index element={<Landing />} />
+          <Route path="/es" element={<LandingEs />} />
           <Route path="/login" element={<Login />} />
           <Route path="/email-job-tracker" element={<EmailTracker />} />
           <Route path="/privacy" element={<Privacy />} />

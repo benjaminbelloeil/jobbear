@@ -5,6 +5,7 @@ import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import BearCharacter, { type BearMood } from './BearCharacter'
 import BearMark from './BearMark'
 import Icon, { type IconName } from './Icon'
+import { useLandingCopy } from './landing/copy/context'
 
 // The story in six beats, as it looks on screen. Each starts at its time (ms) after the
 // demo comes into view; the gaps leave time to read each moment.
@@ -14,25 +15,9 @@ const BEATS = [0, 900, 2400, 4000, 5400, 6300]
 const LAST = BEATS.length - 1
 
 const MOOD: BearMood[] = ['sleeping', 'idle', 'reading', 'reading', 'idle', 'waving']
-const SAYS = ['', 'Mail!', 'Reading…', 'An interview!', 'To your tracker…', 'Updated it for you.']
 
-// The three stations of the flow strip under the screen.
-const STATIONS: { label: string; icon: IconName | 'bear' }[] = [
-  { label: 'Your inbox', icon: 'mail' },
-  { label: 'The bear reads', icon: 'bear' },
-  { label: 'Your tracker', icon: 'board' },
-]
-
-// Older mail already in the inbox, and other applications already in the tracker.
-const OLD_MAIL: [from: string, subject: string, when: string][] = [
-  ['Northwind Labs', 'Your coding assessment', 'Tue'],
-  ['Halcyon Data', 'Thanks for applying', 'Mon'],
-  ['Tidepool', 'We received your application', 'Sep 28'],
-]
-const OTHER_APPS: [company: string, role: string, status: string, tone: string][] = [
-  ['Northwind Labs', 'Backend Intern', 'Assessment', 'bg-heather-50 text-heather ring-heather/25'],
-  ['Halcyon Data', 'Software Engineer', 'Applied', 'bg-lake-50 text-lake ring-lake/25'],
-]
+// The three stations of the flow strip under the screen; their labels are in landing/copy.
+const STATION_ICONS: (IconName | 'bear')[] = ['mail', 'bear', 'board']
 
 function Badge({ tone, children }: { tone: string; children: ReactNode }) {
   return (
@@ -63,6 +48,8 @@ function TitleBar({ icon, title, extra }: { icon: ReactNode; title: string; extr
  * bear, the screens and the flow strip stay in step; reduced motion shows the end.
  */
 export default function LandingDemo() {
+  const copy = useLandingCopy()
+  const { demo } = copy
   const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.4, once: true })
   const reducedMotion = usePrefersReducedMotion()
   const [run, setRun] = useState(0)
@@ -80,13 +67,15 @@ export default function LandingDemo() {
 
   const step = beat <= 1 ? 0 : beat <= 3 ? 1 : 2
   const onTracker = beat >= 4
+  const says = demo.says[beat]
+  const otherApps = [
+    ['Northwind Labs', ...demo.otherApps.assessment, 'bg-heather-50 text-heather ring-heather/25'],
+    ['Halcyon Data', ...demo.otherApps.applied, 'bg-lake-50 text-lake ring-lake/25'],
+  ] as const
 
   return (
     <div ref={ref} className="relative pt-28 sm:pt-36">
-      <p className="sr-only">
-        Example: an interview email arrives in your inbox, JobBear reads it as an interview invite,
-        and in your JobBear tracker the application moves from Applied to Interviewing on its own.
-      </p>
+      <p className="sr-only">{demo.summary}</p>
 
       {/* A faint dot texture behind the card, fading out at the edges */}
       <div
@@ -103,7 +92,7 @@ export default function LandingDemo() {
         className="absolute top-16 left-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-birch-300 ring-1 ring-birch/20 hover:bg-birch/10 hover:text-birch-50 sm:top-20"
       >
         <Icon name="refresh" size={14} />
-        Replay
+        {demo.replay}
       </button>
 
       <div className="relative">
@@ -118,10 +107,10 @@ export default function LandingDemo() {
           <span
             key={beat}
             className={`bubble-in absolute bottom-[58%] left-[88%] w-max max-w-34 rounded-2xl rounded-bl-md bg-birch-50 px-3.5 py-2 font-display text-sm leading-snug font-bold text-bark shadow-[0_12px_24px_-12px_rgba(0,0,0,0.7)] sm:max-w-none sm:px-4 sm:py-2.5 sm:text-base ${
-              SAYS[beat] ? '' : 'invisible'
+              says ? '' : 'invisible'
             }`}
           >
-            {SAYS[beat] || '…'}
+            {says || '…'}
           </span>
         </div>
 
@@ -173,11 +162,11 @@ export default function LandingDemo() {
             >
               <TitleBar
                 icon={<Icon name="inbox" size={16} className="text-bark-500" />}
-                title="Inbox"
+                title={demo.inbox}
                 extra={
                   <span className="flex items-center gap-1.5 rounded-full bg-birch px-3 py-1 text-xs text-bark-500">
                     <Icon name="mail" size={12} />
-                    {beat >= 1 ? '1 new' : 'Up to date'}
+                    {beat >= 1 ? demo.oneNew : demo.upToDate}
                   </span>
                 }
               />
@@ -197,18 +186,18 @@ export default function LandingDemo() {
                     <div className="flex items-center gap-2.5">
                       <span className="h-2 w-2 shrink-0 rounded-full bg-honey" />
                       <span className="text-sm font-bold">Meridian Maps</span>
-                      <span className="ml-auto text-xs font-semibold text-bark">now</span>
+                      <span className="ml-auto text-xs font-semibold text-bark">{demo.now}</span>
                     </div>
                     <p className="mt-1 pl-4.5 font-display text-[0.9375rem] leading-snug font-bold">
-                      Can we{' '}
+                      {demo.subject.before}
                       <mark
                         className={`demo-mark text-bark transition-[background-size] duration-1000 ease-arrive ${
                           beat >= 2 ? 'demo-mark-on' : ''
                         }`}
                       >
-                        schedule an interview
+                        {demo.subject.middle}
                       </mark>
-                      ?
+                      {demo.subject.after}
                     </p>
                     {/* Opening it shows the preview, then the bear's verdict */}
                     <div
@@ -217,9 +206,7 @@ export default function LandingDemo() {
                       }`}
                     >
                       <div className="overflow-hidden pl-4.5">
-                        <p className="pt-1 text-sm text-bark-700">
-                          The team loved your application. Are you free next week?
-                        </p>
+                        <p className="pt-1 text-sm text-bark-700">{demo.preview}</p>
                         <p
                           className={`mt-2.5 flex items-center gap-2 transition duration-500 ease-arrive ${
                             beat >= 3 ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
@@ -227,10 +214,10 @@ export default function LandingDemo() {
                         >
                           <span className="inline-flex items-center gap-1.5 rounded-full bg-bark px-2.5 py-1 text-xs font-semibold text-birch-50">
                             <BearMark size={14} />
-                            Interview invite
+                            {demo.verdict}
                           </span>
                           <span className="text-xs font-semibold text-bark-500 tabular-nums">
-                            94% sure
+                            {copy.sure(94)}
                           </span>
                         </p>
                       </div>
@@ -239,7 +226,7 @@ export default function LandingDemo() {
                 </div>
               </div>
 
-              {OLD_MAIL.map(([from, subject, when]) => (
+              {demo.oldMail.map(([from, subject, when]) => (
                 <div
                   key={from}
                   className="flex items-center gap-3 border-b border-birch-200 px-4 py-3 text-sm text-bark-500"
@@ -259,8 +246,8 @@ export default function LandingDemo() {
             >
               <TitleBar
                 icon={<BearMark size={18} />}
-                title="JobBear · Applications"
-                extra={<span className="text-xs text-bark-500">3 active</span>}
+                title={demo.tracker}
+                extra={<span className="text-xs text-bark-500">{demo.active}</span>}
               />
               <div
                 className={`border-b border-birch-200 px-4 py-3.5 ${
@@ -270,18 +257,20 @@ export default function LandingDemo() {
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="font-display font-bold">Meridian Maps</p>
-                    <p className="text-sm text-bark-500">Data Engineer Intern</p>
+                    <p className="text-sm text-bark-500">{demo.role}</p>
                   </div>
                   {beat >= LAST ? (
                     <span className="badge-pop">
-                      <Badge tone="bg-honey-50 text-honey-800 ring-honey/40">Interviewing</Badge>
+                      <Badge tone="bg-honey-50 text-honey-800 ring-honey/40">
+                        {demo.interviewing}
+                      </Badge>
                     </span>
                   ) : (
-                    <Badge tone="bg-lake-50 text-lake ring-lake/25">Applied</Badge>
+                    <Badge tone="bg-lake-50 text-lake ring-lake/25">{demo.applied}</Badge>
                   )}
                 </div>
               </div>
-              {OTHER_APPS.map(([company, role, status, tone]) => (
+              {otherApps.map(([company, role, status, tone]) => (
                 <div
                   key={company}
                   className="flex items-center justify-between gap-3 border-b border-birch-200 px-4 py-3.5"
@@ -301,7 +290,7 @@ export default function LandingDemo() {
                 }`}
               >
                 <Icon name="check" size={16} className="shrink-0 text-honey" />
-                Moved to Interviewing from the email
+                {demo.moved}
               </div>
             </div>
           </div>
@@ -312,13 +301,13 @@ export default function LandingDemo() {
             aria-hidden
             className="mt-4 grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-start gap-x-2 pt-1"
           >
-            {STATIONS.map((station, index) => {
+            {STATION_ICONS.map((icon, index) => {
               // On the last beat the update has landed: every station reads as done (white).
               const finished = beat === LAST
               const active = !finished && index === step && beat > 0
               const done = finished || index < step
               return (
-                <Fragment key={station.label}>
+                <Fragment key={icon}>
                   {index > 0 && (
                     <span
                       className={`mt-5.5 h-0.5 rounded-full transition-colors duration-500 ${
@@ -336,18 +325,14 @@ export default function LandingDemo() {
                             : 'bg-birch text-bark opacity-40'
                       }`}
                     >
-                      {station.icon === 'bear' ? (
-                        <BearMark size={26} />
-                      ) : (
-                        <Icon name={station.icon} size={20} />
-                      )}
+                      {icon === 'bear' ? <BearMark size={26} /> : <Icon name={icon} size={20} />}
                     </span>
                     <span
                       className={`text-xs leading-tight font-semibold transition-colors duration-500 sm:text-sm ${
                         active || done ? 'text-birch-50' : 'text-birch-300'
                       }`}
                     >
-                      {station.label}
+                      {demo.stations[index]}
                     </span>
                   </li>
                 </Fragment>
