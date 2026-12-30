@@ -1,0 +1,58 @@
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, String, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db import Base
+
+
+class MailboxConnection(Base):
+    """The Gmail account a user sends from. One each: connecting another replaces it."""
+
+    __tablename__ = "mailbox_connections"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    email: Mapped[str] = mapped_column(String(320))
+    # Google's refresh token, encrypted with MAILBOX_ENCRYPTION_KEY (services.mailbox). That key
+    # isn't in the database, so a leaked backup can't send anyone's email.
+    refresh_token: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SendState(StrEnum):
+    SENDING = "SENDING"
+    SENT = "SENT"
+    FAILED = "FAILED"  # surely not sent
+    UNKNOWN = "UNKNOWN"  # Google's answer never came
+
+
+class SentEmail(Base):
+    """One email the user confirmed, saved before it is sent.
+
+    The row is what stops a second copy: the page gives each confirmed email its own
+    request_key, and a key is only ever sent once. Without the text: that is in their Gmail.
+    It outlives its application, or deleting one would give the daily limit back.
+    """
+
+    __tablename__ = "sent_emails"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_key", name="uq_sent_emails_user_key"),
+        # serves: the daily limit (user_id = ..., created_at after ...)
+        Index("ix_sent_emails_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), index=True
+    )
+    request_key: Mapped[str] = mapped_column(String(64))
+    # Of the whole message, to notice an edited one under the same key.
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    to_address: Mapped[str] = mapped_column(String(320))
+    subject: Mapped[str] = mapped_column(String(300))
+    state: Mapped[str] = mapped_column(String(10), default=SendState.SENDING)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

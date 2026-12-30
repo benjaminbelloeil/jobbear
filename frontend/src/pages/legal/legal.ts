@@ -26,8 +26,8 @@ export const LEGAL: {
   aiReadsWholeEmailFrom: { en: string; es: string } | null
 } = {
   draft: false,
-  updated: 'December 25, 2026',
-  updatedEs: '25 de diciembre de 2026',
+  updated: 'December 29, 2026',
+  updatedEs: '29 de diciembre de 2026',
   /** Full legal name of the person or company behind jobbear.org. */
   operator: 'Benjamin Raymond Belloeil',
   /** Postal address. Many countries require one on a site that sells something. */

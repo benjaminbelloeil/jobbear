@@ -22,9 +22,11 @@ from app.models import (
     Company,
     Email,
     ExtensionConnection,
+    MailboxConnection,
     PassPurchase,
     PassRenewal,
     Resume,
+    SentEmail,
     StatusEvent,
     User,
 )
@@ -117,6 +119,19 @@ def export_data(db: Session, user: User, now: datetime) -> dict[str, Any]:
                 select(ExtensionConnection)
                 .where(ExtensionConnection.user_id == mine)
                 .order_by(ExtensionConnection.id)
+            )
+        ],
+        # Without the key to the mailbox: whoever has it could send email as the user.
+        "mailbox_connections": [
+            _row(row, skip=frozenset({"user_id", "refresh_token"}))
+            for row in db.scalars(
+                select(MailboxConnection).where(MailboxConnection.user_id == mine)
+            )
+        ],
+        "sent_emails": [
+            _row(row, skip=frozenset({"user_id", "fingerprint"}))
+            for row in db.scalars(
+                select(SentEmail).where(SentEmail.user_id == mine).order_by(SentEmail.id)
             )
         ],
         "pass_purchases": [

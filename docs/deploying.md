@@ -270,6 +270,37 @@ and name, never for their mailbox, so it needs no yearly security review.
 7. **Check:** on `https://jobbear.org/login`, "Continue with Google" with the email of an
    account you already have opens that same account.
 
+## 5c. Send from people's own Gmail (optional)
+
+Lets people send their follow-ups from JobBear. It is off until all three variables below are
+set; without them, JobBear opens a draft in the person's own mailbox. It asks for `gmail.send`
+only, which can send and can't read. Google calls that scope *sensitive*: it needs a review, but
+not the yearly security assessment that reading a mailbox needs.
+
+**First, tell people.** Google becomes a new company that sees their email, so the privacy policy
+promises account holders an email at least 14 days before (`noticeDays` in
+`frontend/src/pages/legal/legal.ts`). Send it, wait, and only then set the variables in step 6.
+
+1. [Google Cloud console](https://console.cloud.google.com/) → **APIs & Services → Library →
+   Gmail API → Enable**.
+2. **Clients → Create client → Web application**, separate from the sign-in one. Authorized
+   redirect URI: `https://jobbear.org/auth/gmail` (exactly: `APP_URL` plus `/auth/gmail`). For
+   local use add `http://localhost:5173/auth/gmail`.
+3. **Data access:** add `https://www.googleapis.com/auth/gmail.send`.
+4. **Audience:** until Google has reviewed the app, people see an "unverified app" warning and
+   the number of new users is capped. To try it alone first, use a separate Google project in
+   "Testing" with yourself as a test user; Google ends those connections after 7 days.
+5. Make the encryption key and keep a copy somewhere safe:
+   ```bash
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+6. In Railway set `GMAIL_SEND_CLIENT_ID`, `GMAIL_SEND_CLIENT_SECRET` and
+   `MAILBOX_ENCRYPTION_KEY`. With only some of them, the API refuses to start in production.
+7. **Check:** Settings → Email → **Connect Gmail**, then send an email to yourself from an
+   application. It has to arrive with the resume, and show in your Sent folder.
+8. **Verification:** in **Verification Center**, submit the app with a short video that shows the
+   connection, the confirmation and the sent email.
+
 ## 6. Forwarding inbox (in.jobbear.org)
 
 Each account gets a private address like `u-k7m2xq9prt4h@in.jobbear.org`. Cloudflare Email

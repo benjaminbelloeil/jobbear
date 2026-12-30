@@ -96,10 +96,10 @@ def fetch_identity(
         # (wrong secret). Never the whole answer: it can hold tokens.
         logger.warning("Google sign-in refused: %s", str(answer.get("error"))[:60])
         raise GoogleSignInError("Google refused the sign-in.")
-    return _read_id_token(settings, answer.get("id_token"), nonce)
+    return read_id_token(settings.google_signin_client_id, answer.get("id_token"), nonce)
 
 
-def _read_id_token(settings: Settings, id_token: Any, nonce: str) -> GoogleIdentity:
+def read_id_token(client_id: str, id_token: Any, nonce: str) -> GoogleIdentity:
     """Check the ID token's claims and return who it names.
 
     The signature isn't checked, which is only right because the token came straight from
@@ -118,7 +118,7 @@ def _read_id_token(settings: Settings, id_token: Any, nonce: str) -> GoogleIdent
                 "verify_exp": True,
                 "require": ["iss", "aud", "exp", "sub", "nonce"],
             },
-            audience=settings.google_signin_client_id,
+            audience=client_id,
             issuer=ISSUERS,
             leeway=CLOCK_SKEW_SECONDS,
         )

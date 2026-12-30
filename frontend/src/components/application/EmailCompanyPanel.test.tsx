@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import { queryKeys } from '../../api/queryKeys'
 import { makeApplication } from '../../test/fixtures'
-import type { Application } from '../../types'
+import type { Application, OutgoingEmail } from '../../types'
 import EmailCompanyPanel from './EmailCompanyPanel'
 
 const COMPANY = {
@@ -240,6 +240,32 @@ it('keeps the address you typed once you open your mailbox', async () => {
   )
 })
 
+it('sends it from your Gmail after you confirm', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ state: 'SENT' })
+  show('ana@rd.example')
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation((path, options) =>
+    path === '/mailbox'
+      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      : get(path, options),
+  )
+  cleanup()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, position: 'Dev', company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, send it' }))
+  expect(await screen.findByText('Sent to ana@rd.example.')).toBeInTheDocument()
+  expect(post).toHaveBeenCalledOnce()
+  expect(post.mock.calls[0]![1]).toMatchObject({ to: 'ana@rd.example', follow_up: false })
+})
+
 it('says where an address is from only while it is that address', async () => {
   show('careers@rd.example', {}, '#write', [], {
     source: 'WEBSITE',
@@ -293,6 +319,33 @@ it('forgets the address you typed when the company changes, but not your message
   expect(screen.getByLabelText('Message')).toHaveValue('Hello')
 })
 
+it('asks again before sending when the company changes', async () => {
+  const post = vi.spyOn(api, 'post')
+  show('ana@rd.example')
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation((path, options) =>
+    path === '/mailbox'
+      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      : get(path, options),
+  )
+  cleanup()
+  const client = new QueryClient()
+  const page = (company_id: number) => (
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, company_id, company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+  const { rerender } = render(page(1))
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
+  rerender(page(2))
+  expect(screen.queryByRole('button', { name: 'Yes, send it' })).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+})
+
 it('forgets the typed address when the company and the resume change together', async () => {
   show(null, {}, '#write', [])
   cleanup()
@@ -319,4 +372,90 @@ it('forgets the typed address when the company and the resume change together', 
   rerender(page(2, null))
   expect(screen.getByLabelText('To')).toHaveValue('')
   expect(screen.getByLabelText('Message')).toHaveValue('Hello.')
+})
+
+/** The panel with Gmail connected. */
+async function visit() {
+  cleanup()
+  show('ana@rd.example')
+  const get = vi.mocked(api.get).getMockImplementation()!
+  vi.mocked(api.get).mockImplementation((path, options) =>
+    path === '/mailbox'
+      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      : get(path, options),
+  )
+  cleanup()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={['/applications/1#write']}>
+        <EmailCompanyPanel app={makeApplication({ id: 1, company: COMPANY })} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+}
+const confirm = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, send it' }))
+}
+
+it('retries under the same key, and says so when only the earlier version went out', async () => {
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
+  await visit()
+  await confirm()
+  expect(await screen.findByText(/JobBear can’t tell if it went out/)).toBeVisible()
+  post.mockResolvedValueOnce({ state: 'SENDING' })
+  await confirm()
+  expect(await screen.findByText(/still on its way out/)).toBeVisible()
+  post.mockResolvedValueOnce({ state: 'EARLIER_SENT' })
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Edited' } })
+  await confirm()
+  expect(await screen.findByText(/earlier version already went out/)).toBeVisible()
+  expect(screen.queryByText(/^Sent to/)).toBeNull()
+  const keys = post.mock.calls.map((call) => (call[1] as OutgoingEmail).request_key)
+  expect(new Set(keys).size).toBe(1)
+})
+
+it('asks about an earlier email, and keeps the warning until one goes out', async () => {
+  const post = vi
+    .spyOn(api, 'post')
+    .mockRejectedValueOnce(new ApiError(409, { reason: 'maybe_sent', email_id: 7 }))
+  await visit()
+  await confirm()
+  expect(await screen.findByText(/An earlier email to them may have gone out/)).toBeVisible()
+
+  post.mockRejectedValueOnce(new ApiError(502, 'not_sent'))
+  await confirm()
+  expect(await screen.findByText(/Gmail didn’t take it/)).toBeVisible()
+  expect(screen.getByText(/An earlier email to them may have gone out/)).toBeVisible()
+
+  post.mockResolvedValueOnce({ state: 'SENT' })
+  await confirm()
+  expect(await screen.findByText('Sent to ana@rd.example.')).toBeVisible()
+  const again = post.mock.calls.map((call) => (call[1] as OutgoingEmail).after_email)
+  expect(again).toEqual([null, 7, 7])
+})
+
+it('warns after Gmail did not answer, also while you confirm another one', async () => {
+  vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'UNKNOWN', email_id: 7 })
+  await visit()
+  await confirm()
+  await screen.findByText(/it may have gone out/)
+  fireEvent.click(screen.getByRole('button', { name: /Send from/ }))
+  expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
+  expect(screen.getByText(/it may have gone out/)).toBeVisible()
+})
+
+it('names the address it went to, not one typed meanwhile', async () => {
+  let answer: (value: unknown) => void = () => {}
+  vi.spyOn(api, 'post').mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve
+    }),
+  )
+  await visit()
+  await confirm()
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: 'bo@rd.example' } })
+  answer({ state: 'SENT' })
+  expect(await screen.findByText('Sent to ana@rd.example.')).toBeVisible()
 })

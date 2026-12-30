@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import EmailOff from '../../components/billing/EmailOff'
 import EmailActivityChart from '../../components/charts/EmailActivityChart'
 import ChipInput from '../../components/email/ChipInput'
+import MailboxPanel from '../../components/email/MailboxPanel'
 import { ForwardingGuide } from '../../components/ForwardingSetup'
 import Icon from '../../components/Icon'
 import Panel from '../../components/Panel'
@@ -23,6 +24,15 @@ const SELF_HOST_DOCS =
 
 /** Settings → Email: your private address, what came in, who to ignore, and the setup. */
 export default function EmailSettings() {
+  return (
+    <div className="space-y-6">
+      <IncomingEmail />
+      <MailboxPanel />
+    </div>
+  )
+}
+
+function IncomingEmail() {
   const forwarding = useForwarding()
   const activity = useEmailActivity()
   const billing = useBilling().data

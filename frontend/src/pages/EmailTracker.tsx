@@ -375,8 +375,9 @@ export default function EmailTracker() {
                 providers work too, if they can forward email to another address.
               </Question>
               <Question title="Can it send or delete my emails?">
-                No. It only gets a copy of what you forward, so it can’t send, delete or change
-                anything in your mailbox.
+                Forwarding gives it only a copy, so it can’t delete or change anything in your
+                mailbox. It can send your follow-ups only if you connect your Gmail for that, and
+                only the ones you confirm.
               </Question>
               <Question title="Will it find applications I already sent?">
                 Not from old emails, because forwarding only covers new ones. You can add those by

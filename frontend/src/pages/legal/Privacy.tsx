@@ -44,6 +44,16 @@ const COMPANIES = [
     sees: 'that you signed in to JobBear. It gives us your email address, name and Google account number, and we keep the email and number. We can’t see your Gmail',
   },
   {
+    name: 'Google (Gmail)',
+    does: 'Sends the emails you confirm, only if you connect your Gmail',
+    sees: 'each email you send from JobBear, with the resume you attach. It gives us your email address and a key that can only send. We can’t read your Gmail',
+  },
+  {
+    name: 'Companies you write to',
+    does: 'Receive the emails you send them. JobBear also opens their public website to look for a contact address',
+    sees: 'the email you confirmed, from your own address. A website sees a visit from our server, with nothing about you',
+  },
+  {
     name: 'Resend',
     does: 'Sends sign-in emails and renewal reminders',
     sees: 'your email address and what those emails say',
@@ -127,6 +137,13 @@ const SECTIONS: LegalSection[] = [
             being saved.
           </li>
           <li>
+            <strong>Emails you send from JobBear:</strong> who it went to, the subject and the time,
+            but not the text. If you connect your Gmail, we keep its address and an encrypted key
+            that can only send, until you disconnect it or delete your account. Nothing is sent
+            until you confirm it. For each company we also keep the contact address you typed or
+            that JobBear found on its website.
+          </li>
+          <li>
             <strong>Payments:</strong> which pass you bought, when, the amount, any refund, and
             whether automatic renewal is on. Your card details go to Polar and never reach JobBear.
           </li>
@@ -188,7 +205,7 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li>
             <strong>To run the service you signed up for:</strong> your account, applications,
-            forwarded emails, AI sorting, passes and renewal reminders (contract).
+            forwarded emails, emails you send, AI sorting, passes and renewal reminders (contract).
           </li>
           <li>
             <strong>To know which of our links bring people:</strong> the link you signed up from
@@ -272,8 +289,8 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           In the app, <Link to="/profile">Profile</Link> lets you download everything in your
-          account as one file, or delete your account. You can also stop forwarding or block a
-          sender at any time.
+          account as one file, or delete your account. You can also stop forwarding, block a sender
+          or disconnect your Gmail at any time.
         </p>
         <p>
           You can ask us for a copy of your data, to correct it, to delete it, or to stop using it
