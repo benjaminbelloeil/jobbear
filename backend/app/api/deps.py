@@ -64,8 +64,22 @@ EMAIL_NEEDS_A_PASS = (
 def require_email_access(user: CurrentUser) -> None:
     """402 without a trial or pass (services.billing): email is what a pass pays for.
 
-    Only on the routes that make the AI read email. Tracking by hand is free, so nothing
-    else is gated.
+    On the routes that make the AI read email. Sending has the same rule below, and
+    everything else is free.
     """
+    _require_pass(user, EMAIL_NEEDS_A_PASS)
+
+
+SENDING_NEEDS_A_PASS = (
+    "Sending from JobBear needs a pass. You can still open this email in your own mailbox."
+)
+
+
+def require_sending_access(user: CurrentUser) -> None:
+    """402 without a trial or pass: sending from the user's Gmail is part of it too."""
+    _require_pass(user, SENDING_NEEDS_A_PASS)
+
+
+def _require_pass(user: User, message: str) -> None:
     if not has_email_access(user, settings, datetime.now(UTC)):
-        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=EMAIL_NEEDS_A_PASS)
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, message)

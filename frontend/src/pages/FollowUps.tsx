@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import SendingOff from '../components/billing/SendingOff'
 import ConnectGmailButton from '../components/email/ConnectGmail'
 import EmptyState from '../components/EmptyState'
 import AutoTextarea from '../components/form/AutoTextarea'
@@ -10,8 +11,10 @@ import Panel from '../components/Panel'
 import Skeleton from '../components/Skeleton'
 import ErrorPanel from '../components/states/ErrorPanel'
 import { useAccount } from '../hooks/useAccount'
+import { useBilling } from '../hooks/useBilling'
 import {
   type FollowUpRow,
+  LOOK_IN_SENT,
   type SendOutcome,
   useFollowUps,
   useMailbox,
@@ -20,6 +23,7 @@ import {
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
+import { emailIsOff } from '../lib/passes'
 import type { Resume } from '../types'
 
 /** What the user changed on one email. The rest is JobBear's own draft. */
@@ -77,7 +81,9 @@ export default function FollowUps() {
   const [sending, setSending] = useState(false)
   const running = useRef(false)
 
-  const from = mailbox.data?.email
+  const billing = useBilling().data
+  const locked = emailIsOff(billing) ? billing : undefined
+  const from = locked ? undefined : mailbox.data?.email
   const finished = (id: number) =>
     ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 
@@ -204,9 +210,16 @@ export default function FollowUps() {
       ) : (
         <div className="space-y-6">
           {!from && (
-            <Panel title="Choose where to send from" icon="mail">
+            <Panel
+              title={locked ? 'Send all of these from here' : 'Choose where to send from'}
+              icon="mail"
+            >
               {mailbox.data?.available ? (
-                <ConnectGmailButton />
+                locked ? (
+                  <SendingOff billing={locked} />
+                ) : (
+                  <ConnectGmailButton />
+                )
               ) : (
                 <p className="max-w-[65ch] text-sm text-bark-700">
                   This JobBear can’t send email yet. Open an application below to write from your
@@ -223,6 +236,7 @@ export default function FollowUps() {
                   email={email}
                   progress={progress[email.id]}
                   locked={sending || finished(email.id)}
+                  canSend={Boolean(from)}
                   onChange={(values) => change(email.id, values)}
                 />
               </li>
@@ -311,11 +325,13 @@ function EmailCard({
   email,
   progress,
   locked,
+  canSend,
   onChange,
 }: {
   email: Prepared
   progress: Progress | undefined
   locked: boolean
+  canSend: boolean
   onChange: (values: Changes) => void
 }) {
   const field = useId()
@@ -342,7 +358,7 @@ function EmailCard({
                 {company}
               </Link>
             </h2>
-            <Result progress={progress} />
+            <Result progress={progress} canSend={canSend} />
           </div>
           <p className="text-sm wrap-anywhere text-bark-500">{row.application.position}</p>
 
@@ -427,7 +443,7 @@ function EmailCard({
               />
             </>
           ) : (
-            <div className="bg-birch-100 mt-3 rounded-control p-3 text-sm text-bark-700">
+            <div className="mt-3 rounded-control bg-birch p-3 text-sm text-bark-700">
               <p className="font-medium wrap-anywhere text-bark">{draft.subject}</p>
               <p className="mt-1.5 wrap-anywhere whitespace-pre-line">{draft.body}</p>
             </div>
@@ -472,7 +488,7 @@ function EmailCard({
 }
 
 /** How sending it went, in words and a colour. */
-function resultOf(progress: Progress | undefined): [string, string] {
+function resultOf(progress: Progress | undefined, canSend: boolean): [string, string] {
   switch (progress?.state) {
     case undefined:
       return ['', '']
@@ -489,14 +505,14 @@ function resultOf(progress: Progress | undefined): [string, string] {
     case 'ask':
       return [`${progress.message} Tick it to send it.`, 'text-honey-800']
     case 'unclear':
-      return [progress.message, 'text-honey-800']
+      return [canSend ? progress.message : LOOK_IN_SENT, 'text-honey-800']
     case 'failed':
       return [progress.message, 'text-berry']
   }
 }
 
-function Result({ progress }: { progress: Progress | undefined }) {
-  const [text, tone] = resultOf(progress)
+function Result({ progress, canSend }: { progress: Progress | undefined; canSend: boolean }) {
+  const [text, tone] = resultOf(progress, canSend)
   return (
     <p role="status" className={`text-sm font-medium ${tone}`}>
       {text}

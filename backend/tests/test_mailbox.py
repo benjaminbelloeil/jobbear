@@ -631,6 +631,64 @@ def test_an_application_deleted_just_before_sending_sends_nothing(
     assert google.sent == []
 
 
+# --- Part of a pass ---
+
+
+@pytest.mark.parametrize("access", ["free", "paused", "trial", "pass"])
+def test_sending_is_part_of_a_pass(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    user: User,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+    access: str,
+) -> None:
+    connect(client, google)  # before the pass ended
+    monkeypatch.setattr(settings, "billing_enabled", True)
+    monkeypatch.setattr(settings, "admin_email", "owner@example.com")
+    now = datetime.now(UTC)
+    user.trial_ends_at = now + timedelta(days=3 if access == "trial" else -1)
+    user.pass_ends_at = now + timedelta(days=9) if access in ("pass", "paused") else None
+    user.paused_at = now if access == "paused" else None
+    db_session.commit()
+
+    tried = send(client, application)
+    again = client.post("/mailbox/connect/start")
+    # The drafts, and leaving, never need one.
+    assert len(client.get("/follow-ups").json()) == (1 if access in ("free", "paused") else 0)
+    if access in ("free", "paused"):
+        assert (tried.status_code, again.status_code) == (402, 402)
+        assert "pass" in tried.json()["detail"]
+        assert google.sent == []
+        body = {"code": "once", "state": "s", "flow": "f"}
+        assert client.post("/mailbox/connect/finish", json=body).status_code == 402
+    else:
+        assert tried.json() == {"state": "SENT"}
+        assert again.status_code == 200
+    assert client.delete("/mailbox").status_code == 204
+
+
+def test_what_happened_can_still_be_read_after_the_pass_ended(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    user: User,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    assert send(client, application).json() == {"state": "SENT"}  # the page never heard this
+    monkeypatch.setattr(settings, "billing_enabled", True)
+    monkeypatch.setattr(settings, "admin_email", "owner@example.com")
+    user.trial_ends_at = datetime.now(UTC) - timedelta(days=1)
+    db_session.commit()
+
+    assert send(client, application).json() == {"state": "SENT"}
+    assert send(client, application, request_key="another-key-entirely").status_code == 402
+    assert len(google.sent) == 1
+
+
 # --- Deleting and sending at the same moment, on two real connections ---
 
 

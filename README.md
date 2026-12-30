@@ -85,7 +85,7 @@ what actually happened and when.
 |---|---|---|
 | **[Demo](https://demo.jobbear.org)** | The full interface on sample data, no sign-up | Free |
 | **[Self-hosted](docs/self-hosting.md)** | Everything, on your own machine, with your own AI key | Free, forever |
-| **[JobBear Cloud](https://jobbear.org)** | Hosted for you. Track by hand for free; a 30- or 90-day pass has JobBear read your email, AI included | Free, or per pass |
+| **[JobBear Cloud](https://jobbear.org)** | Hosted for you. Track by hand for free; a 30- or 90-day pass has JobBear read your email and send your follow-ups from your own Gmail, AI included | Free, or per pass |
 
 Every feature is in the open-source version. Cloud passes pay for convenience, not features.
 
@@ -146,6 +146,7 @@ JobBear sends a sign-in link, and with the default `EMAIL_PROVIDER=log` the link
 - [x] Default resume, recorded on every new application
 - [x] Fill in the job posting from Greenhouse, Lever, Ashby, Workable and SmartRecruiters links
 - [x] Keyword match: which skills in the posting your resume covers, with the evidence
+- [x] Send follow-ups from your own Gmail, after you confirm
 - [x] [Browser extension](extension/README.md): save the job you're looking at from a panel beside the page
 - [ ] More AI providers: OpenAI, Grok, Ollama (Gemini and Claude work today)
 - [ ] Production compose file for VPS hosting

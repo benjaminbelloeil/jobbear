@@ -3,8 +3,9 @@ import { useLocation } from 'react-router-dom'
 
 import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
+import { useBilling } from '../../hooks/useBilling'
 import { useCopy } from '../../hooks/useCopy'
-import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
+import { LOOK_IN_SENT, type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
 import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
@@ -15,8 +16,10 @@ import {
   mentionResume,
   outlookLink,
 } from '../../lib/emailDraft'
+import { emailIsOff } from '../../lib/passes'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
+import SendingOff from '../billing/SendingOff'
 import ConnectGmailButton from '../email/ConnectGmail'
 import Select from '../form/Select'
 import Icon from '../Icon'
@@ -114,7 +117,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   }
   const to = useRef<HTMLInputElement>(null)
   const mailbox = useMailbox().data
-  const from = mailbox?.email
+  const billing = useBilling().data
+  const locked = emailIsOff(billing) ? billing : undefined
+  const from = locked ? undefined : mailbox?.email
   const send = useSendEmail()
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
@@ -326,11 +331,12 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         </div>
       )}
 
+      {/* Outside the send controls: these still count when a pass ends and the controls go. */}
+      <p role="alert" className="mt-5 text-sm font-medium text-honey-800 empty:hidden">
+        {warning?.message}
+      </p>
       {from && (
-        <div className="mt-5">
-          <p role="alert" className="mb-3 text-sm font-medium text-honey-800 empty:hidden">
-            {warning?.message}
-          </p>
+        <div className={warning ? 'mt-3' : 'mt-5'}>
           {confirming ? (
             <div role="group" aria-label="Confirm">
               <p className="font-medium wrap-anywhere">
@@ -370,18 +376,20 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
               Send from {from}
             </button>
           )}
-          <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
-            {outcome?.state === 'failed' || outcome?.state === 'unclear'
-              ? outcome.message
-              : outcome?.state === 'earlier'
-                ? 'An earlier version already went out. This one didn’t.'
-                : ''}
-          </p>
         </div>
       )}
+      <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+        {outcome?.state === 'failed' || outcome?.state === 'unclear'
+          ? outcome.state === 'unclear' && !from
+            ? LOOK_IN_SENT
+            : outcome.message
+          : outcome?.state === 'earlier'
+            ? 'An earlier version already went out. This one didn’t.'
+            : ''}
+      </p>
       {mailbox?.available && !from && (
         <div className="mt-5">
-          <ConnectGmailButton />
+          {locked ? <SendingOff billing={locked} /> : <ConnectGmailButton />}
         </div>
       )}
 

@@ -202,7 +202,7 @@ def access_state(user: User, settings: Settings, now: datetime) -> AccessState:
 
 
 def has_email_access(user: User, settings: Settings, now: datetime) -> bool:
-    """May the AI read this account's email right now?"""
+    """May JobBear read this account's email, and send from its Gmail, right now?"""
     return access_state(user, settings, now) not in ("free", "paused")
 
 

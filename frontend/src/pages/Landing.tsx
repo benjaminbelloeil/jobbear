@@ -43,7 +43,7 @@ const ANSWERS = [
   {
     heard: 'Am I being ghosted, or is it just slow?',
     answer:
-      'A quiet counter on every application, and an automatic “ghosted” after 21 days of silence, logged so you can undo it.',
+      'A quiet counter on every application, a follow-up written for you when it’s time to ask, and an automatic “ghosted” after 21 days of silence, logged so you can undo it.',
   },
   {
     heard: 'Duplicate, expired and phantom listings.',
@@ -67,11 +67,13 @@ const SELF_HOSTED = [
   'Status updates from recruiter email',
   'Your own Claude or Gemini key',
   'Gmail, or forwarding from any provider',
+  'Follow-ups sent from your own Gmail',
   'You run updates and backups',
 ]
 
 const PASS_FEATURES = [
   'JobBear reads replies and updates your applications',
+  'Send follow-ups from your own Gmail, without leaving JobBear',
   'AI included, no key needed',
   'Your own address to forward job emails to',
   'Updates and backups handled for you',
@@ -184,8 +186,8 @@ export default function Landing() {
                 </a>
               </div>
               <p className="mt-4 max-w-xl leading-relaxed text-birch-300">
-                No card needed. Track by hand for free, and try email reading free for {TRIAL_DAYS}{' '}
-                days.
+                No card needed. Track by hand for free, and try the email features free for{' '}
+                {TRIAL_DAYS} days.
               </p>
             </div>
 
@@ -218,7 +220,7 @@ export default function Landing() {
           <div className="max-w-3xl">
             <h2 className={H2}>How it works</h2>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-bark-700">
-              Four steps from a pile of recruiter emails to knowing where to spend your week.{' '}
+              Five steps from a pile of recruiter emails to knowing where to spend your week.{' '}
               <Link
                 to="/email-job-tracker"
                 className="font-semibold text-bark underline underline-offset-4"
@@ -340,11 +342,12 @@ export default function Landing() {
         >
           <div className="flex flex-wrap items-end justify-between gap-8">
             <div className="max-w-3xl">
-              <h2 className={H2}>Track by hand for free. A pass reads your email.</h2>
+              <h2 className={H2}>Track by hand for free. A pass does the email.</h2>
               <p className="mt-5 max-w-2xl text-lg leading-relaxed text-bark-700">
                 A free account has the whole tracker, with no time limit. Add a pass for the 30 or
-                90 days you’re searching and JobBear updates it from your email. It ends on its own
-                unless you choose to renew it. Or run everything yourself, for free.
+                90 days you’re searching: JobBear updates it from your email and sends your
+                follow-ups from your own Gmail. It ends on its own unless you choose to renew it. Or
+                run everything yourself, for free.
               </p>
             </div>
             {/* The demo build opens its own dashboard. A real build sends visitors to the

@@ -366,9 +366,10 @@ export default function EmailTracker() {
             <h2 className={H2}>Questions people ask</h2>
             <div>
               <Question title="Is it free?">
-                Tracking by hand is free with no time limit. Email reading is free for {TRIAL_DAYS}{' '}
-                days, then needs a pass, from {price} for 30 days. A pass ends on its own unless you
-                turn on renewal. <Link to="/#pricing">See the passes</Link>.
+                Tracking by hand is free with no time limit. Reading email and sending your
+                follow-ups are free for {TRIAL_DAYS} days, then need a pass, from {price} for 30
+                days. A pass ends on its own unless you turn on renewal.{' '}
+                <Link to="/#pricing">See the passes</Link>.
               </Question>
               <Question title="Does it work with Outlook?">
                 Yes. JobBear shows the steps for Gmail and Outlook, with the words to paste. Other
@@ -376,8 +377,8 @@ export default function EmailTracker() {
               </Question>
               <Question title="Can it send or delete my emails?">
                 Forwarding gives it only a copy, so it can’t delete or change anything in your
-                mailbox. It can send your follow-ups only if you connect your Gmail for that, and
-                only the ones you confirm.
+                mailbox. With a pass it can send your follow-ups, only if you connect your Gmail for
+                that, and only the ones you confirm.
               </Question>
               <Question title="Will it find applications I already sent?">
                 Not from old emails, because forwarding only covers new ones. You can add those by

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -375,24 +375,28 @@ it('forgets the typed address when the company and the resume change together', 
 })
 
 /** The panel with Gmail connected. */
-async function visit() {
+async function visit(billing: object = { state: 'pass' }) {
   cleanup()
   show('ana@rd.example')
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
       ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
-      : get(path, options),
+      : path === '/billing'
+        ? Promise.resolve(billing)
+        : get(path, options),
   )
   cleanup()
+  const client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/applications/1#write']}>
         <EmailCompanyPanel app={makeApplication({ id: 1, company: COMPANY })} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  return client
 }
 const confirm = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
@@ -458,4 +462,37 @@ it('names the address it went to, not one typed meanwhile', async () => {
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'bo@rd.example' } })
   answer({ state: 'SENT' })
   expect(await screen.findByText('Sent to ana@rd.example.')).toBeVisible()
+})
+
+it('without a pass offers one instead of sending, and still opens your own mailbox', async () => {
+  await visit({ state: 'free', can_start_trial: false })
+  expect(await screen.findByRole('link', { name: 'See passes' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: /Send from/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Open in Gmail/ })).toBeVisible()
+})
+
+it('keeps the warning about an earlier email when the pass ends', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'UNKNOWN', email_id: 7 })
+  const billing = { state: 'pass', can_start_trial: false }
+  await visit(billing)
+  await confirm()
+  expect(await screen.findByText(/may have gone out/)).toBeVisible()
+  post.mockImplementationOnce(() => {
+    billing.state = 'free'
+    return Promise.reject(new ApiError(402, 'Sending from JobBear needs a pass.'))
+  })
+  await confirm()
+  expect(await screen.findByRole('link', { name: 'See passes' })).toBeVisible()
+  expect(screen.getByText(/may have gone out/)).toBeVisible()
+  expect(screen.getByText('Sending from JobBear needs a pass.')).toBeVisible()
+})
+
+it('points to the Sent folder when sending turned off after a lost answer', async () => {
+  vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
+  const client = await visit()
+  await confirm()
+  expect(await screen.findByText(/Send it again to find out/)).toBeVisible()
+  act(() => client.setQueryData(queryKeys.billing.all, { state: 'paused' }))
+  expect(await screen.findByText(/may have gone out. Look in your Sent folder/)).toBeVisible()
+  expect(screen.queryByText(/Send it again/)).not.toBeInTheDocument()
 })

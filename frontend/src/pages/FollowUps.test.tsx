@@ -28,13 +28,19 @@ function due(id: number, name: string, address: string | null, more: object = {}
   }
 }
 
-function show(rows: unknown[], email: string | null = 'sam@gmail.example', available = true) {
+function show(
+  rows: unknown[],
+  email: string | null = 'sam@gmail.example',
+  available = true,
+  billing: object = { state: 'pass' },
+) {
   vi.spyOn(api, 'get').mockImplementation((path) =>
     Promise.resolve(
       {
         '/follow-ups': rows,
         '/mailbox': { available, email },
         '/resumes': [RESUME],
+        '/billing': billing,
         '/account': { email: 'sam@x.example', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' },
       }[path],
     ),
@@ -316,4 +322,40 @@ it('asks about an older email when the one it knew of turns out not to have gone
   await press(/Yes, send/)
   await screen.findByText('Sent')
   expect(bodies(post).map((body) => body.after_email)).toEqual([9, 8])
+})
+
+it('without a pass the drafts show, and sending offers the free days or a pass', async () => {
+  show([due(1, 'Acme', 'jobs@acme.example')], 'sam@gmail.example', true, {
+    state: 'free',
+    can_start_trial: true,
+  })
+  expect(await screen.findByRole('button', { name: 'Start my 7 free days' })).toBeVisible()
+  expect(screen.getByRole('link', { name: 'See passes' })).toHaveAttribute(
+    'href',
+    '/settings?tab=billing',
+  )
+  expect(screen.getByDisplayValue('jobs@acme.example')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Connect Gmail' })).not.toBeInTheDocument()
+})
+
+it('stops at the first one when the pass ended meanwhile', async () => {
+  const message = 'Sending from JobBear needs a pass.'
+  const post = vi.spyOn(api, 'post').mockRejectedValue(new ApiError(402, message))
+  show([due(1, 'Acme', 'jobs@acme.example'), due(2, 'Nimbus', 'hr@nimbus.example')])
+  await press(/^Send 2 emails$/)
+  await press(/Yes, send/)
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  expect(post).toHaveBeenCalledOnce()
+})
+
+it('points to the Sent folder when sending turned off after a lost answer', async () => {
+  vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
+  const client = show([due(1, 'Acme', 'jobs@acme.example')])
+  await press(/^Send 1 email$/)
+  await press(/Yes, send/)
+  expect(await screen.findByText(/Send it again to find out/)).toBeInTheDocument()
+  act(() => client.setQueryData(queryKeys.billing.all, { state: 'paused' }))
+  expect(await screen.findByText(/may have gone out. Look in your Sent folder/)).toBeVisible()
+  expect(screen.queryByText(/Send it again/)).not.toBeInTheDocument()
 })
