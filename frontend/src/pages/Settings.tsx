@@ -7,7 +7,12 @@ import Tabs, { TabPanel, type TabItem } from '../components/Tabs'
 import { SettingsTabSkeleton } from '../components/states/skeletons'
 import { useIsHosted } from '../hooks/useBilling'
 import { usePreferences, useUpdatePreferences } from '../hooks/usePreferences'
-import { type Draftable, pendingChanges, SettingsDraftContext } from './settings/draft'
+import {
+  type Draftable,
+  NameDraftContext,
+  pendingChanges,
+  SettingsDraftContext,
+} from './settings/draft'
 
 // Each tab is its own chunk, loaded when it's first opened.
 const AccountSettings = lazy(() => import('./settings/AccountSettings'))
@@ -58,6 +63,7 @@ export default function Settings() {
   const saved = usePreferences().data
   const update = useUpdatePreferences()
   const [draft, setDraft] = useState<Partial<Draftable>>({})
+  const nameDraft = useState<string>()
   const [invalid, setInvalid] = useState(false)
   const changes = pendingChanges(draft, saved)
   const changed = Object.keys(changes).length > 0
@@ -128,7 +134,9 @@ export default function Settings() {
       </div>
       <TabPanel key={tab} id={tab} className="mt-6">
         <Suspense fallback={<SettingsTabSkeleton tab={tab} />}>
-          <View />
+          <NameDraftContext value={nameDraft}>
+            <View />
+          </NameDraftContext>
         </Suspense>
       </TabPanel>
     </SettingsDraftContext>

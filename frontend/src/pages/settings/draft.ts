@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, type Dispatch, type SetStateAction, useContext } from 'react'
 
 import type { Preferences } from '../../types'
 
@@ -17,6 +17,17 @@ interface SettingsDraft {
 }
 
 export const SettingsDraftContext = createContext<SettingsDraft | null>(null)
+
+type NameDraft = [string | undefined, Dispatch<SetStateAction<string | undefined>>]
+
+/** The name typed in the Account tab. Kept between tabs too, but its own button saves it. */
+export const NameDraftContext = createContext<NameDraft | null>(null)
+
+export function useNameDraft(): NameDraft {
+  const context = useContext(NameDraftContext)
+  if (!context) throw new Error('useNameDraft needs the Settings page around it')
+  return context
+}
 
 /** The saved preferences with your unsaved edits on top, and how to edit them. */
 export function useSettingsDraft(saved: Preferences) {

@@ -1,9 +1,21 @@
+import { useState } from 'react'
+
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 
 import { tokenStorage } from '../../api/client'
 import { mockFetch, renderWithProviders } from '../../test/utils'
 import type { Account, Billing } from '../../types'
 import AccountSettings from './AccountSettings'
+import { NameDraftContext } from './draft'
+
+/** The tab with what the Settings page gives it. */
+function AccountTab() {
+  return (
+    <NameDraftContext value={useState<string>()}>
+      <AccountSettings />
+    </NameDraftContext>
+  )
+}
 
 const account: Account = {
   email: 'alex@example.com',
@@ -27,7 +39,7 @@ beforeEach(() => {
 describe('Settings → Account', () => {
   it('shows the real account and numbers, never the sample person', async () => {
     mockFetch(routes)
-    renderWithProviders(<AccountSettings />)
+    renderWithProviders(<AccountTab />)
     expect((await screen.findAllByText('alex@example.com')).length).toBeGreaterThan(0)
     expect(await screen.findByText('12')).toBeInTheDocument()
     expect(screen.getByText('25%')).toBeInTheDocument()
@@ -45,7 +57,7 @@ describe('Settings → Account', () => {
         return { body: { ...account, name: 'Alex Kim' } }
       },
     })
-    renderWithProviders(<AccountSettings />)
+    renderWithProviders(<AccountTab />)
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: ' Alex Kim ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText('Alex Kim')).toBeInTheDocument()
@@ -63,7 +75,7 @@ describe('Settings → Account', () => {
         return { status: 204 }
       },
     })
-    renderWithProviders(<AccountSettings />)
+    renderWithProviders(<AccountTab />)
     fireEvent.click(await screen.findByRole('button', { name: 'Delete my account' }))
     const confirm = screen.getByRole('button', { name: 'Delete everything' })
     fireEvent.click(confirm)
@@ -114,7 +126,7 @@ describe('Settings → Account', () => {
           return { body: { url: 'https://polar.sh/checkout/x' } }
         },
       })
-      renderWithProviders(<AccountSettings />)
+      renderWithProviders(<AccountTab />)
       expect(await screen.findByText('Founding price $9, regular price $12')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Buy 90 days' }))
       await waitFor(() => expect(asked).toHaveBeenCalledWith({ kind: 'pass_90', currency: 'usd' }))
@@ -145,7 +157,7 @@ describe('Settings → Account', () => {
           return { body: billing(overrides) }
         },
       })
-      renderWithProviders(<AccountSettings />)
+      renderWithProviders(<AccountTab />)
       await screen.findByRole('button', { name: 'Save name' })
       await waitFor(() => expect(asked).toHaveBeenCalled())
       expect(screen.queryByRole('button', { name: /^(Buy|Renew) \d/ })).not.toBeInTheDocument()

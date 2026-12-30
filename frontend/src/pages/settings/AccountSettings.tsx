@@ -18,6 +18,7 @@ import { useBilling } from '../../hooks/useBilling'
 import { useStatsSummary } from '../../hooks/useStats'
 import { isDemo } from '../../mode'
 import type { Account } from '../../types'
+import { useNameDraft } from './draft'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' })
@@ -133,7 +134,8 @@ function AtAGlance({ account }: { account: Account }) {
 
 function NamePanel({ account }: { account: Account }) {
   const update = useUpdateAccount()
-  const [name, setName] = useState(account.name ?? '')
+  const [draft, setDraft] = useNameDraft()
+  const name = draft ?? account.name ?? ''
   const changed = name.trim() !== (account.name ?? '')
 
   const save = (event: FormEvent) => {
@@ -150,7 +152,7 @@ function NamePanel({ account }: { account: Account }) {
             value={name}
             maxLength={100}
             autoComplete="name"
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setDraft(event.target.value)}
             className="mt-1.5 field"
           />
         </label>
