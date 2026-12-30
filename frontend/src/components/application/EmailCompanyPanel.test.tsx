@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { api, ApiError } from '../../api/client'
 import { queryKeys } from '../../api/queryKeys'
+import { MAILBOX_KEY } from '../../lib/mailboxChoice'
 import { makeApplication } from '../../test/fixtures'
 import type { Application, OutgoingEmail } from '../../types'
 import EmailCompanyPanel from './EmailCompanyPanel'
@@ -50,11 +51,18 @@ function show(
     </QueryClientProvider>,
   )
 }
+// Most of these are about what follows once a mailbox is chosen.
+beforeEach(() => localStorage.setItem(MAILBOX_KEY, 'gmail'))
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.restoreAllMocks()
 })
 
+const switchTo = (mailbox: RegExp) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Change mailbox' }))
+  fireEvent.click(screen.getByRole('button', { name: mailbox }))
+}
 const href = (name: RegExp) => screen.getByRole('link', { name }).getAttribute('href')!
 
 it('opens a ready follow-up in Gmail, Outlook or the mail app', async () => {
@@ -71,10 +79,13 @@ it('opens a ready follow-up in Gmail, Outlook or the mail app', async () => {
   expect(gmail.searchParams.get('su')).toBe('Following up: API Engineer application')
   expect(gmail.searchParams.get('body')).toBe('Q&A?\n50% + more')
 
+  // What you wrote stays when you change your mind about the mailbox.
+  switchTo(/Outlook/)
   const outlook = new URL(href(/Outlook/))
   expect(outlook.searchParams.get('to')).toBe('ana@rd.example')
   expect(outlook.searchParams.get('body')).toBe('Q&A?\n50% + more')
 
+  switchTo(/Other/)
   expect(href(/mail app/)).toBe(
     'mailto:ana@rd.example?subject=Following%20up%3A%20API%20Engineer%20application&body=Q%26A%3F%0D%0A50%25%20%2B%20more',
   )
@@ -85,6 +96,7 @@ it('lets you type the address when no email has one', async () => {
   expect(await screen.findByText(/found no address/)).toBeInTheDocument()
   // Typed text stays an address: it can't add a copy to someone else.
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'a@b.example?cc=x@y.example' } })
+  switchTo(/Other/)
   expect(href(/mail app/)).toMatch(/^mailto:a@b\.example%3Fcc%3Dx@y\.example\?subject=/)
 })
 
@@ -133,7 +145,7 @@ it('sends no resume when you say so', async () => {
   show('ana@rd.example', {}, '#write', RESUMES)
   await screen.findByText(/general\.pdf downloads/)
   fireEvent.click(screen.getByRole('combobox', { name: /Resume/ }))
-  fireEvent.click(screen.getByRole('option', { name: 'Don’t attach one' }))
+  fireEvent.click(screen.getByRole('option', { name: 'No resume' }))
   expect(new URL(href(/Gmail/)).searchParams.get('body')).not.toMatch(/attached/)
   fireEvent.click(screen.getByRole('link', { name: /Gmail/ }))
   expect(blob).not.toHaveBeenCalled()
@@ -148,7 +160,7 @@ it('keeps your edits but not a promise of a resume you turned off', async () => 
     fireEvent.click(screen.getByRole('combobox', { name: /Resume/ }))
     fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }))
   }
-  choose('Don’t attach one')
+  choose('No resume')
   expect(message.value).toMatch(/^Hi Ana,/)
   expect(message.value).not.toMatch(/attached/)
   choose('Backend')
@@ -163,11 +175,11 @@ it('mentions the resume in a message you edited before the list loaded', async (
   expect(message.value).toBe('Hi Ana,\n\nAny news? My resume is attached.\n\nThank you,\nSam')
 })
 
-it('warns that no resume downloads while they are still loading', async () => {
+it('says that your resumes are still loading', async () => {
   show('ana@rd.example', {}, '#write', RESUMES)
-  expect(screen.getByText(/before they load, none will download/)).toBeInTheDocument()
+  expect(screen.getByText(/Loading your resumes/)).toBeInTheDocument()
   await screen.findByText(/general\.pdf downloads/)
-  expect(screen.queryByText(/before they load/)).toBeNull()
+  expect(screen.queryByText(/Loading your resumes/)).toBeNull()
 })
 
 it('says so when your resumes don’t load, and lets you try again', async () => {
@@ -258,7 +270,7 @@ it('sends it from your Gmail after you confirm', async () => {
     </QueryClientProvider>,
   )
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
-  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
   expect(post).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Yes, send it' }))
   expect(await screen.findByText('Sent to ana@rd.example.')).toBeInTheDocument()
@@ -339,7 +351,7 @@ it('asks again before sending when the company changes', async () => {
   )
   const { rerender } = render(page(1))
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
-  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
   expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
   rerender(page(2))
   expect(screen.queryByRole('button', { name: 'Yes, send it' })).toBeNull()
@@ -399,7 +411,7 @@ async function visit(billing: object = { state: 'pass' }) {
   return client
 }
 const confirm = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
   fireEvent.click(screen.getByRole('button', { name: 'Yes, send it' }))
 }
 
@@ -445,7 +457,7 @@ it('warns after Gmail did not answer, also while you confirm another one', async
   await visit()
   await confirm()
   await screen.findByText(/it may have gone out/)
-  fireEvent.click(screen.getByRole('button', { name: /Send from/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
   expect(screen.getByText(/it may have gone out/)).toBeVisible()
 })
@@ -467,7 +479,7 @@ it('names the address it went to, not one typed meanwhile', async () => {
 it('without a pass offers one instead of sending, and still opens your own mailbox', async () => {
   await visit({ state: 'free', can_start_trial: false })
   expect(await screen.findByRole('link', { name: 'See passes' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: /Send from/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Open in Gmail/ })).toBeVisible()
 })
 
@@ -495,4 +507,42 @@ it('points to the Sent folder when sending turned off after a lost answer', asyn
   act(() => client.setQueryData(queryKeys.billing.all, { state: 'paused' }))
   expect(await screen.findByText(/may have gone out. Look in your Sent folder/)).toBeVisible()
   expect(screen.queryByText(/Send it again/)).not.toBeInTheDocument()
+})
+
+it('asks which mailbox first, and only once', async () => {
+  localStorage.clear()
+  show('ana@rd.example')
+  expect(screen.getByText('Which mailbox do you want to write from?')).toBeVisible()
+  expect(screen.queryByLabelText('Message')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /iCloud/ }))
+  expect(await screen.findByLabelText('Message')).toBeVisible()
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Open in Mail'])
+  cleanup()
+  show('ana@rd.example')
+  expect(screen.getByLabelText('Message')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'Open in Mail' })).toBeVisible()
+})
+
+it('never sends from Gmail once you write from another mailbox', async () => {
+  const post = vi.spyOn(api, 'post')
+  await visit()
+  fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
+  expect(screen.getByRole('button', { name: 'Yes, send it' })).toBeVisible()
+  switchTo(/iCloud/)
+  expect(screen.queryByRole('button', { name: 'Yes, send it' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+  expect(href(/Open in Mail/)).toMatch(/^mailto:ana@rd\.example/)
+  expect(post).not.toHaveBeenCalled()
+})
+
+it('offers the Gmail draft when it couldn’t send from here', async () => {
+  vi.spyOn(api, 'post').mockRejectedValueOnce(
+    new ApiError(429, 'You can send 50 emails a day from here. Try again tomorrow.'),
+  )
+  await visit()
+  await screen.findByRole('button', { name: 'Send' })
+  expect(screen.queryByRole('link', { name: /Open in Gmail/ })).toBeNull()
+  await confirm()
+  expect(await screen.findByText(/Try again tomorrow/)).toBeVisible()
+  expect(href(/Open in Gmail/)).toMatch(/ana%40rd\.example/)
 })
