@@ -243,8 +243,12 @@ function DeletePanel({ email }: { email: string }) {
       {isDemo() ? (
         <p className="mt-4 text-sm text-bark-700">There’s no account to delete in the demo.</p>
       ) : !open ? (
-        <button type="button" className="btn-danger mt-4 w-full" onClick={() => setOpen(true)}>
-          Delete my account
+        <button
+          type="button"
+          className="btn-danger-outline mt-4 w-full"
+          onClick={() => setOpen(true)}
+        >
+          <span>Delete my account</span>
         </button>
       ) : (
         <form onSubmit={submit} className="mt-5 border-t border-berry/20 pt-5">

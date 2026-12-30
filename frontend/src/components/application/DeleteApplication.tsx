@@ -32,8 +32,8 @@ export default function DeleteApplication({ app }: { app: Application }) {
 
   if (!confirming)
     return (
-      <button ref={deleteButton} type="button" onClick={ask} className="btn-danger w-full">
-        Delete application
+      <button ref={deleteButton} type="button" onClick={ask} className="btn-danger-outline w-full">
+        <span>Delete application</span>
       </button>
     )
 
