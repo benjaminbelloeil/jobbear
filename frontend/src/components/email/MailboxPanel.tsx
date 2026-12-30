@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useBilling } from '../../hooks/useBilling'
 import { useDisconnectMailbox, useMailbox } from '../../hooks/useMailbox'
 import { errorMessage } from '../../lib/apiErrors'
-import { MAILBOX_NAMES, usesPassword } from '../../lib/mailboxChoice'
+import { MAILBOX_NAMES, senderName, usesPassword } from '../../lib/mailboxChoice'
 import { emailIsOff } from '../../lib/passes'
 import SendingOff from '../billing/SendingOff'
 import Panel from '../Panel'
@@ -47,7 +47,7 @@ export default function MailboxPanel() {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <p className="min-w-0 flex-1 basis-60 text-sm text-bark-700">
             {locked ? 'Still connected:' : 'You send from'}{' '}
-            <strong className="wrap-anywhere text-bark">{mailbox.email}</strong>.{' '}
+            <strong className="wrap-anywhere text-bark">{senderName(mailbox)}</strong>.{' '}
             {usesPassword(mailbox.provider)
               ? `JobBear uses your app password only to send. After you disconnect, delete it at ${MAILBOX_NAMES[mailbox.provider]} too.`
               : 'JobBear can’t read this mailbox.'}

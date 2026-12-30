@@ -22,7 +22,7 @@ import {
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
-import { LOOK_FOR_EARLIER } from '../lib/mailboxChoice'
+import { LOOK_FOR_EARLIER, senderName } from '../lib/mailboxChoice'
 import { emailIsOff } from '../lib/passes'
 import type { Resume } from '../types'
 
@@ -83,7 +83,7 @@ export default function FollowUps() {
 
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
-  const from = locked ? undefined : mailbox.data?.email
+  const from = !locked && mailbox.data?.email ? senderName(mailbox.data) : undefined
   const finished = (id: number) =>
     ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 

@@ -90,7 +90,7 @@ it.each([
   mailbox = { ...mailbox, provider, email: 'sam@mine.example' }
   const post = vi.spyOn(api, 'post').mockResolvedValue({ state: 'SENT' })
   compose()
-  expect(await screen.findByText('sam@mine.example')).toBeVisible()
+  expect(await screen.findByText(/sam@mine\.example$/)).toBeVisible()
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
   await press('Send')
   expect(post).not.toHaveBeenCalled()
@@ -199,4 +199,17 @@ it('does not say which mailbox sent it when a retry went through another one', a
   expect(screen.queryByText(/sam@icloud\.com/)).toBeNull()
   const keys = post.mock.calls.map((call) => (call[1] as OutgoingEmail).request_key)
   expect(new Set(keys).size).toBe(1)
+})
+
+it('calls an Outlook address the one you signed in with, which may not be the sender', async () => {
+  localStorage.setItem(MAILBOX_KEY, 'outlook')
+  mailbox = { ...mailbox, provider: 'outlook', email: 'a123@school.example' }
+  vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'SENT' })
+  compose()
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  expect(await screen.findByText('Outlook, signed in as a123@school.example')).toBeVisible()
+  await press('Send')
+  await press('Yes, send it')
+  expect(await screen.findByText(/replies come to your Outlook inbox/)).toBeVisible()
+  expect(screen.queryByText(/a123@school\.example/)).toBeNull()
 })

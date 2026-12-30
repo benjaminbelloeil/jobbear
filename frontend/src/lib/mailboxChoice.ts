@@ -1,4 +1,4 @@
-import type { MailProvider } from '../types'
+import type { Mailbox, MailProvider } from '../types'
 
 /**
  * Which mailbox this browser last wrote from, so "Write email" asks only once. A shortcut, not a
@@ -36,6 +36,13 @@ export const APP_PASSWORD_HELP: Record<
     example: 'you@yahoo.com',
   },
 }
+
+/**
+ * Where emails go out from, in words. Microsoft tells us who signed in, and a work account can send
+ * from another address than that one.
+ */
+export const senderName = ({ provider, email }: Pick<Mailbox, 'provider' | 'email'>) =>
+  provider === 'outlook' ? `Outlook, signed in as ${email}` : (email ?? '')
 
 /** Where a sent email shows up. iCloud and Yahoo get a copy: they don't fill the Sent folder. */
 export const lookInSent = (provider: MailProvider | null | undefined) =>

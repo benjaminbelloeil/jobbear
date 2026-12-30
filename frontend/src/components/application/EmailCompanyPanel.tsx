@@ -21,6 +21,7 @@ import {
   MAILBOX_NAMES,
   type MailboxId,
   rememberMailbox,
+  senderName,
   usesPassword,
 } from '../../lib/mailboxChoice'
 import { emailIsOff } from '../../lib/passes'
@@ -142,7 +143,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [choosing, setChoosing] = useState(box === undefined)
   // Only the connected mailbox is sent from here. The others open a ready draft.
   const connected = locked ? undefined : (mailbox?.provider ?? undefined)
-  const from = box === connected ? mailbox?.email : undefined
+  const from = box === connected && mailbox?.email ? senderName(mailbox) : undefined
   const send = useSendEmail()
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
@@ -232,7 +233,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         <p className="mt-1 text-sm text-bark-500">
           {outcome.unsureFrom
             ? 'It’s in the Sent folder of the mailbox it went from, or a copy is in its inbox. Replies come there too.'
-            : `${usesPassword(went.box) ? 'A copy is in your inbox' : 'It’s in your Sent folder'}, and replies come to ${went.from}.`}{' '}
+            : `${usesPassword(went.box) ? 'A copy is in your inbox' : 'It’s in your Sent folder'}, and replies come to ${went.box === 'outlook' ? 'your Outlook inbox' : went.from}.`}{' '}
           Your next reminder counts from today.
         </p>
         <button type="button" onClick={onClose} className="btn-soft mt-3">
