@@ -64,32 +64,48 @@
 
 @utility btn-danger-outline {
   /* Opens a delete question; .btn-danger answers it. White with a red edge until you point at
-     it, then red spreads from the middle, so the label is on red before it turns white. */
-  @apply btn border-[1.5px] border-berry bg-white py-3 font-semibold text-berry;
+     it, then red spreads from the middle. The label, a full-width <span>, is painted by the
+     same moving split in white on red, so every letter stays readable in both directions. */
+  @apply btn border-[1.5px] border-berry bg-white p-0 font-semibold;
+  /* 101% when full: a hair over, so no white shows along the border. */
+  --fill: 0%;
   background-image: linear-gradient(theme(--color-berry), theme(--color-berry));
   background-origin: border-box;
   background-position: center;
   background-repeat: no-repeat;
-  background-size: 0% 100%;
+  background-size: var(--fill) 100%;
   transition:
     background-size 420ms cubic-bezier(0.16, 1, 0.3, 1),
-    color 120ms ease-out,
     box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1),
     scale 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  & > span {
+    /* As wide as the button with its border, so both splits line up. */
+    @apply -mx-[1.5px] w-[calc(100%+3px)] shrink-0 py-3 text-transparent;
+    background-image:
+      linear-gradient(white, white), linear-gradient(theme(--color-berry), theme(--color-berry));
+    background-clip: text;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size:
+      var(--fill) 100%,
+      100% 100%;
+    transition: background-size 420ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
   &:active {
-    @apply text-white;
-    background-size: 100% 100%;
+    --fill: 101%;
   }
   /* Touch screens keep "hover" after a tap, which would leave the button red. */
   @media (hover: hover) {
     &:hover {
-      @apply text-white;
-      background-size: 100% 100%;
+      --fill: 101%;
       box-shadow: 0 10px 22px -12px rgb(178 58 85 / 0.65);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    transition: none;
+    &,
+    & > span {
+      transition: none;
+    }
   }
 }
 
