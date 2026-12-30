@@ -60,6 +60,15 @@ class Settings(BaseSettings):
     google_signin_client_id: str = ""
     google_signin_client_secret: str = ""
 
+    # Send email from the user's own Gmail (services/mailbox.py). All three empty = off, and the
+    # page opens a draft in their mailbox instead. A "Web application" client whose consent
+    # screen has the gmail.send scope: it can send, and can't read anything.
+    gmail_send_client_id: str = ""
+    gmail_send_client_secret: str = ""
+    # Encrypts the key to each mailbox in the database. Changing it disconnects everybody. Make
+    # one: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    mailbox_encryption_key: str = ""
+
     # Crash reporting (integrations/error_tracking.py). Empty = off, so a self-hosted copy
     # sends nothing to Sentry unless its owner sets a DSN.
     sentry_dsn: str = ""

@@ -22,6 +22,13 @@ class Company(Base):
     domain: Mapped[str | None] = mapped_column(String(255))
     website: Mapped[str | None] = mapped_column(String(500))
     location: Mapped[str | None] = mapped_column(String(200))
+    # Where to write to them, when no email of theirs says: found on their website, or typed by the
+    # user (then contact_page is NULL).
+    contact_email: Mapped[str | None] = mapped_column(String(320))
+    contact_page: Mapped[str | None] = mapped_column(String(1000))
+    # When their website was last searched, found or not: one without an address isn't asked again
+    # every time the page opens.
+    contact_searched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     # A name is unique per user, case-insensitively.

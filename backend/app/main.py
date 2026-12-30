@@ -24,6 +24,7 @@ from app.api import (
     extension,
     forwarding,
     imports,
+    mailbox,
     postings,
     preferences,
     resumes,
@@ -129,6 +130,7 @@ def create_app() -> FastAPI:
         account.router,
         auth.me_router,
         billing.router,
+        mailbox.router,
     ):
         app.include_router(router, dependencies=protected)
 

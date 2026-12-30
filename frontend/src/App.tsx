@@ -13,9 +13,11 @@ import {
   ApplicationDetail,
   Applications,
   Calendar,
+  ConnectGmail,
   Dashboard,
   EmailTracker,
   Extension,
+  FollowUps,
   Inbox,
   GoogleSignIn,
   Login,
@@ -84,6 +86,9 @@ function AppRoutes() {
               <Route path="/applications" element={<Applications />} />
               <Route path="/applications/new" element={<NewApplication />} />
               <Route path="/applications/:id" element={<ApplicationDetail />} />
+              <Route path="/follow-ups" element={<FollowUps />} />
+              {/* Google sends people back here (backend: services/mailbox.py). */}
+              <Route path="/auth/gmail" element={<ConnectGmail />} />
               <Route path="/calendar" element={<Calendar />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/resumes" element={<Resumes />} />

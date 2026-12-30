@@ -456,9 +456,43 @@ export interface PassPurchase {
   refunded_at: string | null
 }
 
-/** GET /applications/{id}/contact: who to write to, or null when no email says. */
+/** GET /applications/{id}/contact: who to write to, and how JobBear knows. */
 export interface ApplicationContact {
   address: string | null
+  /** SAVED: the user typed it. */
+  source: 'EMAIL' | 'SAVED' | 'POSTING' | 'WEBSITE' | null
+  /** The page of the company's website that has it. */
+  page: string | null
+  /** No address yet, but there is a website to search. */
+  can_search: boolean
+}
+
+/** GET /mailbox: the Gmail account you send from. */
+export interface Mailbox {
+  /** This server can send from Gmail. */
+  available: boolean
+  /** The address you connected, or null. */
+  email: string | null
+}
+
+/** GET /follow-ups: one whose day has come, with who to write to. */
+export interface DueFollowUp {
+  application: Application
+  contact: ApplicationContact
+  /** An earlier try got no answer from Google, so it may be in your Sent folder already: its id. */
+  maybe_sent: number | null
+}
+
+/** POST /applications/{id}/send-email: an email you confirmed. */
+export interface OutgoingEmail {
+  request_key: string
+  to: string
+  subject: string
+  body: string
+  resume_id: number | null
+  follow_up: boolean
+  /** The earlier email the user was told about, and wants a new one after. */
+  after_email: number | null
 }
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */

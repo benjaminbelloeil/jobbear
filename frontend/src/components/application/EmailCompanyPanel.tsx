@@ -4,7 +4,8 @@ import { useLocation } from 'react-router-dom'
 import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useCopy } from '../../hooks/useCopy'
-import { useFollowedUp } from '../../hooks/useMutations'
+import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
+import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
 import {
@@ -16,6 +17,7 @@ import {
 } from '../../lib/emailDraft'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
+import ConnectGmailButton from '../email/ConnectGmail'
 import Select from '../form/Select'
 import Icon from '../Icon'
 import Panel from '../Panel'
@@ -24,6 +26,13 @@ import Panel from '../Panel'
 const WRITE = '#write'
 /** Longer drafts make links that some mail apps cut off. */
 const MAX_MESSAGE = 1500
+
+const FOUND_IN = {
+  EMAIL: 'From the emails about this application. Check it before you send.',
+  SAVED: 'The address you used for this company before.',
+  POSTING: 'From the job description. Check it before you send.',
+  WEBSITE: 'From the company’s website. Check it before you send.',
+}
 
 /** Write to the company from here, and send it from your own mailbox. */
 export default function EmailCompanyPanel({ app }: { app: Application }) {
@@ -49,7 +58,7 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
     <div ref={panel} className="scroll-mt-24">
       <Panel
         title={`Email ${app.company?.name ?? 'the company'}`}
-        description="You send it from your own mailbox, so replies come to you."
+        description="It goes out from your own mailbox, so replies come to you."
         actions={
           !writing && (
             <button
@@ -76,6 +85,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const contact = useApplicationContact(app.id)
   const account = useAccount()
   const followedUp = useFollowedUp(app.id)
+  const saveContact = useSaveContact(app.id)
   const { copied, copy } = useCopy()
   // Only what the user changed: the address and their name may arrive after the form is shown.
   const [typed, setTyped] = useState<{ to?: string; subject?: string; body?: string }>({})
@@ -98,12 +108,61 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const [wasAttached, setWasAttached] = useState(attached)
   if (attached !== wasAttached) {
     setWasAttached(attached)
-    if (typed.body !== undefined) {
-      setTyped({ ...typed, body: mentionResume(typed.body, attached) })
+    setTyped((now) =>
+      now.body === undefined ? now : { ...now, body: mentionResume(now.body, attached) },
+    )
+  }
+  const to = useRef<HTMLInputElement>(null)
+  const mailbox = useMailbox().data
+  const from = mailbox?.email
+  const send = useSendEmail()
+  const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [outcome, setOutcome] = useState<SendOutcome>()
+  // As it went out: the form can change while Gmail answers.
+  const [went, setWent] = useState({ to: '', from: '' })
+  // What the user has to know about an earlier email. Stays until one surely goes out.
+  const [warning, setWarning] = useState<{ message: string; emailId: number }>()
+  // An address typed for one company is not another's. The message can stay,
+  // but a question already open was about the old one.
+  const [companyId, setCompanyId] = useState(app.company_id)
+  if (companyId !== app.company_id) {
+    setCompanyId(app.company_id)
+    setTyped((now) => ({ ...now, to: undefined }))
+    setConfirming(false)
+  }
+  const sendNow = async () => {
+    if (sending) return
+    setSending(true)
+    setWent({ to: draft.to, from: from ?? '' })
+    keepAddress()
+    const result = await send(app.id, draft, {
+      resumeId: resume?.id ?? null,
+      followUp: false,
+      afterEmail: warning?.emailId ?? null,
+    })
+    setOutcome(result)
+    if (result.state === 'sent') setWarning(undefined)
+    if (result.state === 'ask') setWarning(result)
+    if (result.state === 'maybe') {
+      setWarning({
+        message: 'Gmail didn’t answer, so it may have gone out. Look in your Sent folder.',
+        emailId: result.emailId,
+      })
     }
+    setSending(false)
+    setConfirming(false)
+  }
+  const keepAddress = () => {
+    // Kept for the company, so the next email there doesn't ask again.
+    if (draft.to && draft.to !== found && to.current?.validity.valid) saveContact.mutate(draft.to)
+  }
+  const written = () => {
+    setOpened(true)
+    keepAddress()
   }
   const openMailbox = () => {
-    setOpened(true)
+    written()
     if (resume) download.mutate(resume)
   }
 
@@ -122,9 +181,30 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     ? ''
     : contact.isError
       ? 'Couldn’t look up the address. You can type it.'
-      : found
-        ? 'From the emails about this application. Check it before you send.'
-        : `JobBear hasn’t seen an address for ${company}. Try the job posting or their website.`
+      : contact.isSearching
+        ? `Looking for an address on ${company}’s website…`
+        : !found
+          ? `JobBear found no address for ${company}. Type one, and it’s kept for next time.`
+          : draft.to === found
+            ? FOUND_IN[contact.data?.source ?? 'EMAIL']
+            : draft.to
+              ? 'The address you typed. It’s kept for next time once you open your mailbox.'
+              : 'Type an address to write to.'
+
+  if (outcome?.state === 'sent') {
+    return (
+      <div role="status">
+        <p className="font-medium">Sent to {went.to}.</p>
+        <p className="mt-1 text-sm text-bark-500">
+          It’s in your Sent folder, and replies come to {went.from}. Your next reminder counts from
+          today.
+        </p>
+        <button type="button" onClick={onClose} className="btn-soft mt-3">
+          Close
+        </button>
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -132,6 +212,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         To
       </label>
       <input
+        ref={to}
         id={`${id}-to`}
         type="email"
         autoFocus
@@ -145,7 +226,33 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       />
       <p id={`${id}-hint`} role="status" className="mt-1.5 min-h-5 text-sm text-bark-500">
         {hint}
+        {found && draft.to === found && contact.data?.page && (
+          <>
+            {' '}
+            <a
+              href={contact.data.page}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-bark"
+            >
+              See the page
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </>
+        )}
       </p>
+      <div role="alert" className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+        {saveContact.isError && saveContact.variables === draft.to && (
+          <>
+            <p className="text-sm font-medium text-berry">
+              JobBear didn’t keep this address for next time. You can still send your email.
+            </p>
+            <button type="button" onClick={() => saveContact.mutate(draft.to)} className="btn-soft">
+              Try again
+            </button>
+          </>
+        )}
+      </div>
       <label htmlFor={`${id}-subject`} className="mt-3 block label">
         Subject
       </label>
@@ -206,8 +313,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           />
           {resume && (
             <p className="mt-1.5 text-sm text-bark-500">
-              {resume.file_name} downloads when you open your mailbox. Attach it there: JobBear
-              can’t do that for you.
+              {from
+                ? `${resume.file_name} goes with the email.`
+                : `${resume.file_name} downloads when you open your mailbox. Attach it there: JobBear can’t do that for you.`}
             </p>
           )}
           <p role="alert" className="mt-1.5 text-sm font-medium text-berry empty:hidden">
@@ -218,13 +326,75 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         </div>
       )}
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      {from && (
+        <div className="mt-5">
+          <p role="alert" className="mb-3 text-sm font-medium text-honey-800 empty:hidden">
+            {warning?.message}
+          </p>
+          {confirming ? (
+            <div role="group" aria-label="Confirm">
+              <p className="font-medium wrap-anywhere">
+                Send this to {draft.to} from {from}
+                {resume ? `, with ${resume.file_name}` : ', without a resume'}?
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  autoFocus
+                  aria-disabled={sending || undefined}
+                  onClick={() => void sendNow()}
+                  className="btn-primary aria-disabled:cursor-wait aria-disabled:opacity-70"
+                >
+                  <Icon name="send" size={15} />
+                  {sending ? 'Sending…' : 'Yes, send it'}
+                </button>
+                {!sending && (
+                  <button type="button" onClick={() => setConfirming(false)} className="btn-soft">
+                    Go back
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (to.current?.value && to.current.reportValidity() && draft.subject.trim()) {
+                  setOutcome(undefined)
+                  setConfirming(true)
+                } else to.current?.focus()
+              }}
+              className="btn-primary"
+            >
+              <Icon name="send" size={15} />
+              Send from {from}
+            </button>
+          )}
+          <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+            {outcome?.state === 'failed' || outcome?.state === 'unclear'
+              ? outcome.message
+              : outcome?.state === 'earlier'
+                ? 'An earlier version already went out. This one didn’t.'
+                : ''}
+          </p>
+        </div>
+      )}
+      {mailbox?.available && !from && (
+        <div className="mt-5">
+          <ConnectGmailButton />
+        </div>
+      )}
+
+      {mailbox?.available && (
+        <p className="mt-5 text-sm text-bark-500">Or finish it in your own mailbox:</p>
+      )}
+      <div className={`flex flex-wrap gap-2 ${mailbox?.available ? 'mt-2' : 'mt-5'}`}>
         <a
           href={gmailLink(draft)}
           target="_blank"
           rel="noopener noreferrer"
           onClick={openMailbox}
-          className="btn-primary"
+          className={mailbox?.available ? 'btn-soft' : 'btn-primary'}
         >
           Open in Gmail
           <Icon name="external" size={15} />
@@ -248,7 +418,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
           type="button"
           onClick={() => {
             void copy('message', draft.body)
-            setOpened(true)
+            written()
           }}
           className="btn-ghost"
         >

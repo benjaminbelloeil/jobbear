@@ -38,6 +38,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from email.utils import parseaddr
 
+from publicsuffixlist import PublicSuffixList
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -195,6 +196,8 @@ def sender_domain(sender: str) -> str | None:
     return domain
 
 
+_SUFFIXES = PublicSuffixList()
+
 # The first half of endings like co.uk and com.mx.
 _ENDINGS = frozenset({"ac", "co", "com", "edu", "gob", "gov", "net", "org"})
 
@@ -217,9 +220,11 @@ def own_domain(domain: str) -> str | None:
     """The part somebody registered: stripe.com for mail.stripe.com, stripe.co.uk for itself.
 
     Its owner chooses everything in front of it, so a company's name there proves nothing.
+    Hosts that give each customer a name count as endings too: alice.github.io and bob.github.io
+    are two owners. The list of endings is Mozilla's Public Suffix List, shipped in the package.
     """
-    owned = [d for d in candidate_domains(domain) if not is_shared_ending(d)]
-    return owned[-1] if owned else None
+    owned: str | None = _SUFFIXES.privatesuffix(domain.lower())
+    return owned
 
 
 def is_ats(domain: str) -> bool:

@@ -42,7 +42,16 @@ _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico")
 # Tags whose content is never body text.
 _SKIP_TAGS = frozenset({"script", "style", "head", "title"})
 # Tags that end a line of text when rendered.
-_BREAK_TAGS = frozenset({"br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "table"})
+_BREAK_TAGS = frozenset(
+    {
+        *("br", "p", "div", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table"),
+        *("section", "article", "address", "header", "footer", "main", "nav", "aside", "form"),
+        *("ul", "ol", "dl", "dt", "dd", "blockquote", "pre", "hr", "figure", "figcaption"),
+        *("details", "summary", "fieldset", "option", "button"),
+    }
+)
+# Side by side when rendered, but still separate words.
+_CELL_TAGS = frozenset({"td", "th"})
 
 
 class _HtmlExtractor(HTMLParser):
@@ -57,6 +66,8 @@ class _HtmlExtractor(HTMLParser):
             self._skip_depth += 1
         if tag in _BREAK_TAGS:
             self.parts.append("\n")
+        if tag in _CELL_TAGS:
+            self.parts.append(" ")
         if tag == "a":
             href = dict(attrs).get("href")
             if href:
@@ -85,6 +96,12 @@ def html_to_text(html: str) -> str:
     text = "".join(_parse_html(html).parts)
     lines = [" ".join(line.split()) for line in text.splitlines()]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def links_and_text(html: str) -> tuple[list[str], str]:
+    """Every href as written (mailto: too), and the text, of a web page."""
+    parser = _parse_html(html)
+    return parser.hrefs, "".join(parser.parts)
 
 
 def _clean_link(url: str) -> str | None:

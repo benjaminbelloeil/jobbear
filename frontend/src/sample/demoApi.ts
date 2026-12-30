@@ -17,6 +17,8 @@ import {
 import type {
   Application,
   ApplicationContact,
+  DueFollowUp,
+  Mailbox,
   ApplicationCreate,
   ApplicationEmail,
   Billing,
@@ -312,10 +314,11 @@ function setFinished(id: number, finished: boolean) {
 }
 
 /** Same rule as the backend's services/follow_ups.py, on the day the samples were written for. */
+const isNudge = (app: Application) =>
+  app.next_action === 'FOLLOW_UP' || (app.status === 'APPLIED' && app.next_action === 'WAITING')
+
 function needsTheUser(app: Application): boolean {
-  const nudge =
-    app.next_action === 'FOLLOW_UP' || (app.status === 'APPLIED' && app.next_action === 'WAITING')
-  if (!nudge) return NEEDS_YOU.includes(app.next_action)
+  if (!isNudge(app)) return NEEDS_YOU.includes(app.next_action)
   const days = [app.last_activity_at, app.followed_up_at].flatMap((moment) =>
     moment ? [toDay(new Date(moment))] : [],
   )
@@ -323,6 +326,12 @@ function needsTheUser(app: Application): boolean {
   return toDay(addDays(parseDay(last), db.preferences.follow_up_after_days)) <= SAMPLE_TODAY
 }
 
+/** An address that can't get email. */
+const DEMO_MAILBOX = 'sam@mail.example'
+let connectedMailbox: string | null = DEMO_MAILBOX
+
+/** Addresses typed in the demo, by company. */
+const savedContacts = new Map<number, string>()
 /** Links added in the demo, by application id. */
 const addedLinks = new Map<number, ApplicationLink[]>()
 
@@ -374,7 +383,18 @@ export const demoApi = {
   /** Every sample company has a made-up address, on a domain that can't get email. */
   contact(id: number): ApplicationContact {
     const domain = demoApi.application(id).company?.domain
-    return { address: domain ? `talent@${domain}` : null }
+    const typed = savedContacts.get(demoApi.application(id).company_id)
+    return {
+      address: typed ?? (domain ? `talent@${domain}` : null),
+      source: typed ? 'SAVED' : domain ? 'EMAIL' : null,
+      page: null,
+      can_search: false,
+    }
+  },
+
+  saveContact(id: number, address: string): ApplicationContact {
+    savedContacts.set(demoApi.application(id).company_id, address)
+    return demoApi.contact(id)
   },
 
   links(id: number): ApplicationLink[] {
@@ -707,6 +727,26 @@ export const demoApi = {
     }
     db.applications = db.applications.map((row) => (row.id === id ? updated : row))
     return updated
+  },
+
+  mailbox(): Mailbox {
+    return { available: true, email: connectedMailbox }
+  },
+
+  /** The demo never goes to Google: it pretends you did. */
+  connectMailbox(): Mailbox {
+    connectedMailbox = DEMO_MAILBOX
+    return demoApi.mailbox()
+  },
+
+  disconnectMailbox(): void {
+    connectedMailbox = null
+  },
+
+  dueFollowUps(): DueFollowUp[] {
+    return db.applications
+      .filter((app) => isNudge(app) && needsTheUser(app))
+      .map((app) => ({ application: app, contact: demoApi.contact(app.id), maybe_sent: null }))
   },
 
   /** Same rules as status_rules.set_followed_up, on the demo's own calendar week. */
