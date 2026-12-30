@@ -203,9 +203,9 @@ const SECTIONS: LegalSection[] = [
     title: 'Si te vas',
     body: (
       <p>
-        Puedes eliminar tu cuenta cuando quieras en <Link to="/profile">Profile</Link>. Es
-        inmediato, detiene la renovación automática y no se puede deshacer. Los días no usados no se
-        reembolsan automáticamente, así que pide antes el reembolso si te corresponde.
+        Puedes eliminar tu cuenta cuando quieras en <Link to="/settings?tab=account">Settings</Link>
+        . Es inmediato, detiene la renovación automática y no se puede deshacer. Los días no usados
+        no se reembolsan automáticamente, así que pide antes el reembolso si te corresponde.
       </p>
     ),
   },

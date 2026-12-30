@@ -20,7 +20,6 @@ import {
   ExtensionSkeleton,
   InboxSkeleton,
   NewApplicationSkeleton,
-  ProfileSkeleton,
   ReportSkeleton,
   ResumesSkeleton,
   SettingsSkeleton,
@@ -64,13 +63,6 @@ export default function Layout() {
       icon: 'extension' as const,
       footer: true,
       desktopOnly: true,
-    },
-    {
-      to: '/profile',
-      label: 'Profile',
-      icon: 'profile' as const,
-      mobileTopBar: true,
-      footer: true,
     },
     {
       to: '/settings',
@@ -131,6 +123,7 @@ export default function Layout() {
 }
 
 const SETTINGS_TABS: readonly SettingsTab[] = [
+  'account',
   'email',
   'goals',
   'tracking',
@@ -152,10 +145,9 @@ function RouteSkeleton({ pathname, search }: { pathname: string; search: string 
     if (pathname.startsWith('/report')) return <ReportSkeleton />
     if (pathname.startsWith('/extension')) return <ExtensionSkeleton />
     if (pathname.startsWith('/inbox')) return <InboxSkeleton />
-    if (pathname.startsWith('/profile')) return <ProfileSkeleton />
     if (pathname.startsWith('/settings')) {
       const tab = new URLSearchParams(search).get('tab')
-      return <SettingsSkeleton tab={SETTINGS_TABS.find((t) => t === tab) ?? 'email'} />
+      return <SettingsSkeleton tab={SETTINGS_TABS.find((t) => t === tab) ?? 'account'} />
     }
     return null
   })()

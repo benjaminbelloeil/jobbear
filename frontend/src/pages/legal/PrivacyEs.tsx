@@ -286,9 +286,9 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          En la aplicación, <Link to="/profile">Profile</Link> te permite descargar todo lo que hay
-          en tu cuenta en un archivo o eliminarla. También puedes dejar de reenviar correos,
-          bloquear a un remitente o desconectar tu Gmail cuando quieras.
+          En la aplicación, <Link to="/settings?tab=account">Settings</Link> te permite descargar
+          todo lo que hay en tu cuenta en un archivo o eliminarla. También puedes dejar de reenviar
+          correos, bloquear a un remitente o desconectar tu Gmail cuando quieras.
         </p>
         <p>
           Puedes pedirnos acceder a tus datos, rectificarlos, cancelarlos u oponerte a su uso

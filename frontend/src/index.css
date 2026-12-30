@@ -57,6 +57,11 @@
     inset 0 -2px 0 rgb(122 82 8 / 0.25);
 }
 
+@utility btn-danger {
+  /* Only for deleting something for good. */
+  @apply btn bg-berry py-3 font-semibold text-white hover:bg-[#98304A];
+}
+
 @utility btn-ghost {
   @apply btn text-bark-500 hover:bg-birch-200/60 hover:text-bark;
 }
