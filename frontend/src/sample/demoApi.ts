@@ -19,6 +19,7 @@ import type {
   ApplicationContact,
   DueFollowUp,
   Mailbox,
+  MailProvider,
   ApplicationCreate,
   ApplicationEmail,
   Billing,
@@ -328,7 +329,7 @@ function needsTheUser(app: Application): boolean {
 
 /** An address that can't get email. */
 const DEMO_MAILBOX = 'sam@mail.example'
-let connectedMailbox: string | null = DEMO_MAILBOX
+let connectedMailbox: MailProvider | null = 'gmail'
 
 /** Addresses typed in the demo, by company. */
 const savedContacts = new Map<number, string>()
@@ -730,12 +731,16 @@ export const demoApi = {
   },
 
   mailbox(): Mailbox {
-    return { available: true, email: connectedMailbox }
+    return {
+      providers: ['gmail', 'outlook'],
+      provider: connectedMailbox,
+      email: connectedMailbox && DEMO_MAILBOX,
+    }
   },
 
-  /** The demo never goes to Google: it pretends you did. */
-  connectMailbox(): Mailbox {
-    connectedMailbox = DEMO_MAILBOX
+  /** The demo never goes to Google or Microsoft: it pretends you did. */
+  connectMailbox(provider: MailProvider): Mailbox {
+    connectedMailbox = provider
     return demoApi.mailbox()
   },
 

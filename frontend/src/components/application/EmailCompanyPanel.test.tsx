@@ -258,7 +258,7 @@ it('sends it from your Gmail after you confirm', async () => {
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
-      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      ? Promise.resolve({ providers: ['gmail'], provider: 'gmail', email: 'sam@gmail.example' })
       : get(path, options),
   )
   cleanup()
@@ -337,7 +337,7 @@ it('asks again before sending when the company changes', async () => {
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
-      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      ? Promise.resolve({ providers: ['gmail'], provider: 'gmail', email: 'sam@gmail.example' })
       : get(path, options),
   )
   cleanup()
@@ -393,7 +393,7 @@ async function visit(billing: object = { state: 'pass' }) {
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
-      ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
+      ? Promise.resolve({ providers: ['gmail'], provider: 'gmail', email: 'sam@gmail.example' })
       : path === '/billing'
         ? Promise.resolve(billing)
         : get(path, options),

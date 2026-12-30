@@ -1,15 +1,30 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, SecretStr, StringConstraints
 
+from app.models.mailbox import MailProvider
 from app.schemas.application import ApplicationRead, ContactRead
 
 
 class MailboxRead(BaseModel):
-    """Whether this server can send from Gmail, and the address this user connected."""
+    """What this server can send from, and the mailbox this user connected."""
 
-    available: bool
+    providers: list[MailProvider]
+    provider: MailProvider | None
     email: str | None
+
+
+class ConnectWith(BaseModel):
+    provider: Literal[MailProvider.GMAIL, MailProvider.OUTLOOK] = MailProvider.GMAIL
+
+
+class ConnectPassword(BaseModel):
+    """For the providers without a permission that only sends."""
+
+    provider: Literal[MailProvider.ICLOUD, MailProvider.YAHOO]
+    email: EmailStr = Field(max_length=320)
+    # SecretStr: shows as ***** in logs and crash reports.
+    password: SecretStr = Field(min_length=1, max_length=200)
 
 
 class ConnectStart(BaseModel):
@@ -26,9 +41,14 @@ class ConnectFinish(BaseModel):
 class DueFollowUp(BaseModel):
     application: ApplicationRead
     contact: ContactRead
-    # An earlier try got no answer from Google: look in the Sent folder before sending again.
+    # An earlier try got no answer from the provider: look in the Sent folder before sending again.
     # The id of that email, for after_email.
     maybe_sent: int | None
+
+
+class SendFrom(BaseModel):
+    provider: MailProvider
+    email: str = Field(max_length=320)
 
 
 class SendEmailRequest(BaseModel):
@@ -50,6 +70,9 @@ class SendEmailRequest(BaseModel):
     follow_up: bool = False
     # The user was told that this earlier email went out, or may have, and wants a new one too.
     after_email: int | None = None
+    # The mailbox the page named when they confirmed. Refused if another one is connected by now.
+    # None: a page from before this was sent. Refused too, with a sentence that page can show.
+    mailbox: SendFrom | None = None
 
 
 class SendEmailResult(BaseModel):

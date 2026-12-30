@@ -1,13 +1,13 @@
-"""Send an email from the user's own Gmail, after they confirmed it.
+"""Send an email from the user's own mailbox, after they confirmed it.
 
 JobBear prepares follow-ups by itself, but every email that goes out is one the user saw and
 confirmed: only POST /applications/{id}/send-email gets here, and no scheduled job does.
 
-Never twice. The row in sent_emails is saved before Google is called, under the key the page gave
-the confirmed email. The same key again (a double click, a retry after a lost connection) returns
-what happened the first time, also if the text was edited in between: then only the first went.
-If Google's answer gets lost, the state is UNKNOWN and nothing is tried again: the user looks in
-their Sent folder.
+Never twice. The row in sent_emails is saved before the provider is called, under the key the page
+gave the confirmed email. The same key again (a double click, a retry after a lost connection)
+returns what happened the first time, also if the text was edited in between: then only the first
+went. If the provider's answer gets lost, the state is UNKNOWN and nothing is tried again: the user
+looks in their Sent folder.
 
 A page can lose its key: closed, reloaded, signed out. So a new key isn't trusted either. While an
 earlier email to the company may have gone out, or did in the last day, a new one is refused until
@@ -15,7 +15,8 @@ the user has seen that and confirmed again. The yes names that one email (after_
 doesn't cover one that came later.
 
 Connecting works like signing in with Google (services.google_signin): the signed `flow` also
-names the user, so nobody can be tricked into connecting somebody else's mailbox.
+names the user, so nobody can be tricked into connecting somebody else's mailbox. That is for
+Gmail and Outlook. iCloud and Yahoo are connected with an app password.
 """
 
 import base64
@@ -37,9 +38,23 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
-from app.integrations import gmail_send
-from app.integrations.gmail_send import AccessLostError, Attachment, MailboxError, MaybeSentError
-from app.models import Application, MailboxConnection, Resume, SendState, SentEmail, User
+from app.integrations import gmail_send, mail_sending, outlook_send, smtp_send
+from app.integrations.mail_sending import (
+    AccessLostError,
+    Attachment,
+    Connected,
+    MailboxError,
+    MaybeSentError,
+)
+from app.models import (
+    Application,
+    MailboxConnection,
+    MailProvider,
+    Resume,
+    SendState,
+    SentEmail,
+    User,
+)
 from app.schemas.application import ApplicationRead
 from app.schemas.mailbox import DueFollowUp, SendEmailRequest
 from app.services.billing import has_email_access
@@ -47,7 +62,7 @@ from app.services.contact import find_contact
 from app.services.follow_ups import follow_up_due
 from app.services.status_rules import set_followed_up
 
-FLOW_AUDIENCE = "connect-gmail"
+FLOW_AUDIENCE = "connect-mailbox"
 FLOW_MINUTES = 10
 # Far more than anyone follows up in a day; keeps a stolen session from sending spam.
 MAX_PER_DAY = 50
@@ -64,6 +79,14 @@ class InvalidFlowError(Exception):
 
 class NotConnectedError(Exception):
     """No mailbox to send from."""
+
+
+class MailboxChangedError(Exception):
+    """Another mailbox is connected than the one they confirmed sending from."""
+
+
+class OldPageError(Exception):
+    """A page from before an update: it doesn't say which mailbox they confirmed."""
 
 
 class NotDueError(Exception):
@@ -105,19 +128,27 @@ def valid_key(settings: Settings) -> bool:
     return True
 
 
-def available(settings: Settings) -> bool:
-    return bool(
-        settings.gmail_send_client_id
-        and settings.gmail_send_client_secret
-        and settings.mailbox_encryption_key
-    )
+def providers(settings: Settings) -> list[MailProvider]:
+    """The mailboxes this server can send from."""
+    if not settings.mailbox_encryption_key:
+        return []
+    found = []
+    if settings.gmail_send_client_id and settings.gmail_send_client_secret:
+        found.append(MailProvider.GMAIL)
+    if settings.outlook_send_client_id and settings.outlook_send_client_secret:
+        found.append(MailProvider.OUTLOOK)
+    if settings.smtp_sending_enabled:
+        found += [MailProvider.ICLOUD, MailProvider.YAHOO]
+    return found
 
 
-def connection(db: Session, user_id: int) -> MailboxConnection | None:
-    return db.get(MailboxConnection, user_id)
+def connection(db: Session, settings: Settings, user_id: int) -> MailboxConnection | None:
+    """The mailbox this user sends from, if this server still can."""
+    row = db.get(MailboxConnection, user_id)
+    return row if row is not None and row.provider in providers(settings) else None
 
 
-def start(settings: Settings, user: User, now: datetime) -> Start:
+def start(settings: Settings, user: User, provider: MailProvider, now: datetime) -> Start:
     state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
     flow = jwt.encode(
@@ -128,11 +159,13 @@ def start(settings: Settings, user: User, now: datetime) -> Start:
             "state": state,
             "nonce": nonce,
             "verifier": verifier,
+            "provider": provider,
         },
         settings.jwt_secret,
         algorithm=settings.jwt_algorithm,
     )
-    url = gmail_send.authorize_url(
+    service = outlook_send if provider == MailProvider.OUTLOOK else gmail_send
+    url = service.authorize_url(
         settings, state=state, nonce=nonce, code_challenge=challenge.rstrip(b"=").decode()
     )
     return Start(url=url, flow=flow)
@@ -155,7 +188,7 @@ def finish(
             settings.jwt_secret,
             algorithms=[settings.jwt_algorithm],
             audience=FLOW_AUDIENCE,
-            options={"require": ["aud", "sub", "exp", "state", "nonce", "verifier"]},
+            options={"require": ["aud", "sub", "exp", "state", "nonce", "verifier", "provider"]},
         )
     except jwt.InvalidTokenError as e:
         raise InvalidFlowError from e
@@ -163,28 +196,67 @@ def finish(
         str(claims["state"]).encode(), state.encode()
     ):
         raise InvalidFlowError
-    connected = gmail_send.connect(
+    provider = MailProvider(claims["provider"])
+    if provider not in providers(settings):
+        raise InvalidFlowError
+    service = outlook_send if provider == MailProvider.OUTLOOK else gmail_send
+    connected = service.connect(
         settings, code=code, code_verifier=claims["verifier"], nonce=claims["nonce"], client=client
     )
+    return _keep(db, settings, user.id, provider, connected, client)
+
+
+def connect_with_password(
+    db: Session,
+    settings: Settings,
+    user: User,
+    *,
+    provider: MailProvider,
+    email: str,
+    password: str,
+    client: httpx.Client,
+) -> MailboxConnection:
+    """Log in once to check the app password, and keep it. Raises a MailboxError."""
+    connected = smtp_send.connect(provider, email, password)
+    return _keep(db, settings, user.id, provider, connected, client)
+
+
+def _keep(
+    db: Session,
+    settings: Settings,
+    user_id: int,
+    provider: MailProvider,
+    connected: Connected,
+    client: httpx.Client,
+) -> MailboxConnection:
+    # Leaving Gmail for another provider gives that permission back. Not when Gmail is connected
+    # again: Google would take back the new permission along with the old one.
+    replaced = None if provider == MailProvider.GMAIL else google_key(db, settings, user_id)
     row = db.merge(
         MailboxConnection(
-            user_id=user.id,
+            user_id=user_id,
+            provider=provider,
             email=connected.email,
-            refresh_token=_locked(settings, connected.refresh_token),
+            refresh_token=_locked(settings, connected.key),
         )
     )
     db.commit()
+    if replaced is not None:
+        gmail_send.revoke(replaced, client)
     return row
 
 
-def key_of(db: Session, settings: Settings, user_id: int) -> str | None:
-    row = connection(db, user_id)
-    return _unlocked(settings, row.refresh_token) if row is not None else None
+def google_key(db: Session, settings: Settings, user_id: int) -> str | None:
+    """The key to give back to Google. The other providers have no way to give one back."""
+    row = db.get(MailboxConnection, user_id)
+    if row is None or row.provider != MailProvider.GMAIL:
+        return None
+    return _unlocked(settings, row.refresh_token)
 
 
 def disconnect(db: Session, settings: Settings, user_id: int, client: httpx.Client) -> None:
-    """Forget the mailbox, and tell Google that the key is no longer needed."""
-    token = key_of(db, settings, user_id)
+    """Forget the mailbox, and tell Google that its key is no longer needed."""
+    token = google_key(db, settings, user_id)
     db.execute(delete(MailboxConnection).where(MailboxConnection.user_id == user_id))
     db.commit()
     if token is not None:
@@ -246,11 +318,17 @@ def send(
     # Only now: what happened to an earlier email can be read without a pass.
     if not has_email_access(user, settings, now):
         raise NeedsPassError
-    mailbox = connection(db, user.id)
-    token = key_of(db, settings, user.id)
+    mailbox = connection(db, settings, user.id)
+    token = _unlocked(settings, mailbox.refresh_token) if mailbox is not None else None
     if mailbox is None or token is None:
         raise NotConnectedError
-    used = mailbox.refresh_token
+    # Read now: after the commit below, the row may be another connection.
+    used, provider, address = mailbox.refresh_token, mailbox.provider, mailbox.email
+    confirmed = email.mailbox
+    if confirmed is None:
+        raise OldPageError
+    if (confirmed.provider, confirmed.email) != (provider, address):
+        raise MailboxChangedError
     if _sent_today(db, user.id, now) >= MAX_PER_DAY:
         raise DailyLimitError
     if email.follow_up and not _is_due(db, user.id, application.id, now):
@@ -258,12 +336,18 @@ def send(
     for latest in _latest(db, [application.id]):
         _ask_first(latest, now, confirmed=latest.id == email.after_email)
     attachment = _resume(db, user.id, email.resume_id)
-    message = gmail_send.build_message(
-        sender=formataddr((user.name or "", mailbox.email)),
-        to=email.to,
-        subject=email.subject,
-        body=email.body,
-        attachment=attachment,
+    message = (
+        outlook_send.build_message(
+            to=email.to, subject=email.subject, body=email.body, attachment=attachment
+        )
+        if provider == MailProvider.OUTLOOK
+        else mail_sending.build_message(
+            sender=formataddr((user.name or "", address)),
+            to=email.to,
+            subject=email.subject,
+            body=email.body,
+            attachment=attachment,
+        )
     )
     row = SentEmail(
         user_id=user.id,
@@ -275,7 +359,7 @@ def send(
         created_at=now,
     )
     db.add(row)
-    # Saved before Google hears about it. Also ends the lock, so others don't wait for Google.
+    # Saved before the provider hears about it. Also ends the lock, so others don't wait for it.
     try:
         db.commit()
     except IntegrityError as e:
@@ -284,8 +368,14 @@ def send(
 
     row_id, application_id = row.id, application.id
     state = SendState.UNKNOWN
+    renewed = None
     try:
-        gmail_send.send(settings, token, message, client)
+        if provider == MailProvider.OUTLOOK:
+            renewed = outlook_send.send(settings, token, message, client)
+        elif provider == MailProvider.GMAIL:
+            gmail_send.send(settings, token, message, client)
+        else:
+            smtp_send.send(provider, address, token, email.to, message)
         state = SendState.SENT
     except AccessLostError:
         state = SendState.FAILED
@@ -302,14 +392,23 @@ def send(
     except MaybeSentError:
         pass
     finally:
-        # Both read again: a lot can change while Google answers. The application is locked first,
-        # as in forget_application: in another order, the two could wait for each other.
+        # Both read again: a lot can change while the provider answers. The application is locked
+        # first, as in forget_application: in another order, the two could wait for each other.
         written = db.get(Application, application_id, populate_existing=True, with_for_update=True)
         if written is not None and state == SendState.SENT:
             set_followed_up(written, now)
         saved = db.get(SentEmail, row_id, populate_existing=True)
         if saved is not None:  # None: the account was deleted meanwhile
             saved.state = state
+        if renewed is not None:
+            # Microsoft's keys run out: each email brings a new one. Not over a newer connection.
+            db.execute(
+                update(MailboxConnection)
+                .where(
+                    MailboxConnection.user_id == user.id, MailboxConnection.refresh_token == used
+                )
+                .values(refresh_token=_locked(settings, renewed))
+            )
         db.commit()
     return row
 

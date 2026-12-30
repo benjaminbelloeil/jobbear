@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.api.mailbox import google_client
 from app.config import settings
-from app.integrations import gmail_send
+from app.integrations import mail_sending
 from app.integrations.gmail_send import SEND_SCOPE
 from app.main import app
 from app.models import (
@@ -29,13 +29,14 @@ from app.models import (
     ApplicationStatus,
     Company,
     MailboxConnection,
+    MailProvider,
     NextAction,
     Resume,
     SendState,
     SentEmail,
     User,
 )
-from app.schemas.mailbox import SendEmailRequest
+from app.schemas.mailbox import SendEmailRequest, SendFrom
 from app.services import mailbox
 from app.services.account import export_data
 
@@ -126,6 +127,7 @@ def send(client: TestClient, application: Application, **changes: Any) -> httpx.
         "subject": "Following up: Engineer application",
         "body": "Hello,\n\n¿Any news? 🐻",
         "follow_up": True,
+        "mailbox": {"provider": "gmail", "email": "sam@gmail.example"},
         **changes,
     }
     response: httpx.Response = client.post(  # type: ignore[assignment]
@@ -138,7 +140,7 @@ def send(client: TestClient, application: Application, **changes: Any) -> httpx.
 
 
 def test_off_without_its_settings(client: TestClient, application: Application) -> None:
-    assert client.get("/mailbox").json() == {"available": False, "email": None}
+    assert client.get("/mailbox").json() == {"providers": [], "provider": None, "email": None}
     assert client.post("/mailbox/connect/start").status_code == 404
     assert send(client, application).status_code == 404
 
@@ -151,7 +153,11 @@ def test_connects_with_permission_to_send_and_nothing_else(
     assert query["scope"] == [f"openid email {SEND_SCOPE}"]
     assert query["redirect_uri"] == ["https://app.example/auth/gmail"]
 
-    assert connect(client, google).json() == {"available": True, "email": "sam@gmail.example"}
+    assert connect(client, google).json() == {
+        "providers": ["gmail"],
+        "provider": "gmail",
+        "email": "sam@gmail.example",
+    }
     assert client.get("/mailbox").json()["email"] == "sam@gmail.example"
 
     row = db_session.get(MailboxConnection, user.id)
@@ -167,7 +173,7 @@ def test_a_connection_started_by_somebody_else_is_refused(
     other = User(email="other@example.com")
     db_session.add(other)
     db_session.commit()
-    theirs = mailbox.start(settings, other, datetime.now(UTC))
+    theirs = mailbox.start(settings, other, MailProvider.GMAIL, datetime.now(UTC))
     state = parse_qs(urlsplit(theirs.url).query)["state"][0]
     refused = connect(client, google, flow=theirs.flow, state=state)
     assert (refused.status_code, refused.json()["detail"]) == (400, "expired")
@@ -321,6 +327,17 @@ def test_nobody_can_be_added_to_the_email(
 ) -> None:
     connect(client, google)
     assert send(client, application, **changes).status_code == 422
+    assert google.sent == []
+
+
+def test_a_page_from_before_an_update_has_to_be_reloaded(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    # It may have shown another Gmail address than the one connected now.
+    refused = send(client, application, mailbox=None)
+    assert refused.status_code == 409
+    assert "Reload this page" in refused.json()["detail"]
     assert google.sent == []
 
 
@@ -620,13 +637,13 @@ def test_an_application_deleted_just_before_sending_sends_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     connect(client, google)
-    build = gmail_send.build_message
+    build = mail_sending.build_message
 
     def deleted_meanwhile(**kwargs: Any) -> Any:
         db_session.connection().execute(delete(Application))
         return build(**kwargs)
 
-    monkeypatch.setattr(gmail_send, "build_message", deleted_meanwhile)
+    monkeypatch.setattr(mail_sending, "build_message", deleted_meanwhile)
     assert send(client, application).status_code == 404
     assert google.sent == []
 
@@ -740,7 +757,11 @@ def session(engine: Engine) -> Session:
 
 def send_for_real(engine: Engine, google: FakeGoogle, application_id: int, pause: Any) -> str:
     request = SendEmailRequest(
-        request_key=KEY, to="jobs@nimbus.example", subject="Hi", body="Any news?"
+        request_key=KEY,
+        to="jobs@nimbus.example",
+        subject="Hi",
+        body="Any news?",
+        mailbox=SendFrom(provider=MailProvider.GMAIL, email="sam@gmail.example"),
     )
     with (
         session(engine) as db,

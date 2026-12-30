@@ -1,9 +1,9 @@
 /*
- * The browser's half of connecting Gmail (backend: services/mailbox.py). Like signing in with
+ * The browser's half of connecting Gmail or Outlook (backend: services/mailbox.py). Like signing in with
  * Google (googleSignIn.ts): `flow` is a signed note that says who started this and where, so a
  * link made by someone else can't connect their mailbox to your account.
  */
-const KEY = 'jobbear.gmail-flow'
+const KEY = 'jobbear.mailbox-flow'
 
 interface Trip {
   flow: string
@@ -11,7 +11,7 @@ interface Trip {
   back: string
 }
 
-/** Keep the note and go to Google. False if the browser blocks storage. */
+/** Keep the note and go to Google or Microsoft. False if the browser blocks storage. */
 export function leaveToConnect(
   { url, flow }: { url: string; flow: string },
   back: string,

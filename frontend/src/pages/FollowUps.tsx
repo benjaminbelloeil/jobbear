@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import SendingOff from '../components/billing/SendingOff'
-import ConnectGmailButton from '../components/email/ConnectGmail'
+import ConnectMailbox from '../components/email/ConnectMailbox'
 import EmptyState from '../components/EmptyState'
 import AutoTextarea from '../components/form/AutoTextarea'
 import Icon from '../components/Icon'
@@ -14,7 +14,6 @@ import { useAccount } from '../hooks/useAccount'
 import { useBilling } from '../hooks/useBilling'
 import {
   type FollowUpRow,
-  LOOK_IN_SENT,
   type SendOutcome,
   useFollowUps,
   useMailbox,
@@ -23,6 +22,7 @@ import {
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
+import { LOOK_FOR_EARLIER, senderName } from '../lib/mailboxChoice'
 import { emailIsOff } from '../lib/passes'
 import type { Resume } from '../types'
 
@@ -83,7 +83,7 @@ export default function FollowUps() {
 
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
-  const from = locked ? undefined : mailbox.data?.email
+  const from = !locked && mailbox.data?.email ? senderName(mailbox.data) : undefined
   const finished = (id: number) =>
     ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 
@@ -151,6 +151,7 @@ export default function FollowUps() {
         resumeId: email.resume?.id ?? null,
         followUp: true,
         afterEmail: email.earlier,
+        mailbox: mailbox.data,
       })
       setProgress((old) => ({ ...old, [email.id]: outcome }))
       if (outcome.state === 'ask') {
@@ -214,11 +215,11 @@ export default function FollowUps() {
               title={locked ? 'Send all of these from here' : 'Choose where to send from'}
               icon="mail"
             >
-              {mailbox.data?.available ? (
+              {mailbox.data?.providers.length ? (
                 locked ? (
                   <SendingOff billing={locked} />
                 ) : (
-                  <ConnectGmailButton />
+                  <ConnectMailbox providers={mailbox.data.providers} />
                 )
               ) : (
                 <p className="max-w-[65ch] text-sm text-bark-700">
@@ -306,7 +307,7 @@ export default function FollowUps() {
                 <p className="mt-1 text-sm text-bark-500">
                   {prepared.every((email) => finished(email.id))
                     ? maybe
-                      ? 'That was all of them. The ones Gmail didn’t answer about stay due: look in your Sent folder.'
+                      ? `That was all of them. The ones without an answer stay due. ${LOOK_FOR_EARLIER}.`
                       : sent > 0
                         ? 'That was all of them. Their next reminders count from today.'
                         : 'That was all of them.'
@@ -412,7 +413,7 @@ function EmailCard({
           </p>
           {row.maybe_sent && progress?.state !== 'ask' && !locked && (
             <p className="mt-1.5 text-sm font-medium text-honey-800">
-              An earlier try may have gone out. Look in your Sent folder before you tick this.
+              An earlier try may have gone out. {LOOK_FOR_EARLIER} before you tick this.
             </p>
           )}
 
@@ -499,13 +500,13 @@ function resultOf(progress: Progress | undefined, canSend: boolean): [string, st
     case 'earlier':
       return ['An earlier version already went out. This one didn’t.', 'text-honey-800']
     case 'maybe':
-      return ['Gmail didn’t answer. Look in your Sent folder.', 'text-honey-800']
+      return [progress.message, 'text-honey-800']
     case 'not_due':
       return ['Not sent: no longer due.', 'text-bark-500']
     case 'ask':
       return [`${progress.message} Tick it to send it.`, 'text-honey-800']
     case 'unclear':
-      return [canSend ? progress.message : LOOK_IN_SENT, 'text-honey-800']
+      return [canSend ? progress.message : progress.givenUp, 'text-honey-800']
     case 'failed':
       return [progress.message, 'text-berry']
   }
