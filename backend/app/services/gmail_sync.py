@@ -72,6 +72,26 @@ _JOB_WORDS = (
     "recruiter",
     "recruiting",
     "candidate",
+    # Spanish. "tu solicitud" and "vacantes" are left out on purpose: banks and shops write
+    # the first, job alerts the second.
+    "entrevista",
+    "postulación",
+    "postularte",
+    "postularse",
+    "candidatura",
+    '"proceso de selección"',
+    '"prueba técnica"',
+    '"pruebas psicométricas"',
+    '"reto de programación"',
+    '"otros candidatos"',
+    '"para el puesto"',
+    '"carta oferta"',
+    '"oferta de trabajo"',
+    '"oferta laboral"',
+    '"recursos humanos"',
+    "reclutador",
+    "reclutadora",
+    "reclutamiento",
 )
 
 

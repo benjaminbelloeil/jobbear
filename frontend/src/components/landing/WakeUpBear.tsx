@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 
 import { useInView } from '../../hooks/useInView'
 import BearCharacter from '../BearCharacter'
+import { useLandingCopy } from './copy/context'
 
 /** Asleep until it scrolls into view, then wakes and waves. Loops pause off screen. */
 export default function WakeUpBear({ size = 220 }: { size?: number }) {
+  const { final } = useLandingCopy()
   const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.6 })
   const [awake, setAwake] = useState(false)
 
@@ -20,7 +22,7 @@ export default function WakeUpBear({ size = 220 }: { size?: number }) {
         mood={awake ? 'waving' : 'sleeping'}
         size={size}
         paused={!inView}
-        title={awake ? 'The JobBear bear waving hello' : 'The JobBear bear, asleep'}
+        title={awake ? final.bearAwake : final.bearAsleep}
       />
     </div>
   )

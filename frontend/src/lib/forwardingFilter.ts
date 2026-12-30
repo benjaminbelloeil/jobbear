@@ -39,6 +39,22 @@ export const DEFAULT_KEYWORDS = [
   'other candidates',
   'job offer',
   'offer letter',
+  // Spanish. "tu solicitud" is left out: banks and shops use it as much as employers do.
+  'tu postulación',
+  'su postulación',
+  'postularte',
+  'tu candidatura',
+  'su candidatura',
+  'proceso de selección',
+  'tu entrevista',
+  'entrevista con',
+  'entrevista para',
+  'prueba técnica',
+  'otros candidatos',
+  'para el puesto',
+  'carta oferta',
+  'oferta de trabajo',
+  'recursos humanos',
 ]
 
 /** "Interview,  your application," → ['Interview', 'your application']. Order kept, no repeats. */

@@ -10,12 +10,14 @@ import SourceFunnel from '../charts/SourceFunnel'
 import WeeklyVolumeChart from '../charts/WeeklyVolumeChart'
 import GoingQuietList from '../GoingQuietList'
 import MetricStrip from '../MetricStrip'
+import { useLandingCopy } from './copy/context'
 
 /**
  * The real dashboard components inside an app frame, with sample data. Bars and meters wait
  * until the frame is on screen before they fill.
  */
 export default function ProductPreview() {
+  const { preview } = useLandingCopy()
   const [ref, inView] = useInView<HTMLDivElement>({ threshold: 0.25, once: true })
 
   return (
@@ -29,10 +31,10 @@ export default function ProductPreview() {
         <span className="rounded-control bg-birch px-3 py-1 text-xs text-bark-500">
           localhost:5173/dashboard
         </span>
-        <span className="ml-auto text-xs text-bark-500">Sample data</span>
+        <span className="ml-auto text-xs text-bark-500">{preview.sampleData}</span>
       </div>
       {/* inert: decorative copy of the app; keeps its links out of the tab order and the a11y tree. */}
-      <div className="space-y-5 p-4 text-bark sm:p-6" inert>
+      <div lang="en" className="space-y-5 p-4 text-bark sm:p-6" inert>
         <MetricStrip metrics={sampleMetrics} />
         <div className="grid gap-5 xl:grid-cols-12">
           <section className="min-w-0 panel p-5 xl:col-span-7">
