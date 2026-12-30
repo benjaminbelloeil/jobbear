@@ -21,7 +21,8 @@ interface TabsProps<T extends string> {
 /**
  * The underlined tab bar shared by the dashboard, profile and settings. Arrow keys, Home
  * and End move between tabs, as in any tab list; the honey underline slides to the
- * selected one. Scrolls sideways on narrow screens instead of wrapping.
+ * selected one. Scrolls sideways on narrow screens instead of wrapping. The line under it is a
+ * shadow: a border the tabs overlap makes the bar one pixel too short, and it scrolls up and down.
  */
 export default function Tabs<T extends string>({
   tabs,
@@ -58,7 +59,7 @@ export default function Tabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className={`-mx-4 no-scrollbar flex gap-1 overflow-x-auto border-b border-birch-300 px-4 sm:mx-0 sm:px-0 ${className}`}
+      className={`-mx-4 no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden px-4 shadow-[inset_0_-1px_0_var(--color-birch-300)] sm:mx-0 sm:px-0 ${className}`}
       style={style}
     >
       {tabs.map((tab, index) => {
@@ -77,7 +78,7 @@ export default function Tabs<T extends string>({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => onKey(event, index)}
-            className={`relative -mb-px inline-flex shrink-0 items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
+            className={`relative inline-flex shrink-0 items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors duration-150 ${
               selected ? 'text-bark' : 'text-bark-500 hover:text-bark'
             }`}
           >

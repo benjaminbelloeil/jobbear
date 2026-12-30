@@ -20,7 +20,7 @@ const ACCOUNTS: Record<MailProvider, string> = {
   yahoo: 'Personal Yahoo Mail',
 }
 
-/** One row for each mailbox you can connect here, with what JobBear can and can't do. */
+/** One row for each kind of mailbox you can connect here. Several of the same kind work too. */
 export default function ConnectMailbox({ providers }: { providers: MailProvider[] }) {
   const id = useId()
   const connect = useConnectMailbox()
@@ -28,9 +28,9 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
   // that finishes last would win.
   const login = useConnectPassword()
   const busy = connect.isPending || login.isPending
-  const connected = useMailbox().data
+  const connected = useMailbox().data?.mailboxes ?? []
+  const another = (provider: MailProvider) => connected.some((one) => one.provider === provider)
   const [typing, setTyping] = useState<PasswordProvider>()
-  const bySignIn = providers.some((provider) => !usesPassword(provider))
   return (
     <div>
       <div className="grid gap-2.5">
@@ -38,7 +38,7 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
           <button
             key={provider}
             type="button"
-            aria-label={`Connect ${MAILBOX_NAMES[provider]}`}
+            aria-label={`Connect ${another(provider) ? 'another ' : ''}${MAILBOX_NAMES[provider]}`}
             aria-describedby={`${id}-${provider}`}
             aria-disabled={busy || undefined}
             aria-expanded={usesPassword(provider) ? typing === provider : undefined}
@@ -65,7 +65,9 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
             <span className="connect-go">
               {connect.isPending && connect.variables === provider
                 ? `Opening ${provider === 'gmail' ? 'Google' : 'Microsoft'}…`
-                : 'Connect'}
+                : another(provider)
+                  ? 'Add another'
+                  : 'Connect'}
               <Icon
                 name="arrowRight"
                 size={14}
@@ -75,20 +77,13 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
           </button>
         ))}
       </div>
-      {typing && <PasswordForm key={typing} provider={typing} connect={login} />}
-      {!typing && bySignIn && (
-        <p className="mt-3 flex max-w-[60ch] items-start gap-2 text-sm text-bark-500">
-          <Icon name="shield" size={16} className="mt-0.5 shrink-0 text-pine" />
-          <span>
-            JobBear can send for you and nothing more: it can’t read, change or delete your email.
-            Nothing is sent until you confirm it.
-          </span>
-        </p>
-      )}
-      {connected?.provider && connected.email && !providers.includes(connected.provider) && (
-        <p className="mt-2 max-w-[60ch] text-sm wrap-anywhere text-bark-700">
-          This replaces {connected.email}. JobBear sends from one mailbox at a time.
-        </p>
+      {typing && (
+        <PasswordForm
+          key={typing}
+          provider={typing}
+          connect={login}
+          onConnected={() => setTyping(undefined)}
+        />
       )}
       <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
         {connect.error
@@ -105,9 +100,11 @@ export default function ConnectMailbox({ providers }: { providers: MailProvider[
 function PasswordForm({
   provider,
   connect,
+  onConnected,
 }: {
   provider: PasswordProvider
   connect: ReturnType<typeof useConnectPassword>
+  onConnected: () => void
 }) {
   const id = useId()
   const [email, setEmail] = useState('')
@@ -124,7 +121,8 @@ function PasswordForm({
       className="mt-4 max-w-md"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!connect.isPending) connect.mutate({ provider, email: email.trim(), password })
+        if (connect.isPending) return
+        connect.mutate({ provider, email: email.trim(), password }, { onSuccess: onConnected })
       }}
     >
       <label htmlFor={`${id}-email`} className="block label">

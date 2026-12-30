@@ -41,9 +41,10 @@ describe('Deleting an application', () => {
   it('asks first, then deletes it and goes back to the list', async () => {
     const { count } = open(() => ({ status: 204 }))
     const deleteButton = await screen.findByRole('button', { name: 'Delete application' })
-    expect(screen.queryByText(/can’t be undone/)).not.toBeInTheDocument()
+    // Folded away: on the page, but nobody can reach it.
+    expect(screen.queryByRole('button', { name: 'Yes, delete it' })).toBeNull()
     fireEvent.click(deleteButton)
-    expect(screen.getByText(/can’t be undone/)).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: /^Delete / })).toBeInTheDocument()
     expect(count('DELETE')).toBe(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }))

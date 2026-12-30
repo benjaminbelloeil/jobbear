@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../../api/client'
 import { MAILBOX_KEY } from '../../lib/mailboxChoice'
 import { makeApplication } from '../../test/fixtures'
-import type { Mailbox, OutgoingEmail } from '../../types'
+import type { Mailbox, MailProvider, OutgoingEmail } from '../../types'
 import EmailCompanyPanel from '../application/EmailCompanyPanel'
 import MailboxPanel from './MailboxPanel'
 
@@ -34,6 +34,11 @@ function show(page: React.ReactNode) {
     </QueryClientProvider>,
   )
 }
+/** The mailbox answer with these connected, numbered from 1. */
+const connected = (...rows: [MailProvider, string][]): Mailbox => ({
+  ...mailbox,
+  mailboxes: rows.map(([provider, email], i) => ({ id: i + 1, provider, email })),
+})
 const compose = () => show(<EmailCompanyPanel app={makeApplication({ id: 1 })} />)
 const press = async (name: string | RegExp) =>
   fireEvent.click(await screen.findByRole('button', { name }))
@@ -41,7 +46,7 @@ const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 
 beforeEach(() => {
-  mailbox = { providers: ['gmail', 'outlook', 'icloud', 'yahoo'], provider: null, email: null }
+  mailbox = { providers: ['gmail', 'outlook', 'icloud', 'yahoo'], mailboxes: [] }
 })
 afterEach(() => {
   cleanup()
@@ -63,15 +68,13 @@ it('connects iCloud with an app password, and says what that password can do', a
   show(<MailboxPanel />)
   await press('Connect iCloud')
   expect(screen.getByText(/could also open your mailbox/)).toBeVisible()
-  // What Gmail and Outlook promise isn't true for this one.
-  expect(screen.queryByText(/can’t read, change or delete/)).toBeNull()
   type('iCloud address', 'sam@icloud.com')
   type('App password', 'abcd-efgh')
   const submit = () => fireEvent.submit(screen.getByLabelText('App password').closest('form')!)
   submit()
   expect(await screen.findByText(/iCloud didn’t accept that/)).toBeVisible()
 
-  post.mockResolvedValueOnce({ ...mailbox, provider: 'icloud', email: 'sam@icloud.com' })
+  post.mockResolvedValueOnce(connected(['icloud', 'sam@icloud.com']))
   submit()
   expect(await screen.findByText('sam@icloud.com')).toBeVisible()
   expect(post).toHaveBeenLastCalledWith('/mailbox/connect/password', {
@@ -87,10 +90,10 @@ it.each([
   ['icloud', 'A copy is in your inbox'],
 ] as const)('sends from %s after you confirm', async (provider, where) => {
   localStorage.setItem(MAILBOX_KEY, provider)
-  mailbox = { ...mailbox, provider, email: 'sam@mine.example' }
+  mailbox = connected([provider, 'sam@mine.example'])
   const post = vi.spyOn(api, 'post').mockResolvedValue({ state: 'SENT' })
   compose()
-  expect(await screen.findByText(/sam@mine\.example$/)).toBeVisible()
+  expect(await screen.findByText(/^from .*sam@mine\.example$/)).toBeVisible()
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
   await press('Send')
   expect(post).not.toHaveBeenCalled()
@@ -100,21 +103,56 @@ it.each([
   expect((post.mock.calls[0]?.[1] as OutgoingEmail).to).toBe('ana@rd.example')
 })
 
-it('says which mailbox a new one replaces, and keeps the draft', async () => {
+it('offers to connect the one you picked, and keeps the draft', async () => {
   localStorage.setItem(MAILBOX_KEY, 'outlook')
-  mailbox = { ...mailbox, provider: 'gmail', email: 'sam@gmail.example' }
+  mailbox = connected(['gmail', 'sam@gmail.example'])
   compose()
   expect(await screen.findByRole('button', { name: 'Connect Outlook' })).toBeVisible()
-  expect(screen.getByText(/This replaces sam@gmail\.example/)).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
   expect(screen.getByRole('link', { name: /Open in Outlook/ })).toBeVisible()
+})
+
+it('sends from the one you choose of several, and remembers it', async () => {
+  localStorage.clear()
+  mailbox = connected(
+    ['gmail', 'sam@gmail.example'],
+    ['gmail', 'work@gmail.example'],
+    ['icloud', 'sam@icloud.com'],
+  )
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ state: 'SENT' })
+  compose()
+  expect(await screen.findByRole('radio', { name: /sam@gmail\.example/ })).toBeChecked()
+  fireEvent.click(screen.getByRole('radio', { name: /work@gmail\.example/ }))
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  await press('Send')
+  expect(screen.getByText(/to ana@rd\.example from work@gmail\.example/)).toBeVisible()
+  await press('Yes, send it')
+  expect(await screen.findByText(/Sent to ana@rd\.example/)).toBeVisible()
+  expect((post.mock.calls[0]?.[1] as OutgoingEmail).mailbox).toEqual({
+    provider: 'gmail',
+    email: 'work@gmail.example',
+  })
+  cleanup()
+  compose()
+  expect(await screen.findByRole('radio', { name: /work@gmail\.example/ })).toBeChecked()
+})
+
+it('disconnects only the one you press', async () => {
+  mailbox = connected(['gmail', 'sam@gmail.example'], ['outlook', 'sam@outlook.example'])
+  const remove = vi.spyOn(api, 'delete').mockResolvedValue(undefined)
+  show(<MailboxPanel />)
+  expect(await screen.findByRole('button', { name: 'Connect another Gmail' })).toBeVisible()
+  await press('Disconnect sam@outlook.example')
+  await press('Yes, disconnect')
+  await waitFor(() => expect(remove).toHaveBeenCalledWith('/mailbox/2'))
+  expect(remove).toHaveBeenCalledTimes(1)
 })
 
 it('offers Yahoo only where it can be sent from', async () => {
   compose()
   expect(await screen.findByRole('radio', { name: /Yahoo/ })).toBeInTheDocument()
   cleanup()
-  mailbox = { providers: ['gmail', 'outlook'], provider: null, email: null }
+  mailbox = { providers: ['gmail', 'outlook'], mailboxes: [] }
   compose()
   expect(await screen.findByRole('radio', { name: /Outlook\s*Not connected/ })).toBeInTheDocument()
   expect(screen.queryByRole('radio', { name: /Yahoo/ })).toBeNull()
@@ -144,7 +182,7 @@ it('holds the other mailboxes back while one is logging in, and forgets an old e
 
 it('says where the copy is after iCloud did not answer and sending is off', async () => {
   localStorage.setItem(MAILBOX_KEY, 'icloud')
-  mailbox = { ...mailbox, provider: 'icloud', email: 'sam@icloud.com' }
+  mailbox = connected(['icloud', 'sam@icloud.com'])
   const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
   compose()
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
@@ -157,29 +195,30 @@ it('says where the copy is after iCloud did not answer and sending is off', asyn
   })
 
   // Disconnected in another tab, and this page finds out.
-  mailbox = { ...mailbox, provider: null, email: null }
+  mailbox = { ...mailbox, mailboxes: [] }
   await act(() => client.invalidateQueries())
   expect(
     await screen.findByText(/may have gone out\. Look for your copy in your inbox/),
   ).toBeVisible()
 })
 
-it('does not send when another mailbox was connected meanwhile', async () => {
+it('asks to connect again when that mailbox is gone, and doesn’t send from another', async () => {
   localStorage.setItem(MAILBOX_KEY, 'gmail')
-  mailbox = { ...mailbox, provider: 'gmail', email: 'sam@gmail.example' }
-  vi.spyOn(api, 'post').mockRejectedValueOnce(new ApiError(409, 'mailbox_changed'))
+  mailbox = connected(['gmail', 'sam@gmail.example'])
+  vi.spyOn(api, 'post').mockRejectedValueOnce(new ApiError(409, 'not_connected'))
   compose()
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
   await press('Send')
-  mailbox = { ...mailbox, provider: 'outlook', email: 'sam@outlook.example' }
+  mailbox = connected(['outlook', 'sam@outlook.example'])
   await press('Yes, send it')
-  expect(await screen.findByText(/another mailbox is connected now/)).toBeVisible()
-  expect(await screen.findByText(/This replaces sam@outlook\.example/)).toBeVisible()
+  expect(await screen.findByText(/Gmail no longer lets JobBear send/)).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'Connect Gmail' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
 })
 
 it('does not say which mailbox sent it when a retry went through another one', async () => {
   localStorage.setItem(MAILBOX_KEY, 'gmail')
-  mailbox = { ...mailbox, provider: 'gmail', email: 'sam@gmail.example' }
+  mailbox = connected(['gmail', 'sam@gmail.example'])
   const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
   compose()
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
@@ -187,9 +226,10 @@ it('does not say which mailbox sent it when a retry went through another one', a
   await press('Yes, send it')
   expect(await screen.findByText(/JobBear can’t tell if it went out/)).toBeVisible()
 
-  mailbox = { ...mailbox, provider: 'icloud', email: 'sam@icloud.com' }
+  // A new one has a new id.
+  mailbox = { ...mailbox, mailboxes: [{ id: 2, provider: 'icloud', email: 'sam@icloud.com' }] }
   await act(() => client.invalidateQueries())
-  fireEvent.click(await screen.findByRole('radio', { name: /iCloud/ }))
+  fireEvent.click(await screen.findByRole('radio', { name: /iCloud, connected/ }))
   post.mockResolvedValueOnce({ state: 'SENT' })
   await press('Send')
   await press('Yes, send it')
@@ -202,7 +242,7 @@ it('does not say which mailbox sent it when a retry went through another one', a
 
 it('calls an Outlook address the one you signed in with, which may not be the sender', async () => {
   localStorage.setItem(MAILBOX_KEY, 'outlook')
-  mailbox = { ...mailbox, provider: 'outlook', email: 'a123@school.example' }
+  mailbox = connected(['outlook', 'a123@school.example'])
   vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'SENT' })
   compose()
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))

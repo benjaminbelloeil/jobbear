@@ -1,5 +1,8 @@
+import { useState } from 'react'
+
 import { useCopy } from '../../hooks/useCopy'
-import { onApple, originalEmail } from '../../lib/originalEmail'
+import { MAILBOX_NAMES } from '../../lib/mailboxChoice'
+import { INBOXES, onApple, originalEmail } from '../../lib/originalEmail'
 import type { ApplicationEmail } from '../../types'
 import { MailboxMark } from '../email/MailboxPicker'
 import Icon from '../Icon'
@@ -129,43 +132,72 @@ function Row({
   )
 }
 
+const SEARCHED = ['outlook', 'icloud', 'yahoo'] as const
+
 /** The way to the original, in the user's own mailbox: JobBear keeps no attachments. */
 function Original({ email }: { email: ApplicationEmail }) {
   const { copied, copy } = useCopy()
-  const links = originalEmail(email.message_id)
+  const links = originalEmail(email.message_id, email.subject)
+  const [search, setSearch] = useState<{ box: (typeof SEARCHED)[number]; ready: boolean }>()
   return (
-    <div className="mt-4">
-      <p className="text-sm text-bark-700">
-        {links
-          ? 'Attachments are in the original email.'
-          : 'Attachments are in your mailbox. Search it for the subject.'}
-      </p>
+    <div className="mt-5 border-t border-birch-200 pt-4">
+      <p className="text-sm text-bark-700">Open the original to see its attachments.</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
-        {links && (
-          <a href={links.gmail} target="_blank" rel="noopener noreferrer" className="btn-soft">
-            <MailboxMark id="gmail" size={15} />
-            Open in Gmail
-            <span className="sr-only"> (opens in a new tab)</span>
+        {links.gmail && (
+          <a
+            href={links.gmail}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open in Gmail (opens in a new tab)"
+            className="btn-soft"
+          >
+            <MailboxMark id="gmail" size={16} />
+            Gmail
           </a>
         )}
-        {links && onApple() && (
-          <a href={links.appleMail} className="btn-soft">
-            <Icon name="mail" size={15} />
-            Open in Apple Mail
+        {links.appleMail && onApple() && (
+          <a href={links.appleMail} aria-label="Open in Apple Mail" className="btn-soft">
+            <Icon name="mail" size={16} />
+            Apple Mail
           </a>
         )}
-        <button
-          type="button"
-          className={links ? 'btn-ghost' : 'btn-soft'}
-          onClick={() => void copy('subject', email.subject)}
-        >
-          <Icon name={copied ? 'check' : 'note'} size={15} />
-          {copied ? 'Copied' : 'Copy subject'}
-        </button>
-        <span role="status" className="sr-only">
-          {copied ? 'Subject copied to the clipboard.' : ''}
-        </span>
+        {SEARCHED.map((id) => (
+          <a
+            key={id}
+            href={INBOXES[id]}
+            aria-label={`Open in ${MAILBOX_NAMES[id]} (opens in a new tab)`}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => {
+              void copy('subject', email.subject).then((ready) => setSearch({ box: id, ready }))
+            }}
+            className="btn-soft"
+          >
+            <MailboxMark id={id} size={16} />
+            {MAILBOX_NAMES[id]}
+          </a>
+        ))}
+        {email.subject && (
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => {
+              setSearch(undefined)
+              void copy('subject', email.subject)
+            }}
+          >
+            <Icon name={copied ? 'check' : 'note'} size={15} />
+            {copied ? 'Copied' : 'Copy subject'}
+          </button>
+        )}
       </div>
+      <p role="status" className="mt-2.5 text-sm text-bark-500 empty:hidden">
+        {search
+          ? `${MAILBOX_NAMES[search.box]} can’t open one email from a link. ${search.ready && email.subject ? 'The subject is copied: paste it in the search there.' : 'Search there for the subject.'}`
+          : copied
+            ? 'Subject copied.'
+            : ''}
+      </p>
     </div>
   )
 }

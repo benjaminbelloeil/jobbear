@@ -8,8 +8,10 @@ export function useCopy() {
       await navigator.clipboard.writeText(text)
       setCopied(id)
       window.setTimeout(() => setCopied((current) => (current === id ? null : current)), 2000)
+      return true
     } catch {
       setCopied(null)
+      return false
     }
   }
   return { copied, copy }

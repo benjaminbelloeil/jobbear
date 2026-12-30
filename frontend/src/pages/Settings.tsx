@@ -98,13 +98,13 @@ export default function Settings() {
       <div className="sticky top-14 z-20 -mx-4 bg-birch px-4 sm:-mx-8 sm:px-8 lg:top-0 lg:-mx-10 lg:px-10">
         <div className="flex items-center gap-3 border-b border-birch-300">
           {/* The fade says "more tabs this way" when the bar is wider than the screen. */}
-          <div className="min-w-0 flex-1 mask-r-from-[calc(100%-1.5rem)]">
+          <div className="min-w-0 flex-1 self-end mask-r-from-[calc(100%-1.5rem)]">
             <Tabs
               tabs={tabs}
               value={tab}
               onChange={setTab}
               label="Settings sections"
-              className="mx-0 border-b-0 px-0 pr-6"
+              className="mx-0 px-0 pr-6 shadow-none!"
             />
           </div>
           <p role="status" className="shrink-0 text-sm text-bark-500 max-[1400px]:sr-only">

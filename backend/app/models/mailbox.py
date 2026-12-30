@@ -15,13 +15,16 @@ class MailProvider(StrEnum):
 
 
 class MailboxConnection(Base):
-    """The mailbox a user sends from. One each: connecting another replaces it."""
+    """A mailbox a user sends from. They can connect several, also two of the same provider."""
 
     __tablename__ = "mailbox_connections"
-
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    __table_args__ = (
+        # Connecting the same one again replaces its key. Also serves: user_id = ...
+        UniqueConstraint("user_id", "provider", "email", name="uq_mailbox_connections_address"),
     )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     provider: Mapped[str] = mapped_column(String(10), server_default=MailProvider.GMAIL)
     email: Mapped[str] = mapped_column(String(320))
     # Google's or Microsoft's refresh token, or the app password for iCloud and Yahoo. Encrypted

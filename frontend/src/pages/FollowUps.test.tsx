@@ -40,8 +40,7 @@ function show(
         '/follow-ups': rows,
         '/mailbox': {
           providers: available ? ['gmail'] : [],
-          provider: email && 'gmail',
-          email,
+          mailboxes: email ? [{ id: 1, provider: 'gmail', email }] : [],
         },
         '/resumes': [RESUME],
         '/billing': billing,
