@@ -40,7 +40,9 @@ function open(remove: () => { status: number; body?: unknown }) {
 describe('Deleting an application', () => {
   it('asks first, then deletes it and goes back to the list', async () => {
     const { count } = open(() => ({ status: 204 }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete application' }))
+    const deleteButton = await screen.findByRole('button', { name: 'Delete application' })
+    expect(screen.queryByText(/can’t be undone/)).not.toBeInTheDocument()
+    fireEvent.click(deleteButton)
     expect(screen.getByText(/can’t be undone/)).toBeInTheDocument()
     expect(count('DELETE')).toBe(0)
 

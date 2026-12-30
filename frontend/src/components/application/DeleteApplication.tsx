@@ -6,7 +6,10 @@ import { errorMessage } from '../../lib/apiErrors'
 import type { Application } from '../../types'
 import DangerBox from '../DangerBox'
 
-/** Delete the application, after asking. At the end of the page, away from everyday actions. */
+/**
+ * Delete the application, after asking. At the end of the page, away from everyday actions:
+ * one wide button, and what deleting costs only once it is pressed.
+ */
 export default function DeleteApplication({ app }: { app: Application }) {
   const remove = useDeleteApplication(app.id)
   const navigate = useNavigate()
@@ -27,6 +30,13 @@ export default function DeleteApplication({ app }: { app: Application }) {
     requestAnimationFrame(() => deleteButton.current?.focus())
   }
 
+  if (!confirming)
+    return (
+      <button ref={deleteButton} type="button" onClick={ask} className="btn-danger w-full">
+        Delete application
+      </button>
+    )
+
   return (
     <DangerBox>
       <div
@@ -37,9 +47,7 @@ export default function DeleteApplication({ app }: { app: Application }) {
         aria-describedby="delete-consequences"
       >
         <h2 id="delete-question" className="font-sans text-base font-semibold wrap-break-word">
-          {confirming
-            ? `Delete ${app.position}${app.company ? ` at ${app.company.name}` : ''}?`
-            : 'Delete this application'}
+          {`Delete ${app.position}${app.company ? ` at ${app.company.name}` : ''}?`}
         </h2>
         <p
           id="delete-consequences"
@@ -48,39 +56,33 @@ export default function DeleteApplication({ app }: { app: Application }) {
           Its notes, links, saved posting and history go too, and your stats stop counting it. This
           can’t be undone.
         </p>
-        {confirming ? (
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (remove.isPending) return
-                // Replace: Back should not return to a page that is gone.
-                remove.mutate(undefined, {
-                  onSuccess: () => void navigate('/applications', { replace: true }),
-                })
-              }}
-              aria-busy={remove.isPending || undefined}
-              className="btn-danger"
-            >
-              {remove.isPending ? 'Deleting…' : 'Yes, delete it'}
-            </button>
-            {/* The safe answer has the focus, so pressing Enter twice deletes nothing. */}
-            <button
-              type="button"
-              autoFocus
-              onClick={() => {
-                if (!remove.isPending) keep()
-              }}
-              className="btn-soft"
-            >
-              Keep it
-            </button>
-          </div>
-        ) : (
-          <button ref={deleteButton} type="button" onClick={ask} className="btn-danger mt-4 w-full">
-            Delete application
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (remove.isPending) return
+              // Replace: Back should not return to a page that is gone.
+              remove.mutate(undefined, {
+                onSuccess: () => void navigate('/applications', { replace: true }),
+              })
+            }}
+            aria-busy={remove.isPending || undefined}
+            className="btn-danger"
+          >
+            {remove.isPending ? 'Deleting…' : 'Yes, delete it'}
           </button>
-        )}
+          {/* The safe answer has the focus, so pressing Enter twice deletes nothing. */}
+          <button
+            type="button"
+            autoFocus
+            onClick={() => {
+              if (!remove.isPending) keep()
+            }}
+            className="btn-soft"
+          >
+            Keep it
+          </button>
+        </div>
         <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
           {remove.error ? errorMessage(remove.error, 'It wasn’t deleted. Try again.') : ''}
         </p>
