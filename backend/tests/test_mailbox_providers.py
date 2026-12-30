@@ -166,7 +166,10 @@ def connect_password(client: TestClient, **changes: str) -> httpx.Response:
 
 
 def send(client: TestClient, application: Application, **changes: Any) -> httpx.Response:
+    """Confirmed for the mailbox that is connected now, unless the test names another."""
+    now = client.get("/mailbox").json()
     body = {
+        "mailbox": now["provider"] and {"provider": now["provider"], "email": now["email"]},
         "request_key": "0123456789abcdef-1",
         "to": "jobs@nimbus.example",
         "subject": "Following up",
@@ -486,6 +489,9 @@ def test_sends_only_from_the_mailbox_they_confirmed(
     for other in ({"provider": "gmail"}, {"email": "old@icloud.com"}):
         refused = send(client, application, mailbox=seen | other)
         assert (refused.status_code, refused.json()["detail"]) == (409, "mailbox_changed")
+    # A page from before the update, which can only have shown Gmail.
+    old_page = send(client, application, mailbox=None)
+    assert (old_page.status_code, old_page.json()["detail"]) == (409, "mailbox_changed")
     assert server.sent == []
     assert send(client, application, mailbox=seen).json()["state"] == "SENT"
 

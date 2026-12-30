@@ -138,7 +138,9 @@ export function useFollowUps() {
 
 export type SendOutcome =
   /** `earlier`: a version from before an edit went out, and this one didn't. */
-  | { state: 'sent' | 'earlier' | 'not_due' }
+  | { state: 'earlier' | 'not_due' }
+  /** `unsureFrom`: tried from more than one mailbox, and any of them may be the one that sent it. */
+  | { state: 'sent'; unsureFrom: boolean }
   /** The provider didn't answer. `emailId` is that email, for `afterEmail`. */
   | { state: 'maybe'; emailId: number; message: string }
   /** Not sent: an earlier email to them matters first. Send with it as `afterEmail` to go ahead. */
@@ -184,7 +186,7 @@ const surelyNotSent = (error: unknown) =>
  */
 export function useSendEmail() {
   const queryClient = useQueryClient()
-  const keys = useRef(new Map<number, string>())
+  const keys = useRef(new Map<number, { key: string; from: string; unsureFrom: boolean }>())
 
   return async (
     applicationId: number,
@@ -205,9 +207,14 @@ export function useSendEmail() {
   ): Promise<SendOutcome> => {
     const { provider, email } = mailbox ?? {}
     const name = provider ? MAILBOX_NAMES[provider] : 'Your mailbox'
-    const look = lookInSent(provider)
-    const key = keys.current.get(applicationId) ?? crypto.randomUUID()
-    keys.current.set(applicationId, key)
+    // Tried again after no answer: the API tells what became of the first try, which may have gone
+    // from another mailbox than this one.
+    const before = keys.current.get(applicationId)
+    const from = `${provider} ${email}`
+    const unsureFrom = before !== undefined && (before.unsureFrom || before.from !== from)
+    const look = unsureFrom ? LOOK_FOR_EARLIER : lookInSent(provider)
+    const key = before?.key ?? crypto.randomUUID()
+    keys.current.set(applicationId, { key, from, unsureFrom })
     const settled = () => {
       keys.current.delete(applicationId)
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
@@ -221,7 +228,7 @@ export function useSendEmail() {
     if (isDemo()) {
       demoApi.followedUp(applicationId)
       settled()
-      return { state: 'sent' }
+      return { state: 'sent', unsureFrom: false }
     }
     try {
       const { state, email_id } = await api.post<{ state: string; email_id?: number }>(
@@ -241,7 +248,7 @@ export function useSendEmail() {
       }
       if (state === 'SENDING') return STILL_SENDING
       settled()
-      if (state === 'SENT') return { state: 'sent' }
+      if (state === 'SENT') return { state: 'sent', unsureFrom }
       if (state === 'EARLIER_SENT') return { state: 'earlier' }
       return { state: 'maybe', emailId: email_id ?? 0, message: noAnswer(look) }
     } catch (error) {

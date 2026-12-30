@@ -230,8 +230,10 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       <div role="status">
         <p className="font-medium">Sent to {went.to}.</p>
         <p className="mt-1 text-sm text-bark-500">
-          {usesPassword(went.box) ? 'A copy is in your inbox' : 'It’s in your Sent folder'}, and
-          replies come to {went.from}. Your next reminder counts from today.
+          {outcome.unsureFrom
+            ? 'It’s in the Sent folder of the mailbox it went from, or a copy is in its inbox. Replies come there too.'
+            : `${usesPassword(went.box) ? 'A copy is in your inbox' : 'It’s in your Sent folder'}, and replies come to ${went.from}.`}{' '}
+          Your next reminder counts from today.
         </p>
         <button type="button" onClick={onClose} className="btn-soft mt-3">
           Done

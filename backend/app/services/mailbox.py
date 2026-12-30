@@ -321,7 +321,11 @@ def send(
     # Read now: after the commit below, the row may be another connection.
     used, provider, address = mailbox.refresh_token, mailbox.provider, mailbox.email
     confirmed = email.mailbox
-    if confirmed is not None and (confirmed.provider, confirmed.email) != (provider, address):
+    if confirmed is None:
+        # A page from before the others existed: it can only have named Gmail.
+        if provider != MailProvider.GMAIL:
+            raise MailboxChangedError
+    elif (confirmed.provider, confirmed.email) != (provider, address):
         raise MailboxChangedError
     if _sent_today(db, user.id, now) >= MAX_PER_DAY:
         raise DailyLimitError

@@ -176,3 +176,27 @@ it('does not send when another mailbox was connected meanwhile', async () => {
   expect(await screen.findByText(/another mailbox is connected now/)).toBeVisible()
   expect(await screen.findByText(/This replaces sam@outlook\.example/)).toBeVisible()
 })
+
+it('does not say which mailbox sent it when a retry went through another one', async () => {
+  localStorage.setItem(MAILBOX_KEY, 'gmail')
+  mailbox = { ...mailbox, provider: 'gmail', email: 'sam@gmail.example' }
+  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
+  compose()
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  await press('Send')
+  await press('Yes, send it')
+  expect(await screen.findByText(/JobBear can’t tell if it went out/)).toBeVisible()
+
+  mailbox = { ...mailbox, provider: 'icloud', email: 'sam@icloud.com' }
+  await act(() => client.invalidateQueries())
+  await press('Change mailbox')
+  fireEvent.click(await screen.findByRole('button', { name: /iCloud/ }))
+  post.mockResolvedValueOnce({ state: 'SENT' })
+  await press('Send')
+  await press('Yes, send it')
+  expect(await screen.findByText('Sent to ana@rd.example.')).toBeVisible()
+  expect(screen.getByText(/the mailbox it went from/)).toBeVisible()
+  expect(screen.queryByText(/sam@icloud\.com/)).toBeNull()
+  const keys = post.mock.calls.map((call) => (call[1] as OutgoingEmail).request_key)
+  expect(new Set(keys).size).toBe(1)
+})
