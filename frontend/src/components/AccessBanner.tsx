@@ -7,7 +7,7 @@ import Icon from './Icon'
 /**
  * A line above every page when hosted access is ending or has ended (6.8f).
  *
- * Ended: email reading stopped, so say so plainly for a week, and say that tracking by hand
+ * Ended: reading and sending email stopped, so say so plainly for a week, and say that tracking by hand
  * goes on. Ending soon: a quiet reminder from three days out. Nothing on a
  * self-hosted server (state "unlimited"), and nothing on the Billing tab, which already
  * says all of this.
@@ -24,7 +24,7 @@ export default function AccessBanner() {
   const wasTrial = data.pass_ends_at === null
   const ended = notice.tone === 'ended'
   const message = ended
-    ? `Your ${wasTrial ? 'free trial' : 'pass'} has ended, so JobBear stopped reading your email. You can keep tracking by hand for free.`
+    ? `Your ${wasTrial ? 'free trial' : 'pass'} has ended, so JobBear stopped reading and sending email. You can keep tracking by hand for free.`
     : `Your ${wasTrial ? 'free trial' : 'pass'} ends ${
         notice.days === 0 ? 'today' : `in ${notice.days} day${notice.days === 1 ? '' : 's'}`
       }. It stops on its own unless you renew.`
@@ -34,7 +34,7 @@ export default function AccessBanner() {
       role="status"
       className={`mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-control px-4 py-3 text-sm ${
         ended
-          ? 'text-birch-100 bg-bark'
+          ? 'bg-bark text-birch-50'
           : 'bg-honey-50 text-bark-700 ring-1 ring-honey/40 ring-inset'
       }`}
     >

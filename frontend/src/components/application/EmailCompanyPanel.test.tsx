@@ -375,14 +375,16 @@ it('forgets the typed address when the company and the resume change together', 
 })
 
 /** The panel with Gmail connected. */
-async function visit() {
+async function visit(billing: object = { state: 'pass' }) {
   cleanup()
   show('ana@rd.example')
   const get = vi.mocked(api.get).getMockImplementation()!
   vi.mocked(api.get).mockImplementation((path, options) =>
     path === '/mailbox'
       ? Promise.resolve({ available: true, email: 'sam@gmail.example' })
-      : get(path, options),
+      : path === '/billing'
+        ? Promise.resolve(billing)
+        : get(path, options),
   )
   cleanup()
   render(
@@ -458,4 +460,11 @@ it('names the address it went to, not one typed meanwhile', async () => {
   fireEvent.change(screen.getByLabelText('To'), { target: { value: 'bo@rd.example' } })
   answer({ state: 'SENT' })
   expect(await screen.findByText('Sent to ana@rd.example.')).toBeVisible()
+})
+
+it('without a pass offers one instead of sending, and still opens your own mailbox', async () => {
+  await visit({ state: 'free', can_start_trial: false })
+  expect(await screen.findByRole('link', { name: 'See passes' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: /Send from/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Open in Gmail/ })).toBeVisible()
 })

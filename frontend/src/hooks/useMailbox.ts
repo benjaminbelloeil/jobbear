@@ -205,6 +205,10 @@ export function useSendEmail() {
         return { state: 'ask', message: ASK[asked.reason], emailId: asked.email_id }
       }
       if (detail === 'not_due') return { state: 'not_due' }
+      // The pass ended while this page was open: show what to do about it.
+      if (hasStatus(error, 402)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
+      }
       if (detail === 'not_connected') {
         void queryClient.invalidateQueries({ queryKey: queryKeys.mailbox.all })
         return {
@@ -219,7 +223,7 @@ export function useSendEmail() {
           detail === 'not_sent'
             ? 'Gmail didn’t take it, so it wasn’t sent. Try again.'
             : errorMessage(error, 'It wasn’t sent. Try again.'),
-        stop: hasStatus(error, 429),
+        stop: hasStatus(error, 429) || hasStatus(error, 402),
       }
     }
   }

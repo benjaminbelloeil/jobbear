@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 
 import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
+import { useBilling } from '../../hooks/useBilling'
 import { useCopy } from '../../hooks/useCopy'
 import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
 import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
@@ -15,8 +16,10 @@ import {
   mentionResume,
   outlookLink,
 } from '../../lib/emailDraft'
+import { emailIsOff } from '../../lib/passes'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
+import SendingOff from '../billing/SendingOff'
 import ConnectGmailButton from '../email/ConnectGmail'
 import Select from '../form/Select'
 import Icon from '../Icon'
@@ -114,7 +117,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   }
   const to = useRef<HTMLInputElement>(null)
   const mailbox = useMailbox().data
-  const from = mailbox?.email
+  const billing = useBilling().data
+  const locked = emailIsOff(billing) ? billing : undefined
+  const from = locked ? undefined : mailbox?.email
   const send = useSendEmail()
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
@@ -381,7 +386,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       )}
       {mailbox?.available && !from && (
         <div className="mt-5">
-          <ConnectGmailButton />
+          {locked ? <SendingOff billing={locked} /> : <ConnectGmailButton />}
         </div>
       )}
 

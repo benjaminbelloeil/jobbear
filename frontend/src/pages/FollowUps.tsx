@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import SendingOff from '../components/billing/SendingOff'
 import ConnectGmailButton from '../components/email/ConnectGmail'
 import EmptyState from '../components/EmptyState'
 import AutoTextarea from '../components/form/AutoTextarea'
@@ -10,6 +11,7 @@ import Panel from '../components/Panel'
 import Skeleton from '../components/Skeleton'
 import ErrorPanel from '../components/states/ErrorPanel'
 import { useAccount } from '../hooks/useAccount'
+import { useBilling } from '../hooks/useBilling'
 import {
   type FollowUpRow,
   type SendOutcome,
@@ -20,6 +22,7 @@ import {
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
+import { emailIsOff } from '../lib/passes'
 import type { Resume } from '../types'
 
 /** What the user changed on one email. The rest is JobBear's own draft. */
@@ -77,7 +80,9 @@ export default function FollowUps() {
   const [sending, setSending] = useState(false)
   const running = useRef(false)
 
-  const from = mailbox.data?.email
+  const billing = useBilling().data
+  const locked = emailIsOff(billing) ? billing : undefined
+  const from = locked ? undefined : mailbox.data?.email
   const finished = (id: number) =>
     ['sent', 'earlier', 'maybe', 'not_due'].includes(progress[id]?.state ?? '')
 
@@ -204,9 +209,16 @@ export default function FollowUps() {
       ) : (
         <div className="space-y-6">
           {!from && (
-            <Panel title="Choose where to send from" icon="mail">
+            <Panel
+              title={locked ? 'Send all of these from here' : 'Choose where to send from'}
+              icon="mail"
+            >
               {mailbox.data?.available ? (
-                <ConnectGmailButton />
+                locked ? (
+                  <SendingOff billing={locked} />
+                ) : (
+                  <ConnectGmailButton />
+                )
               ) : (
                 <p className="max-w-[65ch] text-sm text-bark-700">
                   This JobBear can’t send email yet. Open an application below to write from your
@@ -427,7 +439,7 @@ function EmailCard({
               />
             </>
           ) : (
-            <div className="bg-birch-100 mt-3 rounded-control p-3 text-sm text-bark-700">
+            <div className="bg-birch mt-3 rounded-control p-3 text-sm text-bark-700">
               <p className="font-medium wrap-anywhere text-bark">{draft.subject}</p>
               <p className="mt-1.5 wrap-anywhere whitespace-pre-line">{draft.body}</p>
             </div>

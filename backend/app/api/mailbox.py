@@ -2,12 +2,12 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, require_sending_access
 from app.config import settings
 from app.integrations.gmail_send import AccessLostError, MailboxError, MissingPermissionError
 from app.models import Application, SendState
@@ -23,6 +23,12 @@ from app.services import mailbox
 from app.services.ownership import get_owned
 
 router = APIRouter(tags=["mailbox"])
+
+# Connecting and sending are part of a pass. Seeing the drafts and disconnecting are free.
+NEEDS_A_PASS = [Depends(require_sending_access)]
+NO_PASS: dict[int | str, dict[str, Any]] = {
+    402: {"description": "No trial or pass: sending is off for this account."}
+}
 
 
 def google_client() -> Iterator[httpx.Client]:
@@ -47,7 +53,12 @@ def read_mailbox(db: DbSession, user: CurrentUser) -> MailboxRead:
     return MailboxRead(available=True, email=row.email if row else None)
 
 
-@router.post("/mailbox/connect/start", response_model=ConnectStart)
+@router.post(
+    "/mailbox/connect/start",
+    response_model=ConnectStart,
+    dependencies=NEEDS_A_PASS,
+    responses=NO_PASS,
+)
 def connect_start(user: CurrentUser) -> ConnectStart:
     """Where to send the browser to connect Gmail."""
     _require_available()
@@ -63,7 +74,12 @@ CONNECT_REFUSALS: tuple[tuple[type[Exception], int, str], ...] = (
 )
 
 
-@router.post("/mailbox/connect/finish", response_model=MailboxRead)
+@router.post(
+    "/mailbox/connect/finish",
+    response_model=MailboxRead,
+    dependencies=NEEDS_A_PASS,
+    responses=NO_PASS,
+)
 def connect_finish(
     payload: ConnectFinish, db: DbSession, user: CurrentUser, client: Google
 ) -> MailboxRead:
@@ -101,7 +117,9 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     "/applications/{application_id}/send-email",
     response_model=SendEmailResult,
     response_model_exclude_none=True,
+    dependencies=NEEDS_A_PASS,
     responses={
+        **NO_PASS,
         409: {
             "description": "No mailbox connected (not_connected), no longer due (not_due), or an "
             "earlier email to ask about first: reason (still_sending, maybe_sent, already_sent) "

@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 
 import { useInView } from '../../hooks/useInView'
-import { InboxScene, InsightScene, SortScene, TrackScene } from './Scenes'
+import { FollowUpScene, InboxScene, InsightScene, SortScene, TrackScene } from './Scenes'
 
 interface Step {
   title: string
@@ -24,6 +24,11 @@ const STEPS: Step[] = [
     title: 'The bear sorts every reply',
     body: 'When the model is sure, the status changes and the email is logged as the reason. When it isn’t, the email waits in your Inbox for a yes or no.',
     Scene: SortScene,
+  },
+  {
+    title: 'Follow up without leaving JobBear',
+    body: 'When a company goes quiet, the follow-up is already written. With a pass, you check it, confirm once, and it goes out from your own Gmail with your resume. Replies come to you.',
+    Scene: FollowUpScene,
   },
   {
     title: 'See what’s actually getting replies',
@@ -61,7 +66,7 @@ function StepRow({ step, index }: { step: Step; index: number }) {
   )
 }
 
-/** Four steps, each paired with its own scene, so the picture always matches the words. */
+/** Five steps, each paired with its own scene, so the picture always matches the words. */
 export default function HowItWorks() {
   return (
     <ol className="space-y-24 lg:space-y-32">
