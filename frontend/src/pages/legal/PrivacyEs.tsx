@@ -388,6 +388,7 @@ export default function PrivacyEs() {
     <LegalPage
       lang="es"
       title="Aviso de privacidad"
+      updated={LEGAL.privacyUpdated}
       summary={
         <>
           <p>

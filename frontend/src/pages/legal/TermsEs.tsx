@@ -264,6 +264,7 @@ export default function TermsEs() {
     <LegalPage
       lang="es"
       title="Términos del servicio"
+      updated={LEGAL.termsUpdated}
       summary={
         <>
           <p>

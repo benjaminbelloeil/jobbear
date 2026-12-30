@@ -2,8 +2,8 @@
  * The facts in the privacy policy and terms that the code can't know: who runs jobbear.org
  * and what they decided. A null shows as a highlighted blank on the page.
  *
- * In force since December 22, 2026. To change something important: update the text and both
- * dates, and email everyone with an account `noticeDays` before it applies. Setting `draft`
+ * In force since December 22, 2026. To change something important: update the text and that
+ * page's date, and email everyone with an account `noticeDays` before it applies. Setting `draft`
  * to true brings back the "Draft" notice.
  *
  * The pages promise that customers' email only goes through paid AI plans. The API enforces
@@ -11,8 +11,8 @@
  */
 export const LEGAL: {
   draft: boolean
-  updated: string
-  updatedEs: string
+  privacyUpdated: { en: string; es: string }
+  termsUpdated: { en: string; es: string }
   operator: string | null
   address: string | null
   country: string | null
@@ -27,8 +27,8 @@ export const LEGAL: {
   aiReadsWholeEmailFrom: { en: string; es: string } | null
 } = {
   draft: false,
-  updated: 'December 30, 2026',
-  updatedEs: '30 de diciembre de 2026',
+  privacyUpdated: { en: 'December 30, 2026', es: '30 de diciembre de 2026' },
+  termsUpdated: { en: 'December 29, 2026', es: '29 de diciembre de 2026' },
   /** Full legal name of the person or company behind jobbear.org. */
   operator: 'Benjamin Raymond Belloeil',
   /** Postal address. Many countries require one on a site that sells something. */

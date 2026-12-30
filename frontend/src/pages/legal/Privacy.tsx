@@ -384,6 +384,7 @@ export default function Privacy() {
   return (
     <LegalPage
       title="Privacy policy"
+      updated={LEGAL.privacyUpdated}
       summary={
         <>
           <p>

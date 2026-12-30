@@ -91,6 +91,16 @@ it('links each page to its other language', () => {
   expect(screen.getByRole('link', { name: 'Español' })).toHaveAttribute('href', '/terminos')
 })
 
+it.each([
+  ['Privacy', Privacy, `Last updated ${LEGAL.privacyUpdated.en}`],
+  ['Terms', Terms, `Last updated ${LEGAL.termsUpdated.en}`],
+  ['Privacidad', PrivacyEs, `Última actualización: ${LEGAL.privacyUpdated.es}`],
+  ['Términos', TermsEs, `Última actualización: ${LEGAL.termsUpdated.es}`],
+])('%s shows its own date', (_name, Page, date) => {
+  renderWithProviders(<Page />)
+  expect(screen.getByText(date, { exact: false })).toBeInTheDocument()
+})
+
 it('is only published once every blank is filled in', () => {
   const complete = LEGAL.operator && LEGAL.address && LEGAL.country && LEGAL.phone
   expect(LEGAL.draft || Boolean(complete)).toBe(true)
