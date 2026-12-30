@@ -100,10 +100,12 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
 @router.post(
     "/applications/{application_id}/send-email",
     response_model=SendEmailResult,
+    response_model_exclude_none=True,
     responses={
         409: {
             "description": "No mailbox connected (not_connected), no longer due (not_due), or an "
-            "earlier email to ask about first (still_sending, maybe_sent, already_sent)."
+            "earlier email to ask about first: reason (still_sending, maybe_sent, already_sent) "
+            "and email_id."
         },
         429: {"description": "Too many emails in the last 24 hours."},
         502: {"description": "Google refused or couldn't be reached (not_sent)."},
@@ -128,7 +130,9 @@ def send_email(
     except mailbox.NotDueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_due") from e
     except mailbox.AskFirstError as e:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, {"reason": e.reason, "email_id": e.email_id}
+        ) from e
     except mailbox.ApplicationGoneError as e:
         raise HTTPException(404, "That application doesn't exist anymore.") from e
     except mailbox.ResumeNotFoundError as e:
@@ -146,4 +150,6 @@ def send_email(
         ) from e
     if row.state == SendState.SENT and row.fingerprint != mailbox.fingerprint(payload):
         return SendEmailResult(state="EARLIER_SENT")
-    return SendEmailResult(state=row.state)
+    return SendEmailResult(
+        state=row.state, email_id=row.id if row.state == SendState.UNKNOWN else None
+    )

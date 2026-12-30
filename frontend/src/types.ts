@@ -479,8 +479,8 @@ export interface Mailbox {
 export interface DueFollowUp {
   application: Application
   contact: ApplicationContact
-  /** An earlier try got no answer from Google, so it may be in your Sent folder already. */
-  maybe_sent: boolean
+  /** An earlier try got no answer from Google, so it may be in your Sent folder already: its id. */
+  maybe_sent: number | null
 }
 
 /** POST /applications/{id}/send-email: an email you confirmed. */
@@ -491,7 +491,8 @@ export interface OutgoingEmail {
   body: string
   resume_id: number | null
   follow_up: boolean
-  send_again: boolean
+  /** The earlier email the user was told about, and wants a new one after. */
+  after_email: number | null
 }
 
 /** GET /applications/{id}/links: a useful link found in one of the application's emails. */

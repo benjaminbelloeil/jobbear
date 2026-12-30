@@ -27,7 +27,8 @@ class DueFollowUp(BaseModel):
     application: ApplicationRead
     contact: ContactRead
     # An earlier try got no answer from Google: look in the Sent folder before sending again.
-    maybe_sent: bool
+    # The id of that email, for after_email.
+    maybe_sent: int | None
 
 
 class SendEmailRequest(BaseModel):
@@ -47,11 +48,13 @@ class SendEmailRequest(BaseModel):
     resume_id: int | None = None
     # From the list of due follow-ups: refused if this one isn't due anymore.
     follow_up: bool = False
-    # The user was told that an earlier email went out, or may have, and wants this one too.
-    send_again: bool = False
+    # The user was told that this earlier email went out, or may have, and wants a new one too.
+    after_email: int | None = None
 
 
 class SendEmailResult(BaseModel):
     # SENT, UNKNOWN (look in the Sent folder), FAILED or SENDING (the first try is still going).
     # EARLIER_SENT: an earlier version went out under this key, and this text didn't.
     state: str
+    # With UNKNOWN: which email that is, for after_email.
+    email_id: int | None = None

@@ -93,9 +93,11 @@ export function useFollowUps() {
 
 export type SendOutcome =
   /** `earlier`: a version from before an edit went out, and this one didn't. */
-  | { state: 'sent' | 'earlier' | 'maybe' | 'not_due' }
-  /** Not sent: an earlier email to them matters first. Send again with `sendAgain` to go ahead. */
-  | { state: 'ask'; message: string }
+  | { state: 'sent' | 'earlier' | 'not_due' }
+  /** Gmail didn't answer. `emailId` is that email, for `afterEmail`. */
+  | { state: 'maybe'; emailId: number }
+  /** Not sent: an earlier email to them matters first. Send with it as `afterEmail` to go ahead. */
+  | { state: 'ask'; message: string; emailId: number }
   /**
    * `failed` surely didn't go out. `unclear`: no answer came, and trying again finds out.
    * `stop`: the next email would fail the same way.
@@ -111,6 +113,14 @@ const ASK = {
   maybe_sent:
     'An earlier email to them may have gone out. Look in your Sent folder before you send this one.',
   already_sent: 'You already emailed them in the last day. Send this one only if you want both.',
+}
+
+/** The API's question about an earlier email, if that is why it refused. */
+function askedAbout(error: unknown) {
+  if (!(error instanceof ApiError) || error.status !== 409) return undefined
+  const detail = error.detail
+  if (typeof detail !== 'object' || detail === null || !('reason' in detail)) return undefined
+  return detail as { reason: 'still_sending' | keyof typeof ASK; email_id: number }
 }
 
 /** The API said no before anything went out. A server that broke halfway proves nothing. */
@@ -133,12 +143,12 @@ export function useSendEmail() {
     {
       resumeId,
       followUp,
-      sendAgain,
+      afterEmail,
     }: {
       resumeId: number | null
       followUp: boolean
-      /** The user saw that an earlier email went out, or may have. */
-      sendAgain: boolean
+      /** The earlier email the user was told about before saying yes to this one. */
+      afterEmail: number | null
     },
   ): Promise<SendOutcome> => {
     const key = keys.current.get(applicationId) ?? crypto.randomUUID()
@@ -159,14 +169,14 @@ export function useSendEmail() {
       return { state: 'sent' }
     }
     try {
-      const { state } = await api.post<{ state: string }>(
+      const { state, email_id } = await api.post<{ state: string; email_id?: number }>(
         `/applications/${applicationId}/send-email`,
         {
           request_key: key,
           ...draft,
           resume_id: resumeId,
           follow_up: followUp,
-          send_again: sendAgain,
+          after_email: afterEmail,
         } satisfies OutgoingEmail,
       )
       if (state === 'FAILED') {
@@ -176,7 +186,8 @@ export function useSendEmail() {
       if (state === 'SENDING') return STILL_SENDING
       settled()
       if (state === 'SENT') return { state: 'sent' }
-      return { state: state === 'EARLIER_SENT' ? 'earlier' : 'maybe' }
+      if (state === 'EARLIER_SENT') return { state: 'earlier' }
+      return { state: 'maybe', emailId: email_id ?? 0 }
     } catch (error) {
       if (!surelyNotSent(error)) {
         return {
@@ -188,9 +199,10 @@ export function useSendEmail() {
       }
       keys.current.delete(applicationId)
       const detail = error instanceof ApiError ? error.detail : undefined
-      if (detail === 'still_sending') return STILL_SENDING
-      if (detail === 'maybe_sent' || detail === 'already_sent') {
-        return { state: 'ask', message: ASK[detail] }
+      const asked = askedAbout(error)
+      if (asked) {
+        if (asked.reason === 'still_sending') return STILL_SENDING
+        return { state: 'ask', message: ASK[asked.reason], emailId: asked.email_id }
       }
       if (detail === 'not_due') return { state: 'not_due' }
       if (detail === 'not_connected') {

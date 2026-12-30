@@ -11,7 +11,8 @@ their Sent folder.
 
 A page can lose its key: closed, reloaded, signed out. So a new key isn't trusted either. While an
 earlier email to the company may have gone out, or did in the last day, a new one is refused until
-the user has seen that and confirmed again (send_again).
+the user has seen that and confirmed again. The yes names that one email (after_email), so it
+doesn't cover one that came later.
 
 Connecting works like signing in with Google (services.google_signin): the signed `flow` also
 names the user, so nobody can be tricked into connecting somebody else's mailbox.
@@ -70,6 +71,11 @@ class NotDueError(Exception):
 
 class AskFirstError(Exception):
     """An earlier email to them: still_sending, maybe_sent or already_sent."""
+
+    def __init__(self, reason: str, email_id: int) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.email_id = email_id
 
 
 class ApplicationGoneError(Exception):
@@ -202,13 +208,15 @@ def due_follow_ups(db: Session, user_id: int, now: datetime) -> list[DueFollowUp
         .limit(MAX_DUE)
     ).all()
     latest = {
-        email.application_id: email.state for email in _latest(db, [row.id for row in applications])
+        email.application_id: email
+        for email in _latest(db, [row.id for row in applications])
+        if email.state != SendState.SENT
     }
     return [
         DueFollowUp(
             application=ApplicationRead.model_validate(row),
             contact=find_contact(row, now),
-            maybe_sent=latest.get(row.id) in (SendState.UNKNOWN, SendState.SENDING),
+            maybe_sent=latest[row.id].id if row.id in latest else None,
         )
         for row in applications
     ]
@@ -240,7 +248,7 @@ def send(
     if email.follow_up and not _is_due(db, user.id, application.id, now):
         raise NotDueError
     for latest in _latest(db, [application.id]):
-        _ask_first(latest, now, confirmed=email.send_again)
+        _ask_first(latest, now, confirmed=latest.id == email.after_email)
     attachment = _resume(db, user.id, email.resume_id)
     message = gmail_send.build_message(
         sender=formataddr((user.name or "", mailbox.email)),
@@ -327,13 +335,13 @@ def _latest(db: Session, application_ids: list[int]) -> Sequence[SentEmail]:
 def _ask_first(latest: SentEmail, now: datetime, *, confirmed: bool) -> None:
     age = now - latest.created_at
     if latest.state == SendState.SENDING and age <= STUCK_AFTER:
-        raise AskFirstError("still_sending")  # nothing to decide yet
+        raise AskFirstError("still_sending", latest.id)  # nothing to decide yet
     if confirmed:
         return
     if latest.state != SendState.SENT:
-        raise AskFirstError("maybe_sent")
+        raise AskFirstError("maybe_sent", latest.id)
     if age <= ASK_WITHIN:
-        raise AskFirstError("already_sent")
+        raise AskFirstError("already_sent", latest.id)
 
 
 def _with_key(db: Session, user_id: int, key: str) -> SentEmail | None:

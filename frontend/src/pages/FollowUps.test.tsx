@@ -23,7 +23,7 @@ function due(id: number, name: string, address: string | null, more: object = {}
   return {
     application: makeApplication({ id, position: 'Engineer', company }),
     contact: { address, source: address ? 'SAVED' : null, page: null, can_search: false },
-    maybe_sent: false,
+    maybe_sent: null,
     ...more,
   }
 }
@@ -39,13 +39,15 @@ function show(rows: unknown[], email: string | null = 'sam@gmail.example', avail
       }[path],
     ),
   )
+  const client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <FollowUps />
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return client
 }
 afterEach(() => {
   cleanup()
@@ -150,7 +152,7 @@ it('says when nobody knows if it went out, and does not offer to send it again',
 })
 
 it('one that may have gone out before starts unticked', async () => {
-  show([due(1, 'Acme', 'jobs@acme.example', { maybe_sent: true })])
+  show([due(1, 'Acme', 'jobs@acme.example', { maybe_sent: 7 })])
   expect(await screen.findByLabelText('Send the email to Acme')).not.toBeChecked()
   expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument()
 })
@@ -258,7 +260,9 @@ it('uses the saved address over an older search', async () => {
 })
 
 it('unticks one that may have gone out before, and sends it only if you tick it again', async () => {
-  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new ApiError(409, 'maybe_sent'))
+  const post = vi
+    .spyOn(api, 'post')
+    .mockRejectedValueOnce(new ApiError(409, { reason: 'maybe_sent', email_id: 7 }))
   post.mockResolvedValueOnce({ state: 'SENT' })
   show([due(1, 'Acme', 'jobs@acme.example')])
   await press(/^Send 1 email$/)
@@ -270,5 +274,27 @@ it('unticks one that may have gone out before, and sends it only if you tick it 
   await press(/^Send 1 email$/)
   await press(/Yes, send/)
   await screen.findByText('Sent')
-  expect(bodies(post).map((body) => body.send_again)).toEqual([false, true])
+  expect(bodies(post).map((body) => body.after_email)).toEqual([null, 7])
+})
+
+it('unticks one you had ticked when a newer email to them turns up', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValue({ state: 'SENT' })
+  const client = show([due(1, 'Acme', 'jobs@acme.example', { maybe_sent: 7 })])
+  const box = await screen.findByLabelText('Send the email to Acme')
+  fireEvent.click(box)
+  expect(box).toBeChecked()
+
+  act(() => {
+    client.setQueryData(queryKeys.followUps.all, [
+      due(1, 'Acme', 'jobs@acme.example', { maybe_sent: 8 }),
+    ])
+  })
+  await waitFor(() => expect(box).not.toBeChecked())
+  expect(screen.getByText(/An earlier try may have gone out/)).toBeInTheDocument()
+
+  fireEvent.click(box)
+  await press(/^Send 1 email$/)
+  await press(/Yes, send/)
+  await screen.findByText('Sent')
+  expect(bodies(post).map((body) => body.after_email)).toEqual([8])
 })

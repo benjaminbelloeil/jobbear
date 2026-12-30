@@ -417,7 +417,9 @@ it('retries under the same key, and says so when only the earlier version went o
 })
 
 it('asks about an earlier email, and keeps the warning until one goes out', async () => {
-  const post = vi.spyOn(api, 'post').mockRejectedValueOnce(new ApiError(409, 'maybe_sent'))
+  const post = vi
+    .spyOn(api, 'post')
+    .mockRejectedValueOnce(new ApiError(409, { reason: 'maybe_sent', email_id: 7 }))
   await visit()
   await confirm()
   expect(await screen.findByText(/An earlier email to them may have gone out/)).toBeVisible()
@@ -430,12 +432,12 @@ it('asks about an earlier email, and keeps the warning until one goes out', asyn
   post.mockResolvedValueOnce({ state: 'SENT' })
   await confirm()
   expect(await screen.findByText('Sent to ana@rd.example.')).toBeVisible()
-  const again = post.mock.calls.map((call) => (call[1] as OutgoingEmail).send_again)
-  expect(again).toEqual([false, true, true])
+  const again = post.mock.calls.map((call) => (call[1] as OutgoingEmail).after_email)
+  expect(again).toEqual([null, 7, 7])
 })
 
 it('warns after Gmail did not answer, also while you confirm another one', async () => {
-  vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'UNKNOWN' })
+  vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'UNKNOWN', email_id: 7 })
   await visit()
   await confirm()
   await screen.findByText(/it may have gone out/)

@@ -1,7 +1,9 @@
 """Sending from the user's own Gmail. Google is a fake transport; nothing leaves the machine."""
 
 import json
+import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from email import message_from_bytes
 from email.message import EmailMessage
@@ -14,7 +16,7 @@ import jwt
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, update
+from sqlalchemy import Engine, delete, event, func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.api.mailbox import google_client
@@ -33,6 +35,7 @@ from app.models import (
     SentEmail,
     User,
 )
+from app.schemas.mailbox import SendEmailRequest
 from app.services import mailbox
 from app.services.account import export_data
 
@@ -237,9 +240,9 @@ def test_a_follow_up_that_is_no_longer_due_is_refused(
     assert (again.status_code, again.json()["detail"]) == (409, "not_due")
     assert len(google.sent) == 1
     # Written by hand on the application's page, it may go out any day.
-    own = send(
-        client, application, request_key="by-hand-0000000001", follow_up=False, send_again=True
-    )
+    by_hand = {"request_key": "by-hand-0000000001", "follow_up": False}
+    asked = send(client, application, **by_hand).json()["detail"]
+    own = send(client, application, **by_hand, after_email=asked["email_id"])
     assert own.json() == {"state": "SENT"}
 
 
@@ -256,10 +259,11 @@ def test_when_the_answer_is_lost_it_never_tries_again(
 
     google.on_send = answer
     for _ in range(2):
-        assert send(client, application).json() == {"state": "UNKNOWN"}
+        answered = send(client, application).json()
+        assert answered["state"] == "UNKNOWN"
     assert len(google.sent) == 1
     (row,) = client.get("/follow-ups").json()
-    assert row["maybe_sent"] is True
+    assert row["maybe_sent"] == answered["email_id"]
 
 
 def test_a_refused_email_stays_due(
@@ -270,7 +274,7 @@ def test_a_refused_email_stays_due(
     refused = send(client, application)
     assert (refused.status_code, refused.json()["detail"]) == (502, "not_sent")
     (row,) = client.get("/follow-ups").json()
-    assert row["maybe_sent"] is False
+    assert row["maybe_sent"] is None
     google.on_send = lambda: httpx.Response(200)
     assert send(client, application, request_key="second-try-000001").json() == {"state": "SENT"}
 
@@ -368,7 +372,7 @@ def test_a_send_cut_off_halfway_counts_as_maybe_sent(
         )
     )
     db_session.commit()
-    assert send(client, application).json() == {"state": "UNKNOWN"}
+    assert send(client, application).json()["state"] == "UNKNOWN"
     assert google.sent == []
 
 
@@ -548,9 +552,9 @@ def test_asks_before_a_second_email_to_the_same_company(
     if reason is None:
         assert first.json() == {"state": "SENT"}
         return
-    assert (first.status_code, first.json()["detail"]) == (409, reason)
+    assert (first.status_code, first.json()["detail"]["reason"]) == (409, reason)
     assert google.sent == []
-    again = send(client, application, send_again=True)
+    again = send(client, application, after_email=first.json()["detail"]["email_id"])
     # Seen and confirmed again. Only one that is still going out can't be decided about yet.
     assert again.status_code == (409 if reason == "still_sending" else 200)
 
@@ -560,13 +564,29 @@ def test_a_try_after_maybe_does_not_ask_forever(
 ) -> None:
     connect(client, google)
     google.on_send = lambda: httpx.Response(503)
-    assert send(client, application).json() == {"state": "UNKNOWN"}
+    first = send(client, application).json()
+    assert first["state"] == "UNKNOWN"
     google.on_send = lambda: httpx.Response(400)
-    second = send(client, application, request_key="second-0000000001", send_again=True)
+    second = send(
+        client, application, request_key="second-0000000001", after_email=first["email_id"]
+    )
     assert second.json()["detail"] == "not_sent"
     # That one surely didn't go out, but the first still may have.
     third = send(client, application, request_key="third-00000000001")
-    assert third.json()["detail"] == "maybe_sent"
+    assert third.json()["detail"] == {"reason": "maybe_sent", "email_id": first["email_id"]}
+
+
+def test_a_yes_covers_only_the_email_it_was_about(
+    client: TestClient, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    google.on_send = lambda: httpx.Response(503)
+    seen = send(client, application).json()["email_id"]
+    later = send(client, application, request_key="second-0000000001", after_email=seen).json()
+    # The same yes again, from a page that never heard about the second one.
+    third = send(client, application, request_key="third-00000000001", after_email=seen)
+    assert third.json()["detail"] == {"reason": "maybe_sent", "email_id": later["email_id"]}
+    assert len(google.sent) == 2
 
 
 def test_deleting_waits_for_an_email_that_is_being_saved(
@@ -609,3 +629,117 @@ def test_an_application_deleted_just_before_sending_sends_nothing(
     monkeypatch.setattr(gmail_send, "build_message", deleted_meanwhile)
     assert send(client, application).status_code == 404
     assert google.sent == []
+
+
+# --- Deleting and sending at the same moment, on two real connections ---
+
+
+@pytest.fixture
+def committed(engine: Engine, google: FakeGoogle) -> Iterator[int]:
+    """An application that other connections see too. Returns its id."""
+    with Session(engine, expire_on_commit=False) as db:
+        user = User(email="two-connections@x.example")
+        db.add(user)
+        db.flush()
+        application = Application(
+            user_id=user.id,
+            company=Company(user_id=user.id, name="Nimbus"),
+            position="Engineer",
+            applied_at=date.today(),
+        )
+        locked = Fernet(settings.mailbox_encryption_key).encrypt(b"lasting-key")
+        db.add_all(
+            [
+                application,
+                MailboxConnection(user_id=user.id, email="sam@gmail.example", refresh_token=locked),
+            ]
+        )
+        db.commit()
+        yield application.id
+        db.execute(delete(User).where(User.id == user.id))
+        db.commit()
+
+
+def one_waits(engine: Engine) -> None:
+    """Until one connection to the test database is waiting for another."""
+    waiting = text(
+        "SELECT count(*) FROM pg_stat_activity "
+        "WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0"
+    )
+    for _ in range(200):
+        with engine.connect() as connection:
+            if connection.scalar(waiting):
+                return
+        time.sleep(0.02)
+    raise AssertionError("Neither waited for the other.")
+
+
+def session(engine: Engine) -> Session:
+    db = Session(engine, expire_on_commit=False)
+    db.execute(text("SET lock_timeout = '10s'"))  # a deadlock fails instead of hanging
+    return db
+
+
+def send_for_real(engine: Engine, google: FakeGoogle, application_id: int, pause: Any) -> str:
+    request = SendEmailRequest(
+        request_key=KEY, to="jobs@nimbus.example", subject="Hi", body="Any news?"
+    )
+    with (
+        session(engine) as db,
+        httpx.Client(transport=httpx.MockTransport(google)) as http,
+    ):
+        application = db.get_one(Application, application_id)
+        user = db.get_one(User, application.user_id)
+        if pause:
+            event.listen(db, "before_commit", pause, once=True)
+        now = datetime.now(UTC)
+        return mailbox.send(db, settings, user, application, request, now, http).state
+
+
+def delete_for_real(engine: Engine, application_id: int, pause: Callable[[], None] | None) -> None:
+    with session(engine) as db:
+        application = db.get_one(Application, application_id)
+        mailbox.forget_application(db, application_id)
+        if pause:
+            pause()
+        db.delete(application)
+        db.commit()
+
+
+def test_a_send_that_meets_a_deletion_sends_nothing(
+    engine: Engine, google: FakeGoogle, committed: int
+) -> None:
+    with ThreadPoolExecutor(1) as other:
+        sending: list[Any] = []
+
+        def send_meanwhile() -> None:
+            sending.append(other.submit(send_for_real, engine, google, committed, None))
+            one_waits(engine)
+
+        delete_for_real(engine, committed, send_meanwhile)
+        with pytest.raises(mailbox.ApplicationGoneError):
+            sending[0].result(timeout=20)
+    assert google.sent == []
+
+
+def test_a_deletion_that_meets_a_send_clears_that_email_too(
+    engine: Engine, google: FakeGoogle, committed: int
+) -> None:
+    with ThreadPoolExecutor(1) as other:
+        deleting: list[Any] = []
+
+        def delete_meanwhile(db: Session) -> None:
+            db.flush()  # the email is written, but not committed yet
+            deleting.append(other.submit(delete_for_real, engine, committed, None))
+            one_waits(engine)
+
+        assert send_for_real(engine, google, committed, delete_meanwhile) == SendState.SENT
+        deleting[0].result(timeout=20)
+    with Session(engine) as db:
+        left = db.execute(
+            select(SentEmail.application_id, SentEmail.to_address, SentEmail.subject)
+            .join(User, User.id == SentEmail.user_id)
+            .where(User.email == "two-connections@x.example")
+        ).one()
+        assert tuple(left) == (None, "", "")
+        assert db.scalar(select(func.count()).where(Application.id == committed)) == 0

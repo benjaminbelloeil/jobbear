@@ -122,7 +122,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   // As it went out: the form can change while Gmail answers.
   const [went, setWent] = useState({ to: '', from: '' })
   // What the user has to know about an earlier email. Stays until one surely goes out.
-  const [warning, setWarning] = useState<string>()
+  const [warning, setWarning] = useState<{ message: string; emailId: number }>()
   // An address typed for one company is not another's. The message can stay,
   // but a question already open was about the old one.
   const [companyId, setCompanyId] = useState(app.company_id)
@@ -139,12 +139,16 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     const result = await send(app.id, draft, {
       resumeId: resume?.id ?? null,
       followUp: false,
-      sendAgain: warning !== undefined,
+      afterEmail: warning?.emailId ?? null,
     })
     setOutcome(result)
-    if (result.state === 'ask') setWarning(result.message)
+    if (result.state === 'sent') setWarning(undefined)
+    if (result.state === 'ask') setWarning(result)
     if (result.state === 'maybe') {
-      setWarning('Gmail didn’t answer, so it may have gone out. Look in your Sent folder.')
+      setWarning({
+        message: 'Gmail didn’t answer, so it may have gone out. Look in your Sent folder.',
+        emailId: result.emailId,
+      })
     }
     setSending(false)
     setConfirming(false)
@@ -325,7 +329,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       {from && (
         <div className="mt-5">
           <p role="alert" className="mb-3 text-sm font-medium text-honey-800 empty:hidden">
-            {warning}
+            {warning?.message}
           </p>
           {confirming ? (
             <div role="group" aria-label="Confirm">

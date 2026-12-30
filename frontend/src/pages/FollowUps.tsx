@@ -26,8 +26,10 @@ import type { Resume } from '../types'
 interface Changes extends Partial<Draft> {
   included?: boolean
   withResume?: boolean
-  /** JobBear asked about an earlier email, so ticking it again means yes. */
-  warned?: boolean
+  /** The earlier email the API asked about. */
+  asked?: number
+  /** The earlier email you had been told about when you ticked this one. */
+  agreed?: number | null
   /** The company the address was typed for. */
   companyId?: number
 }
@@ -41,7 +43,8 @@ interface Prepared {
   /** The resume that would go with it, also while it is turned off. */
   usual: Resume | undefined
   included: boolean
-  warned: boolean
+  /** An email to them that went out, or may have. The newest one JobBear knows of. */
+  earlier: number | null
   /** The user wrote in the message. */
   edited: boolean
   /** Has everything it needs. */
@@ -93,6 +96,7 @@ export default function FollowUps() {
       subject: mine.subject ?? first.subject,
       body: mine.body ?? first.body,
     }
+    const earlier = Math.max(mine.asked ?? 0, row.maybe_sent ?? 0) || null
     return {
       row,
       id: app.id,
@@ -102,8 +106,9 @@ export default function FollowUps() {
       usual,
       edited: mine.body !== undefined,
       // One that may be in your Sent folder already is not sent again unless you say so.
-      included: mine.included ?? !row.maybe_sent,
-      warned: mine.warned ?? false,
+      // A yes to one from before doesn't count for a newer one.
+      included: mine.included !== false && (earlier === null || mine.agreed === earlier),
+      earlier,
       ready: ADDRESS.test(draft.to) && draft.subject.trim() !== '' && draft.body.trim() !== '',
     }
   })
@@ -137,10 +142,10 @@ export default function FollowUps() {
       const outcome = await send(email.id, email.draft, {
         resumeId: email.resume?.id ?? null,
         followUp: true,
-        sendAgain: email.row.maybe_sent || email.warned,
+        afterEmail: email.earlier,
       })
       setProgress((old) => ({ ...old, [email.id]: outcome }))
-      if (outcome.state === 'ask') change(email.id, { included: false, warned: true })
+      if (outcome.state === 'ask') change(email.id, { asked: outcome.emailId })
       if ('stop' in outcome && outcome.stop) break
     }
     running.current = false
@@ -321,7 +326,7 @@ function EmailCard({
           aria-label={`Send the email to ${company}`}
           checked={email.included}
           disabled={locked}
-          onChange={(event) => onChange({ included: event.target.checked })}
+          onChange={(event) => onChange({ included: event.target.checked, agreed: email.earlier })}
           className="mt-1 h-5 w-5 shrink-0 accent-bark"
         />
         <div className="min-w-0 flex-1">
@@ -383,7 +388,7 @@ function EmailCard({
               ''
             )}
           </p>
-          {row.maybe_sent && !progress && (
+          {row.maybe_sent && progress?.state !== 'ask' && !locked && (
             <p className="mt-1.5 text-sm font-medium text-honey-800">
               An earlier try may have gone out. Look in your Sent folder before you tick this.
             </p>

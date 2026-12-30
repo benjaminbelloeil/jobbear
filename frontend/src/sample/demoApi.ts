@@ -746,7 +746,7 @@ export const demoApi = {
   dueFollowUps(): DueFollowUp[] {
     return db.applications
       .filter((app) => isNudge(app) && needsTheUser(app))
-      .map((app) => ({ application: app, contact: demoApi.contact(app.id), maybe_sent: false }))
+      .map((app) => ({ application: app, contact: demoApi.contact(app.id), maybe_sent: null }))
   },
 
   /** Same rules as status_rules.set_followed_up, on the demo's own calendar week. */
