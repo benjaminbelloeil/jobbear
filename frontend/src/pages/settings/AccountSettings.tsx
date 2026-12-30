@@ -248,7 +248,7 @@ function DeletePanel({ email }: { email: string }) {
           className="btn-danger-outline mt-4 w-full"
           onClick={() => setOpen(true)}
         >
-          Delete my account
+          <span>Delete my account</span>
         </button>
       ) : (
         <form onSubmit={submit} className="mt-5 border-t border-berry/20 pt-5">
