@@ -91,7 +91,8 @@ export default function SiteHeader({
           <span className="grid h-10 w-10 place-items-center rounded-full bg-birch">
             <BearMark size={30} />
           </span>
-          JobBear
+          {/* On the narrowest phones the bear stands alone, so the menu button stays on screen. */}
+          <span className="max-[359px]:sr-only">JobBear</span>
         </Link>
 
         <ul className="hidden items-center gap-1 rounded-full bg-birch/6 p-1.5 ring-1 ring-birch/10 lg:flex">
@@ -143,7 +144,7 @@ export default function SiteHeader({
           </Link>
           <Link
             to="/login?new"
-            className="btn-honey btn-lift px-5 py-2.5 font-semibold whitespace-nowrap"
+            className="btn-honey btn-lift px-5 py-2.5 font-semibold whitespace-nowrap max-[374px]:px-3"
           >
             {startFree}
           </Link>
