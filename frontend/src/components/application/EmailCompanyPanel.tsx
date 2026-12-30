@@ -331,11 +331,12 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         </div>
       )}
 
+      {/* Outside the send controls: these still count when a pass ends and the controls go. */}
+      <p role="alert" className="mt-5 text-sm font-medium text-honey-800 empty:hidden">
+        {warning?.message}
+      </p>
       {from && (
-        <div className="mt-5">
-          <p role="alert" className="mb-3 text-sm font-medium text-honey-800 empty:hidden">
-            {warning?.message}
-          </p>
+        <div className={warning ? 'mt-3' : 'mt-5'}>
           {confirming ? (
             <div role="group" aria-label="Confirm">
               <p className="font-medium wrap-anywhere">
@@ -375,15 +376,15 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
               Send from {from}
             </button>
           )}
-          <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
-            {outcome?.state === 'failed' || outcome?.state === 'unclear'
-              ? outcome.message
-              : outcome?.state === 'earlier'
-                ? 'An earlier version already went out. This one didn’t.'
-                : ''}
-          </p>
         </div>
       )}
+      <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+        {outcome?.state === 'failed' || outcome?.state === 'unclear'
+          ? outcome.message
+          : outcome?.state === 'earlier'
+            ? 'An earlier version already went out. This one didn’t.'
+            : ''}
+      </p>
       {mailbox?.available && !from && (
         <div className="mt-5">
           {locked ? <SendingOff billing={locked} /> : <ConnectGmailButton />}

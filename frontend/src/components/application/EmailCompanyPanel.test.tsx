@@ -468,3 +468,19 @@ it('without a pass offers one instead of sending, and still opens your own mailb
   expect(screen.queryByRole('button', { name: /Send from/ })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Open in Gmail/ })).toBeVisible()
 })
+
+it('keeps the warning about an earlier email when the pass ends', async () => {
+  const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'UNKNOWN', email_id: 7 })
+  const billing = { state: 'pass', can_start_trial: false }
+  await visit(billing)
+  await confirm()
+  expect(await screen.findByText(/may have gone out/)).toBeVisible()
+  post.mockImplementationOnce(() => {
+    billing.state = 'free'
+    return Promise.reject(new ApiError(402, 'Sending from JobBear needs a pass.'))
+  })
+  await confirm()
+  expect(await screen.findByRole('link', { name: 'See passes' })).toBeVisible()
+  expect(screen.getByText(/may have gone out/)).toBeVisible()
+  expect(screen.getByText('Sending from JobBear needs a pass.')).toBeVisible()
+})

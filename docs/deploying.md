@@ -273,9 +273,11 @@ and name, never for their mailbox, so it needs no yearly security review.
 ## 5c. Send from people's own Gmail (optional)
 
 Lets people send their follow-ups from JobBear. It is off until all three variables below are
-set; without them, JobBear opens a draft in the person's own mailbox. With passes on sale
-(section 10), sending needs one; opening a draft stays free. It asks for `gmail.send` only, which can send and can't read. Google calls that scope *sensitive*: it needs a review, but
-not the yearly security assessment that reading a mailbox needs.
+set; without them, JobBear opens a draft in the person's own mailbox. With
+`BILLING_ENABLED=true` (section 10), sending needs an active trial or pass, also while checkout
+isn't set up; opening a draft stays free. It asks for `gmail.send` only, which can send and can't
+read. Google calls that scope *sensitive*: it needs a review, but not the yearly security
+assessment that reading a mailbox needs.
 
 **First, tell people, if anybody besides you has an account.** Google becomes a new company that
 sees their email, so the privacy policy promises account holders an email at least 14 days before (`noticeDays` in

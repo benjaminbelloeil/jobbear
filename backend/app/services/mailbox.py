@@ -42,6 +42,7 @@ from app.integrations.gmail_send import AccessLostError, Attachment, MailboxErro
 from app.models import Application, MailboxConnection, Resume, SendState, SentEmail, User
 from app.schemas.application import ApplicationRead
 from app.schemas.mailbox import DueFollowUp, SendEmailRequest
+from app.services.billing import has_email_access
 from app.services.contact import find_contact
 from app.services.follow_ups import follow_up_due
 from app.services.status_rules import set_followed_up
@@ -76,6 +77,10 @@ class AskFirstError(Exception):
         super().__init__(reason)
         self.reason = reason
         self.email_id = email_id
+
+
+class NeedsPassError(Exception):
+    """No trial or pass, so nothing new is sent."""
 
 
 class ApplicationGoneError(Exception):
@@ -238,6 +243,9 @@ def send(
     earlier = _with_key(db, user.id, email.request_key)
     if earlier is not None:
         return _settled(db, earlier, now)
+    # Only now: what happened to an earlier email can be read without a pass.
+    if not has_email_access(user, settings, now):
+        raise NeedsPassError
     mailbox = connection(db, user.id)
     token = key_of(db, settings, user.id)
     if mailbox is None or token is None:

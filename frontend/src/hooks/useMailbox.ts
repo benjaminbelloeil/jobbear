@@ -38,6 +38,12 @@ export function useConnectMailbox() {
         throw new Error('storage')
       }
     },
+    // The pass ended while this page was open: show what to do about it.
+    onError: (error) => {
+      if (hasStatus(error, 402)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.billing.all })
+      }
+    },
   })
 }
 

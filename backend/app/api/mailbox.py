@@ -7,7 +7,7 @@ from typing import Annotated, Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.deps import CurrentUser, DbSession, require_sending_access
+from app.api.deps import SENDING_NEEDS_A_PASS, CurrentUser, DbSession, require_sending_access
 from app.config import settings
 from app.integrations.gmail_send import AccessLostError, MailboxError, MissingPermissionError
 from app.models import Application, SendState
@@ -24,7 +24,8 @@ from app.services.ownership import get_owned
 
 router = APIRouter(tags=["mailbox"])
 
-# Connecting and sending are part of a pass. Seeing the drafts and disconnecting are free.
+# Connecting and sending are part of a pass (services.mailbox.send checks its own, after looking
+# for an earlier answer). Seeing the drafts and disconnecting are free.
 NEEDS_A_PASS = [Depends(require_sending_access)]
 NO_PASS: dict[int | str, dict[str, Any]] = {
     402: {"description": "No trial or pass: sending is off for this account."}
@@ -117,7 +118,6 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     "/applications/{application_id}/send-email",
     response_model=SendEmailResult,
     response_model_exclude_none=True,
-    dependencies=NEEDS_A_PASS,
     responses={
         **NO_PASS,
         409: {
@@ -143,6 +143,8 @@ def send_email(
         raise HTTPException(404, f"Application with id '{application_id}' not found.")
     try:
         row = mailbox.send(db, settings, user, application, payload, datetime.now(UTC), client)
+    except mailbox.NeedsPassError as e:
+        raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, SENDING_NEEDS_A_PASS) from e
     except (mailbox.NotConnectedError, AccessLostError) as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_connected") from e
     except mailbox.NotDueError as e:

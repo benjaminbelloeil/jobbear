@@ -72,8 +72,8 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>A pass ends on its own, unless you turn on automatic renewal.</li>
         <li>
-          When your trial or pass ends, JobBear stops reading your email and sending from your
-          Gmail. You keep your data and can go on tracking by hand.
+          Once you have no active trial or pass, JobBear stops reading your email and sending from
+          your Gmail. You keep your data and can go on tracking by hand.
         </li>
         <li>
           You can pause a Season Pass twice. While it’s paused, JobBear doesn’t read or send email

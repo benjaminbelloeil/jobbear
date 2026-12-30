@@ -669,6 +669,26 @@ def test_sending_is_part_of_a_pass(
     assert client.delete("/mailbox").status_code == 204
 
 
+def test_what_happened_can_still_be_read_after_the_pass_ended(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    user: User,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    assert send(client, application).json() == {"state": "SENT"}  # the page never heard this
+    monkeypatch.setattr(settings, "billing_enabled", True)
+    monkeypatch.setattr(settings, "admin_email", "owner@example.com")
+    user.trial_ends_at = datetime.now(UTC) - timedelta(days=1)
+    db_session.commit()
+
+    assert send(client, application).json() == {"state": "SENT"}
+    assert send(client, application, request_key="another-key-entirely").status_code == 402
+    assert len(google.sent) == 1
+
+
 # --- Deleting and sending at the same moment, on two real connections ---
 
 

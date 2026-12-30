@@ -72,8 +72,8 @@ const SECTIONS: LegalSection[] = [
         </li>
         <li>Un pase termina solo, a menos que actives la renovación automática.</li>
         <li>
-          Cuando termina tu prueba o tu pase, JobBear deja de leer tu correo y de enviar desde tu
-          Gmail. Conservas tus datos y puedes seguir registrando a mano.
+          Cuando ya no tienes una prueba ni un pase activos, JobBear deja de leer tu correo y de
+          enviar desde tu Gmail. Conservas tus datos y puedes seguir registrando a mano.
         </li>
         <li>
           Puedes pausar un Season Pass dos veces. Mientras está en pausa, JobBear no lee ni envía
