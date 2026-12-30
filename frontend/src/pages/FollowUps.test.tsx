@@ -22,7 +22,7 @@ function due(id: number, name: string, address: string | null, more: object = {}
   }
   return {
     application: makeApplication({ id, position: 'Engineer', company }),
-    contact: { address, source: address ? 'SAVED' : null, page: null, can_search: false },
+    contact: { address, source: address ? 'SAVED' : null, page: null },
     maybe_sent: null,
     ...more,
   }
@@ -113,25 +113,6 @@ it('leaves out what you untick, and what has no address', async () => {
 
   fireEvent.click(screen.getByLabelText('Send the email to Acme'))
   expect(screen.getByRole('button', { name: /^Send 1 email$/ })).toBeInTheDocument()
-})
-
-it('searches the website of a company without an address', async () => {
-  vi.spyOn(api, 'post').mockResolvedValue({
-    address: 'careers@acme.example',
-    source: 'WEBSITE',
-    page: 'https://acme.example/careers',
-    can_search: false,
-  })
-  show([
-    due(1, 'Acme', null, {
-      contact: { address: null, source: null, page: null, can_search: true },
-    }),
-  ])
-  expect(await screen.findByDisplayValue('careers@acme.example')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /See the page/ })).toHaveAttribute(
-    'href',
-    'https://acme.example/careers',
-  )
 })
 
 it('after a lost connection it tries again under the same key', async () => {
@@ -249,26 +230,6 @@ it('forgets the typed address and asks again when the company changes', async ()
   })
   expect(await screen.findByDisplayValue('hr@nimbus.example')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Yes, send/ })).toBeNull()
-})
-
-it('uses the saved address over an older search', async () => {
-  const contact = { address: null, source: null, page: null, can_search: true }
-  vi.spyOn(api, 'post').mockResolvedValue({ ...contact, address: 'old@acme.example' })
-  show([due(1, 'Acme', null, { contact })])
-  cleanup()
-  const client = new QueryClient()
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <FollowUps />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  await screen.findByDisplayValue('old@acme.example')
-  act(() => {
-    client.setQueryData(queryKeys.followUps.all, [due(1, 'Acme', 'new@acme.example')])
-  })
-  expect(await screen.findByDisplayValue('new@acme.example')).toBeInTheDocument()
 })
 
 it('unticks one that may have gone out before, and sends it only if you tick it again', async () => {

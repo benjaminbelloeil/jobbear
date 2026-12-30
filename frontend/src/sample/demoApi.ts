@@ -389,7 +389,6 @@ export const demoApi = {
       address: typed ?? (domain ? `talent@${domain}` : null),
       source: typed ? 'SAVED' : domain ? 'EMAIL' : null,
       page: null,
-      can_search: false,
     }
   },
 
@@ -643,10 +642,6 @@ export const demoApi = {
       remote: app?.remote ?? false,
       posting_text: samplePostings[1]?.text ?? null,
     }
-  },
-
-  findPosting(): Application {
-    throw new ApiError(404, 'The demo doesn’t look on job sites. Copy the page and paste it here.')
   },
 
   createCompany(body: { name: string }): Company {

@@ -5,6 +5,7 @@ import { useDeleteApplication } from '../../hooks/useMutations'
 import { errorMessage } from '../../lib/apiErrors'
 import type { Application } from '../../types'
 import DangerBox from '../DangerBox'
+import DangerButton, { Bin } from '../DangerButton'
 
 /**
  * Delete the application, after asking. At the end of the page, away from everyday actions:
@@ -32,9 +33,9 @@ export default function DeleteApplication({ app }: { app: Application }) {
 
   if (!confirming)
     return (
-      <button ref={deleteButton} type="button" onClick={ask} className="btn-danger-outline w-full">
-        <span>Delete application</span>
-      </button>
+      <DangerButton ref={deleteButton} onClick={ask}>
+        Delete application
+      </DangerButton>
     )
 
   return (
@@ -69,6 +70,7 @@ export default function DeleteApplication({ app }: { app: Application }) {
             aria-busy={remove.isPending || undefined}
             className="btn-danger"
           >
+            <Bin />
             {remove.isPending ? 'Deleting…' : 'Yes, delete it'}
           </button>
           {/* The safe answer has the focus, so pressing Enter twice deletes nothing. */}

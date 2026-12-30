@@ -116,8 +116,6 @@ class ContactRead(BaseModel):
     source: ContactSource | None = None
     # The page of the company's website that has it.
     page: str | None = None
-    # No address yet, but there is a website to search: POST /applications/{id}/contact/search.
-    can_search: bool = False
 
 
 class ContactUpdate(BaseModel):

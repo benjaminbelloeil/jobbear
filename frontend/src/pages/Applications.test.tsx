@@ -261,7 +261,7 @@ describe('Applications (real API, mocked)', () => {
     renderPage('/applications/1')
     fireEvent.click(await screen.findByRole('button', { name: 'Open the email' }))
     expect(await screen.findByText('The brief is attached.')).toBeInTheDocument()
-    const row = screen.getByRole('button', { name: /ena@acme.example/ })
+    const row = screen.getByRole('button', { name: /Ena/ })
     await waitFor(() => expect(row).toHaveFocus())
     fireEvent.click(row)
     expect(screen.queryByText('The brief is attached.')).not.toBeInTheDocument()

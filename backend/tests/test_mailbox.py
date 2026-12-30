@@ -198,6 +198,21 @@ def test_disconnecting_gives_the_permission_back(client: TestClient, google: Fak
 # --- Sending ---
 
 
+def test_nothing_is_sent_to_an_address_that_can_not_receive_it(
+    client: TestClient,
+    google: FakeGoogle,
+    db_session: Session,
+    application: Application,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connect(client, google)
+    monkeypatch.setattr("app.services.mailbox.can_receive", lambda _address: False)
+    response = send(client, application, to="jobs@nimbus.exmaple")
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith("nimbus.exmaple doesn’t take email.")
+    assert db_session.scalars(select(SentEmail)).all() == []
+
+
 def test_sends_with_the_resume_and_starts_the_wait_again(
     client: TestClient,
     google: FakeGoogle,

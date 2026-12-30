@@ -56,6 +56,8 @@ class ApplicationEmailRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    # The email's own ID, the same in the user's mailbox: opens the original, attachments included.
+    message_id: str
     sender: str
     subject: str
     snippet: str | None

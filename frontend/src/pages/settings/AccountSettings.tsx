@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import BearCharacter from '../../components/BearCharacter'
 import PassOptions from '../../components/billing/PassOptions'
 import DangerBox from '../../components/DangerBox'
+import DangerButton, { Bin } from '../../components/DangerButton'
 import Icon from '../../components/Icon'
 import Panel from '../../components/Panel'
 import ErrorPanel from '../../components/states/ErrorPanel'
@@ -243,15 +244,11 @@ function DeletePanel({ email }: { email: string }) {
       {isDemo() ? (
         <p className="mt-4 text-sm text-bark-700">There’s no account to delete in the demo.</p>
       ) : !open ? (
-        <button
-          type="button"
-          className="btn-danger-outline mt-4 w-full"
-          onClick={() => setOpen(true)}
-        >
-          <span>Delete my account</span>
-        </button>
+        <DangerButton className="mt-4" onClick={() => setOpen(true)}>
+          Delete my account
+        </DangerButton>
       ) : (
-        <form onSubmit={submit} className="mt-5 border-t border-berry/20 pt-5">
+        <form onSubmit={submit} className="mt-5 border-t border-ember/20 pt-5">
           {billing.data?.state === 'pass' && (
             <p className="mb-4 text-sm font-semibold text-berry">
               Your pass is still active. The days left on it are lost with the account.
@@ -275,6 +272,7 @@ function DeletePanel({ email }: { email: string }) {
               className="btn-danger w-full aria-disabled:opacity-50"
               aria-disabled={!matches || remove.isPending}
             >
+              <Bin />
               {remove.isPending ? 'Deleting…' : 'Delete everything'}
             </button>
             <button

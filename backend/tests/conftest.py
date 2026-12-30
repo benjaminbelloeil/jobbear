@@ -25,7 +25,7 @@ from app.db import Base, get_db
 from app.integrations.job_postings import Posting, PostingUnavailableError, parse_link
 from app.main import app
 from app.models import Application, ApplicationStatus, Company, NextAction, User
-from app.services import postings
+from app.services import contact, mailbox, postings
 from app.services.auth import create_access_token
 from tests.auth_utils import TEST_ADMIN_EMAIL, TEST_JWT_ALGORITHM, TEST_JWT_SECRET
 
@@ -174,3 +174,10 @@ def no_job_site_requests(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(postings, "fetch_posting", refuse)
     monkeypatch.setattr(postings, "find_posting", lambda *_args, **_how: None)
+
+
+@pytest.fixture(autouse=True)
+def any_address_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whether an address can receive email is asked over the network: never in tests."""
+    monkeypatch.setattr(contact, "can_receive", lambda _address: True)
+    monkeypatch.setattr(mailbox, "can_receive", lambda _address: True)
