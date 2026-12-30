@@ -5,7 +5,7 @@ import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useBilling } from '../../hooks/useBilling'
 import { useCopy } from '../../hooks/useCopy'
-import { LOOK_IN_SENT, type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
+import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
 import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
@@ -21,12 +21,14 @@ import {
   MAILBOX_NAMES,
   type MailboxId,
   rememberMailbox,
+  senderName,
+  usesPassword,
 } from '../../lib/mailboxChoice'
 import { emailIsOff } from '../../lib/passes'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
 import SendingOff from '../billing/SendingOff'
-import ConnectGmailButton from '../email/ConnectGmail'
+import ConnectMailbox from '../email/ConnectMailbox'
 import MailboxPicker, { MailboxMark } from '../email/MailboxPicker'
 import Select from '../form/Select'
 import Icon from '../Icon'
@@ -139,15 +141,18 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const locked = emailIsOff(billing) ? billing : undefined
   const [box, setBox] = useState(lastMailbox)
   const [choosing, setChoosing] = useState(box === undefined)
-  // Only Gmail can be sent from here. The others open a ready draft.
-  const gmail = locked ? undefined : mailbox?.email
-  const from = box === 'gmail' ? gmail : undefined
+  // Only the connected mailbox is sent from here. The others open a ready draft.
+  const connected = locked ? undefined : (mailbox?.provider ?? undefined)
+  const from = box === connected && mailbox?.email ? senderName(mailbox) : undefined
   const send = useSendEmail()
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
   const [outcome, setOutcome] = useState<SendOutcome>()
-  // As it went out: the form can change while Gmail answers.
-  const [went, setWent] = useState({ to: '', from: '' })
+  // As it went out: the form can change while the mailbox answers.
+  const [went, setWent] = useState<{ to: string; from: string; box?: MailboxId }>({
+    to: '',
+    from: '',
+  })
   // What the user has to know about an earlier email. Stays until one surely goes out.
   const [warning, setWarning] = useState<{ message: string; emailId: number }>()
   // An address typed for one company is not another's. The message can stay,
@@ -161,22 +166,17 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
   const sendNow = async () => {
     if (sending) return
     setSending(true)
-    setWent({ to: draft.to, from: from ?? '' })
+    setWent({ to: draft.to, from: from ?? '', box })
     keepAddress()
     const result = await send(app.id, draft, {
       resumeId: resume?.id ?? null,
       followUp: false,
       afterEmail: warning?.emailId ?? null,
+      mailbox,
     })
     setOutcome(result)
     if (result.state === 'sent') setWarning(undefined)
-    if (result.state === 'ask') setWarning(result)
-    if (result.state === 'maybe') {
-      setWarning({
-        message: 'Gmail didn’t answer, so it may have gone out. Look in your Sent folder.',
-        emailId: result.emailId,
-      })
-    }
+    if (result.state === 'ask' || result.state === 'maybe') setWarning(result)
     setSending(false)
     setConfirming(false)
   }
@@ -231,8 +231,10 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       <div role="status">
         <p className="font-medium">Sent to {went.to}.</p>
         <p className="mt-1 text-sm text-bark-500">
-          It’s in your Sent folder, and replies come to {went.from}. Your next reminder counts from
-          today.
+          {outcome.unsureFrom
+            ? 'It’s in the Sent folder of the mailbox it went from, or a copy is in its inbox. Replies come there too.'
+            : `${usesPassword(went.box) ? 'A copy is in your inbox' : 'It’s in your Sent folder'}, and replies come to ${went.box === 'outlook' ? 'your Outlook inbox' : went.from}.`}{' '}
+          Your next reminder counts from today.
         </p>
         <button type="button" onClick={onClose} className="btn-soft mt-3">
           Done
@@ -245,7 +247,8 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     return (
       <MailboxPicker
         current={box}
-        gmail={gmail ? 'Sends from JobBear' : 'Opens a ready draft'}
+        connected={connected}
+        offered={locked ? [] : (mailbox?.providers ?? [])}
         onPick={pick}
       />
     )
@@ -255,13 +258,14 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     gmail: { href: gmailLink(draft), label: 'Open in Gmail' },
     outlook: { href: outlookLink(draft), label: 'Open in Outlook' },
     icloud: { href: mailAppLink(draft), label: 'Open in Mail' },
+    yahoo: { href: mailAppLink(draft), label: 'Open in my mail app' },
     other: { href: mailAppLink(draft), label: 'Open in my mail app' },
   }[box]
   const newTab = box === 'gmail' || box === 'outlook'
-  // Gmail can go out from here, once it's connected and there is a pass.
+  // A mailbox can go out from here, once it's connected and there is a pass.
   // Also when sending from here surely failed, such as at the daily limit.
   const asDraft = !from || outcome?.state === 'failed'
-  const offer = box === 'gmail' && mailbox?.available && !from
+  const offer = !from && mailbox?.providers.find((provider) => provider === box)
 
   return (
     <div>
@@ -443,7 +447,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
         <>
           {offer && (
             <div className="mt-5">
-              {locked ? <SendingOff billing={locked} /> : <ConnectGmailButton />}
+              {locked ? <SendingOff billing={locked} /> : <ConnectMailbox providers={[offer]} />}
             </div>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -513,7 +517,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
         {outcome?.state === 'failed' || outcome?.state === 'unclear'
           ? outcome.state === 'unclear' && !from
-            ? LOOK_IN_SENT
+            ? outcome.givenUp
             : outcome.message
           : outcome?.state === 'earlier'
             ? 'An earlier version already went out. This one didn’t.'

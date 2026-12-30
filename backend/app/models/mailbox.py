@@ -7,17 +7,26 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
 
+class MailProvider(StrEnum):
+    GMAIL = "gmail"
+    OUTLOOK = "outlook"
+    ICLOUD = "icloud"
+    YAHOO = "yahoo"
+
+
 class MailboxConnection(Base):
-    """The Gmail account a user sends from. One each: connecting another replaces it."""
+    """The mailbox a user sends from. One each: connecting another replaces it."""
 
     __tablename__ = "mailbox_connections"
 
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
+    provider: Mapped[str] = mapped_column(String(10), server_default=MailProvider.GMAIL)
     email: Mapped[str] = mapped_column(String(320))
-    # Google's refresh token, encrypted with MAILBOX_ENCRYPTION_KEY (services.mailbox). That key
-    # isn't in the database, so a leaked backup can't send anyone's email.
+    # Google's or Microsoft's refresh token, or the app password for iCloud and Yahoo. Encrypted
+    # with MAILBOX_ENCRYPTION_KEY (services.mailbox). That key isn't in the database, so a leaked
+    # backup can't open anyone's mailbox.
     refresh_token: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -26,14 +35,14 @@ class SendState(StrEnum):
     SENDING = "SENDING"
     SENT = "SENT"
     FAILED = "FAILED"  # surely not sent
-    UNKNOWN = "UNKNOWN"  # Google's answer never came
+    UNKNOWN = "UNKNOWN"  # the provider's answer never came
 
 
 class SentEmail(Base):
     """One email the user confirmed, saved before it is sent.
 
     The row is what stops a second copy: the page gives each confirmed email its own
-    request_key, and a key is only ever sent once. Without the text: that is in their Gmail.
+    request_key, and a key is only ever sent once. Without the text: that is in their mailbox.
     It outlives its application, or deleting one would give the daily limit back.
     """
 

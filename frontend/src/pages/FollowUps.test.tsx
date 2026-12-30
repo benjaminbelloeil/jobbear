@@ -38,7 +38,11 @@ function show(
     Promise.resolve(
       {
         '/follow-ups': rows,
-        '/mailbox': { available, email },
+        '/mailbox': {
+          providers: available ? ['gmail'] : [],
+          provider: email && 'gmail',
+          email,
+        },
         '/resumes': [RESUME],
         '/billing': billing,
         '/account': { email: 'sam@x.example', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' },
@@ -153,7 +157,9 @@ it('says when nobody knows if it went out, and does not offer to send it again',
   show([due(1, 'Acme', 'jobs@acme.example')])
   await press(/^Send 1 email$/)
   await press(/Yes, send/)
-  expect(await screen.findByText(/Look in your Sent folder/)).toBeInTheDocument()
+  expect(
+    await screen.findByText(/No answer came, so it may have gone out. Look in your Sent folder/),
+  ).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument()
 })
 
@@ -168,7 +174,7 @@ it('stops and asks to connect again when Google took the permission back', async
   show([due(1, 'Acme', 'jobs@acme.example'), due(2, 'Nimbus', 'hr@nimbus.example')])
   await press(/^Send 2 emails$/)
   await press(/Yes, send/)
-  expect(await screen.findByText(/Connect Gmail again/)).toBeInTheDocument()
+  expect(await screen.findByText(/Connect it again/)).toBeInTheDocument()
   expect(post).toHaveBeenCalledOnce()
 })
 

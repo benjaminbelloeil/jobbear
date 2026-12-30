@@ -7,9 +7,6 @@ Who may send what, and when, is services/mailbox.py.
 """
 
 import logging
-from dataclasses import dataclass
-from email.message import EmailMessage
-from email.policy import SMTP
 from typing import Any
 from urllib.parse import urlencode
 
@@ -22,6 +19,13 @@ from app.integrations.google_signin import (
     GoogleSignInError,
     read_id_token,
 )
+from app.integrations.mail_sending import (
+    AccessLostError,
+    Connected,
+    MailboxError,
+    MaybeSentError,
+    MissingPermissionError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,34 +36,6 @@ SEND_URL = "https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 TIMEOUT_SECONDS = 10
 SEND_TIMEOUT_SECONDS = 30
-
-
-class MailboxError(Exception):
-    """Google refused, didn't answer, or answered something we can't use. Nothing was sent."""
-
-
-class AccessLostError(MailboxError):
-    """The user took the permission back, or it expired. They have to connect again."""
-
-
-class MissingPermissionError(MailboxError):
-    """The user connected, but left the box for sending email empty."""
-
-
-class MaybeSentError(Exception):
-    """Google got the email, but its answer never came: it may have been sent."""
-
-
-@dataclass(frozen=True)
-class Connected:
-    email: str
-    refresh_token: str
-
-
-@dataclass(frozen=True)
-class Attachment:
-    file_name: str
-    data: bytes
 
 
 def redirect_uri(settings: Settings) -> str:
@@ -135,24 +111,7 @@ def connect(
         who = read_id_token(settings.gmail_send_client_id, answer.get("id_token"), nonce)
     except GoogleSignInError as e:
         raise MailboxError("Google's ID token isn't valid.") from e
-    return Connected(email=who.email.lower(), refresh_token=refresh_token)
-
-
-def build_message(
-    *, sender: str, to: str, subject: str, body: str, attachment: Attachment | None
-) -> bytes:
-    """The email as it travels. EmailMessage refuses a line break in a header, so an address or
-    a subject can't add a hidden copy to somebody else."""
-    message = EmailMessage(policy=SMTP)
-    message["From"] = sender
-    message["To"] = to
-    message["Subject"] = subject
-    message.set_content(body)
-    if attachment is not None:
-        message.add_attachment(
-            attachment.data, maintype="application", subtype="pdf", filename=attachment.file_name
-        )
-    return message.as_bytes()
+    return Connected(email=who.email.lower(), key=refresh_token)
 
 
 def send(settings: Settings, refresh_token: str, message: bytes, client: httpx.Client) -> None:

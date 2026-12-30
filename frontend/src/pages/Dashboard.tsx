@@ -319,7 +319,10 @@ export default function Dashboard() {
             >
               <PanelData query={needsYou} what="what needs you" height="h-56">
                 {needsYou.items.length > 0 ? (
-                  <NeedsYouList items={needsYou.items} canSend={mailbox.data?.available} />
+                  <NeedsYouList
+                    items={needsYou.items}
+                    canSend={Boolean(mailbox.data?.providers.length)}
+                  />
                 ) : (
                   <p className="py-6 text-sm text-bark-500">
                     {isNew

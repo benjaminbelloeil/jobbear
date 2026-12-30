@@ -98,6 +98,7 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
 export const APP_PATHS: readonly string[] = [
   '/auth/verify',
   '/auth/gmail',
+  '/auth/outlook',
   '/auth/google',
   '/welcome',
   '/dashboard',

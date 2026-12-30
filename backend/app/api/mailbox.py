@@ -1,7 +1,7 @@
-"""Send email from the user's own Gmail. Logic lives in services/mailbox.py."""
+"""Send email from the user's own mailbox. Logic lives in services/mailbox.py."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 import httpx
@@ -9,11 +9,19 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import SENDING_NEEDS_A_PASS, CurrentUser, DbSession, require_sending_access
 from app.config import settings
-from app.integrations.gmail_send import AccessLostError, MailboxError, MissingPermissionError
-from app.models import Application, SendState
+from app.integrations.mail_sending import (
+    AccessLostError,
+    AttachmentTooLargeError,
+    MailboxError,
+    MissingPermissionError,
+    WrongPasswordError,
+)
+from app.models import Application, MailboxConnection, MailProvider, SendState
 from app.schemas.mailbox import (
     ConnectFinish,
+    ConnectPassword,
     ConnectStart,
+    ConnectWith,
     DueFollowUp,
     MailboxRead,
     SendEmailRequest,
@@ -21,6 +29,7 @@ from app.schemas.mailbox import (
 )
 from app.services import mailbox
 from app.services.ownership import get_owned
+from app.services.rate_limit import RateLimiter
 
 router = APIRouter(tags=["mailbox"])
 
@@ -32,6 +41,11 @@ NO_PASS: dict[int | str, dict[str, Any]] = {
 }
 
 
+# Enough for typing mistakes, too few to guess somebody's password through us.
+PASSWORD_TRIES_PER_HOUR = 10
+_password_tries = RateLimiter(timedelta(hours=1))
+
+
 def google_client() -> Iterator[httpx.Client]:
     with httpx.Client() as client:
         yield client
@@ -40,18 +54,25 @@ def google_client() -> Iterator[httpx.Client]:
 Google = Annotated[httpx.Client, Depends(google_client)]
 
 
-def _require_available() -> None:
-    if not mailbox.available(settings):
+def _require(provider: MailProvider | None = None) -> None:
+    """This provider, or any if none is named."""
+    can = mailbox.providers(settings)
+    if not can or (provider is not None and provider not in can):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not available here.")
+
+
+def _read(row: MailboxConnection | None) -> MailboxRead:
+    return MailboxRead(
+        providers=mailbox.providers(settings),
+        provider=MailProvider(row.provider) if row else None,
+        email=row.email if row else None,
+    )
 
 
 @router.get("/mailbox", response_model=MailboxRead)
 def read_mailbox(db: DbSession, user: CurrentUser) -> MailboxRead:
     """Whether you can send from here, and from which address."""
-    if not mailbox.available(settings):
-        return MailboxRead(available=False, email=None)
-    row = mailbox.connection(db, user.id)
-    return MailboxRead(available=True, email=row.email if row else None)
+    return _read(mailbox.connection(db, settings, user.id))
 
 
 @router.post(
@@ -60,18 +81,19 @@ def read_mailbox(db: DbSession, user: CurrentUser) -> MailboxRead:
     dependencies=NEEDS_A_PASS,
     responses=NO_PASS,
 )
-def connect_start(user: CurrentUser) -> ConnectStart:
-    """Where to send the browser to connect Gmail."""
-    _require_available()
-    begun = mailbox.start(settings, user, datetime.now(UTC))
+def connect_start(user: CurrentUser, payload: ConnectWith | None = None) -> ConnectStart:
+    """Where to send the browser to connect Gmail or Outlook."""
+    provider = (payload or ConnectWith()).provider
+    _require(provider)
+    begun = mailbox.start(settings, user, provider, datetime.now(UTC))
     return ConnectStart(url=begun.url, flow=begun.flow)
 
 
-# What the /auth/gmail page shows for each refusal (frontend/src/pages/ConnectGmail.tsx).
+# What the page shows for each refusal (frontend/src/pages/ConnectMailbox.tsx).
 CONNECT_REFUSALS: tuple[tuple[type[Exception], int, str], ...] = (
     (mailbox.InvalidFlowError, status.HTTP_400_BAD_REQUEST, "expired"),
     (MissingPermissionError, status.HTTP_403_FORBIDDEN, "permission"),
-    (MailboxError, status.HTTP_502_BAD_GATEWAY, "google"),
+    (MailboxError, status.HTTP_502_BAD_GATEWAY, "provider"),
 )
 
 
@@ -84,8 +106,8 @@ CONNECT_REFUSALS: tuple[tuple[type[Exception], int, str], ...] = (
 def connect_finish(
     payload: ConnectFinish, db: DbSession, user: CurrentUser, client: Google
 ) -> MailboxRead:
-    """Keep what Google sent back, encrypted."""
-    _require_available()
+    """Keep what Google or Microsoft sent back, encrypted."""
+    _require()
     try:
         row = mailbox.finish(
             db,
@@ -99,12 +121,49 @@ def connect_finish(
     except (mailbox.InvalidFlowError, MailboxError) as e:
         code, reason = next((c, r) for kind, c, r in CONNECT_REFUSALS if isinstance(e, kind))
         raise HTTPException(code, reason) from e
-    return MailboxRead(available=True, email=row.email)
+    return _read(row)
+
+
+@router.post(
+    "/mailbox/connect/password",
+    response_model=MailboxRead,
+    dependencies=NEEDS_A_PASS,
+    responses={
+        **NO_PASS,
+        400: {"description": "The provider didn't accept the password (wrong_password)."},
+        429: {"description": "Too many tries in the last hour."},
+        502: {"description": "The mail server couldn't be reached (provider)."},
+    },
+)
+def connect_password(
+    payload: ConnectPassword, db: DbSession, user: CurrentUser, client: Google
+) -> MailboxRead:
+    """Connect iCloud or Yahoo with an app password, kept encrypted."""
+    _require(payload.provider)
+    if not _password_tries.allow(str(user.id), PASSWORD_TRIES_PER_HOUR, datetime.now(UTC)):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Too many tries. Wait an hour, then try again."
+        )
+    try:
+        row = mailbox.connect_with_password(
+            db,
+            settings,
+            user,
+            provider=payload.provider,
+            email=payload.email,
+            password=payload.password.get_secret_value(),
+            client=client,
+        )
+    except WrongPasswordError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "wrong_password") from e
+    except MailboxError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "provider") from e
+    return _read(row)
 
 
 @router.delete("/mailbox", status_code=status.HTTP_204_NO_CONTENT)
 def disconnect(db: DbSession, user: CurrentUser, client: Google) -> None:
-    """Forget your Gmail account and give the permission back to Google."""
+    """Forget your mailbox. With Gmail, also give the permission back to Google."""
     mailbox.disconnect(db, settings, user.id, client)
 
 
@@ -121,12 +180,14 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     responses={
         **NO_PASS,
         409: {
-            "description": "No mailbox connected (not_connected), no longer due (not_due), or an "
-            "earlier email to ask about first: reason (still_sending, maybe_sent, already_sent) "
-            "and email_id."
+            "description": "No mailbox connected (not_connected), another one than confirmed "
+            "(mailbox_changed) or none named (a sentence for the user), no longer "
+            "due (not_due), or an earlier email to ask about first: reason "
+            "(still_sending, maybe_sent, already_sent) and email_id."
         },
+        413: {"description": "The resume is too big for this provider."},
         429: {"description": "Too many emails in the last 24 hours."},
-        502: {"description": "Google refused or couldn't be reached (not_sent)."},
+        502: {"description": "The provider refused or couldn't be reached (not_sent)."},
     },
 )
 def send_email(
@@ -136,8 +197,8 @@ def send_email(
     user: CurrentUser,
     client: Google,
 ) -> SendEmailResult:
-    """Send an email you confirmed, from your own Gmail. The same request_key sends once."""
-    _require_available()
+    """Send an email you confirmed, from your own mailbox. The same request_key sends once."""
+    _require()
     application = get_owned(db, Application, application_id, user.id)
     if application is None:
         raise HTTPException(404, f"Application with id '{application_id}' not found.")
@@ -147,6 +208,13 @@ def send_email(
         raise HTTPException(status.HTTP_402_PAYMENT_REQUIRED, SENDING_NEEDS_A_PASS) from e
     except (mailbox.NotConnectedError, AccessLostError) as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_connected") from e
+    except mailbox.MailboxChangedError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, "mailbox_changed") from e
+    except mailbox.OldPageError as e:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "It wasn’t sent: JobBear was updated. Reload this page, then send it again.",
+        ) from e
     except mailbox.NotDueError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "not_due") from e
     except mailbox.AskFirstError as e:
@@ -161,6 +229,11 @@ def send_email(
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             f"You can send {mailbox.MAX_PER_DAY} emails a day from here. Try again tomorrow.",
+        ) from e
+    except AttachmentTooLargeError as e:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            "Outlook takes files under 3 MB from JobBear, and this resume is bigger.",
         ) from e
     except MailboxError as e:
         raise HTTPException(

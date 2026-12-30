@@ -71,7 +71,7 @@ def delete_my_account(
     A POST with a body, not DELETE: the typed email has to travel in the body (never in a
     URL, which ends up in logs), and some proxies drop the body of a DELETE.
     """
-    mailbox_key = mailbox.key_of(db, settings, user.id)
+    mailbox_key = mailbox.google_key(db, settings, user.id)
     try:
         delete_account(db, user, payload.confirm_email, provider)
     except ConfirmationMismatchError as e:
