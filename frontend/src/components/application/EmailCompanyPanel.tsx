@@ -5,7 +5,7 @@ import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
 import { useBilling } from '../../hooks/useBilling'
 import { useCopy } from '../../hooks/useCopy'
-import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
+import { LOOK_IN_SENT, type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
 import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage } from '../../lib/apiErrors'
@@ -380,7 +380,9 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
       )}
       <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
         {outcome?.state === 'failed' || outcome?.state === 'unclear'
-          ? outcome.message
+          ? outcome.state === 'unclear' && !from
+            ? LOOK_IN_SENT
+            : outcome.message
           : outcome?.state === 'earlier'
             ? 'An earlier version already went out. This one didn’t.'
             : ''}

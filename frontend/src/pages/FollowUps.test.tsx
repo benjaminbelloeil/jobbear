@@ -348,3 +348,14 @@ it('stops at the first one when the pass ended meanwhile', async () => {
   expect(await screen.findByText(message)).toBeInTheDocument()
   expect(post).toHaveBeenCalledOnce()
 })
+
+it('points to the Sent folder when sending turned off after a lost answer', async () => {
+  vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
+  const client = show([due(1, 'Acme', 'jobs@acme.example')])
+  await press(/^Send 1 email$/)
+  await press(/Yes, send/)
+  expect(await screen.findByText(/Send it again to find out/)).toBeInTheDocument()
+  act(() => client.setQueryData(queryKeys.billing.all, { state: 'paused' }))
+  expect(await screen.findByText(/may have gone out. Look in your Sent folder/)).toBeVisible()
+  expect(screen.queryByText(/Send it again/)).not.toBeInTheDocument()
+})

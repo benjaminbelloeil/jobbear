@@ -14,6 +14,7 @@ import { useAccount } from '../hooks/useAccount'
 import { useBilling } from '../hooks/useBilling'
 import {
   type FollowUpRow,
+  LOOK_IN_SENT,
   type SendOutcome,
   useFollowUps,
   useMailbox,
@@ -235,6 +236,7 @@ export default function FollowUps() {
                   email={email}
                   progress={progress[email.id]}
                   locked={sending || finished(email.id)}
+                  canSend={Boolean(from)}
                   onChange={(values) => change(email.id, values)}
                 />
               </li>
@@ -323,11 +325,13 @@ function EmailCard({
   email,
   progress,
   locked,
+  canSend,
   onChange,
 }: {
   email: Prepared
   progress: Progress | undefined
   locked: boolean
+  canSend: boolean
   onChange: (values: Changes) => void
 }) {
   const field = useId()
@@ -354,7 +358,7 @@ function EmailCard({
                 {company}
               </Link>
             </h2>
-            <Result progress={progress} />
+            <Result progress={progress} canSend={canSend} />
           </div>
           <p className="text-sm wrap-anywhere text-bark-500">{row.application.position}</p>
 
@@ -484,7 +488,7 @@ function EmailCard({
 }
 
 /** How sending it went, in words and a colour. */
-function resultOf(progress: Progress | undefined): [string, string] {
+function resultOf(progress: Progress | undefined, canSend: boolean): [string, string] {
   switch (progress?.state) {
     case undefined:
       return ['', '']
@@ -501,14 +505,14 @@ function resultOf(progress: Progress | undefined): [string, string] {
     case 'ask':
       return [`${progress.message} Tick it to send it.`, 'text-honey-800']
     case 'unclear':
-      return [progress.message, 'text-honey-800']
+      return [canSend ? progress.message : LOOK_IN_SENT, 'text-honey-800']
     case 'failed':
       return [progress.message, 'text-berry']
   }
 }
 
-function Result({ progress }: { progress: Progress | undefined }) {
-  const [text, tone] = resultOf(progress)
+function Result({ progress, canSend }: { progress: Progress | undefined; canSend: boolean }) {
+  const [text, tone] = resultOf(progress, canSend)
   return (
     <p role="status" className={`text-sm font-medium ${tone}`}>
       {text}

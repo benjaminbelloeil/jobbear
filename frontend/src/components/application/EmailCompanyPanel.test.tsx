@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -387,14 +387,16 @@ async function visit(billing: object = { state: 'pass' }) {
         : get(path, options),
   )
   cleanup()
+  const client = new QueryClient()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/applications/1#write']}>
         <EmailCompanyPanel app={makeApplication({ id: 1, company: COMPANY })} />
       </MemoryRouter>
     </QueryClientProvider>,
   )
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  return client
 }
 const confirm = async () => {
   fireEvent.click(await screen.findByRole('button', { name: /Send from sam@gmail.example/ }))
@@ -483,4 +485,14 @@ it('keeps the warning about an earlier email when the pass ends', async () => {
   expect(await screen.findByRole('link', { name: 'See passes' })).toBeVisible()
   expect(screen.getByText(/may have gone out/)).toBeVisible()
   expect(screen.getByText('Sending from JobBear needs a pass.')).toBeVisible()
+})
+
+it('points to the Sent folder when sending turned off after a lost answer', async () => {
+  vi.spyOn(api, 'post').mockRejectedValueOnce(new TypeError('offline'))
+  const client = await visit()
+  await confirm()
+  expect(await screen.findByText(/Send it again to find out/)).toBeVisible()
+  act(() => client.setQueryData(queryKeys.billing.all, { state: 'paused' }))
+  expect(await screen.findByText(/may have gone out. Look in your Sent folder/)).toBeVisible()
+  expect(screen.queryByText(/Send it again/)).not.toBeInTheDocument()
 })

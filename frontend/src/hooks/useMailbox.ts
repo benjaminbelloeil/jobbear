@@ -129,6 +129,9 @@ function askedAbout(error: unknown) {
   return detail as { reason: 'still_sending' | keyof typeof ASK; email_id: number }
 }
 
+/** Said instead of "send it again" once sending is off, by a pass that ended or a lost Gmail. */
+export const LOOK_IN_SENT = 'No answer came, so it may have gone out. Look in your Sent folder.'
+
 /** The API said no before anything went out. A server that broke halfway proves nothing. */
 const surelyNotSent = (error: unknown) =>
   error instanceof ApiError &&
