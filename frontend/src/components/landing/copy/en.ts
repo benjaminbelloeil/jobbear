@@ -118,7 +118,7 @@ export const en: LandingCopy = {
       ],
       [
         'Point JobBear at your inbox',
-        'Read-only Gmail, or a forwarding address that works with any provider. JobBear never deletes anything, and sends an email only when you confirm it.',
+        'Forward your job emails to your private JobBear address, from any provider. JobBear sees only what you forward, never deletes anything, and sends an email only when you confirm it.',
       ],
       [
         'The bear sorts every reply',
@@ -149,7 +149,7 @@ export const en: LandingCopy = {
       'An update on your application',
     ],
     emailsRead: '3 emails read',
-    readOnly: 'read-only access',
+    readOnly: 'only what you forward',
     sureSubject: '“Scheduling your interview”',
     movedTo: 'Meridian Maps moved to',
     automatically: 'automatically',

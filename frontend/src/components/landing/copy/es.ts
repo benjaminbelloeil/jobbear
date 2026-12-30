@@ -123,7 +123,7 @@ export const es: LandingCopy = {
       ],
       [
         'Conecta tu correo con JobBear',
-        'Gmail en modo de solo lectura, o una dirección de reenvío que funciona con cualquier proveedor. JobBear nunca borra nada, y solo envía un correo cuando tú lo confirmas.',
+        'Reenvía tus correos de trabajo a tu dirección privada de JobBear, desde cualquier proveedor. JobBear solo ve lo que reenvías, nunca borra nada y solo envía un correo cuando tú lo confirmas.',
       ],
       [
         'El oso clasifica cada respuesta',
@@ -154,7 +154,7 @@ export const es: LandingCopy = {
       'Novedades sobre tu postulación',
     ],
     emailsRead: '3 correos leídos',
-    readOnly: 'solo lectura',
+    readOnly: 'solo lo que reenvías',
     sureSubject: '“Agendemos tu entrevista”',
     movedTo: 'Meridian Maps pasó a',
     automatically: 'automáticamente',

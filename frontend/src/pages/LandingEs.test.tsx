@@ -49,3 +49,11 @@ test('tells the browser the page is in Spanish, and undoes it on the way out', (
   unmount()
   expect(document.documentElement.lang).toBe('en')
 })
+
+// Hosted JobBear can send from Gmail but can't read it; only a self-hosted install can.
+test('neither language says JobBear reads your Gmail', () => {
+  for (const copy of [en, es]) {
+    const steps = texts([copy.how, copy.scenes]).join(' ')
+    expect(steps).not.toMatch(/read-only|solo lectura/i)
+  }
+})
