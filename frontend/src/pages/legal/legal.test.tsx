@@ -38,7 +38,10 @@ describe('Privacy policy', () => {
 
   it('says how to export or delete your data', () => {
     renderWithProviders(<Privacy />, { route: '/privacy' })
-    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile')
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      '/settings?tab=account',
+    )
   })
 })
 

@@ -32,7 +32,6 @@ import {
   DashboardSkeleton,
   InboxSkeleton,
   NewApplicationSkeleton,
-  ProfileSkeleton,
   ResumesSkeleton,
   SettingsSkeleton,
 } from '../components/states/skeletons'
@@ -102,15 +101,8 @@ const PAGES: { id: string; label: string; skeleton: ReactNode; empty: ReactNode;
       empty: <ResumesEmpty />,
       what: 'your resumes',
     },
-    // Profile and Settings are forms: with no saved data they show their defaults, so their
-    // "empty" is the form itself and only loading and error differ.
-    {
-      id: 'profile',
-      label: 'Profile',
-      skeleton: <ProfileSkeleton />,
-      empty: <ApplicationsNoMatch />,
-      what: 'your profile',
-    },
+    // Settings is a form: with no saved data it shows its defaults, so its "empty" is the form
+    // itself and only loading and error differ.
     {
       id: 'settings',
       label: 'Settings',
@@ -126,7 +118,7 @@ function PageStatesPreview() {
   const [pageId, setPageId] = useState(PAGES[0]!.id)
   const [state, setState] = useState<(typeof STATES)[number]>('loading')
   const page = PAGES.find((p) => p.id === pageId) ?? PAGES[0]!
-  const formPage = pageId === 'profile' || pageId === 'settings' || pageId === 'new'
+  const formPage = pageId === 'settings' || pageId === 'new'
 
   return (
     <Panel

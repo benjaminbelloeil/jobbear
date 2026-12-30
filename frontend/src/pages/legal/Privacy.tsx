@@ -288,9 +288,9 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          In the app, <Link to="/profile">Profile</Link> lets you download everything in your
-          account as one file, or delete your account. You can also stop forwarding, block a sender
-          or disconnect your Gmail at any time.
+          In the app, <Link to="/settings?tab=account">Settings</Link> lets you download everything
+          in your account as one file, or delete your account. You can also stop forwarding, block a
+          sender or disconnect your Gmail at any time.
         </p>
         <p>
           You can ask us for a copy of your data, to correct it, to delete it, or to stop using it

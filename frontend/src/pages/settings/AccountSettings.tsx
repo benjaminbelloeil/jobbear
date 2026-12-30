@@ -1,18 +1,23 @@
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
-import BearCharacter from '../components/BearCharacter'
-import PassOptions from '../components/billing/PassOptions'
-import Icon from '../components/Icon'
-import PageHeader from '../components/PageHeader'
-import Panel from '../components/Panel'
-import ErrorPanel from '../components/states/ErrorPanel'
-import { ProfileSkeleton } from '../components/states/skeletons'
-import { useAccount, useDeleteAccount, useExportData, useUpdateAccount } from '../hooks/useAccount'
-import { useBilling } from '../hooks/useBilling'
-import { useStatsSummary } from '../hooks/useStats'
-import { isDemo } from '../mode'
-import type { Account } from '../types'
+import BearCharacter from '../../components/BearCharacter'
+import PassOptions from '../../components/billing/PassOptions'
+import DangerBox from '../../components/DangerBox'
+import Icon from '../../components/Icon'
+import Panel from '../../components/Panel'
+import ErrorPanel from '../../components/states/ErrorPanel'
+import { SettingsTabSkeleton } from '../../components/states/skeletons'
+import {
+  useAccount,
+  useDeleteAccount,
+  useExportData,
+  useUpdateAccount,
+} from '../../hooks/useAccount'
+import { useBilling } from '../../hooks/useBilling'
+import { useStatsSummary } from '../../hooks/useStats'
+import { isDemo } from '../../mode'
+import type { Account } from '../../types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const longDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' })
@@ -27,42 +32,38 @@ function initials(account: Account) {
     .join('')
 }
 
-/** /profile: who you are, your search in four numbers, and your data. */
-export default function Profile() {
+/** Settings → Account: who you are, your search in four numbers, and your data. */
+export default function AccountSettings() {
   const account = useAccount()
   const { hash } = useLocation()
   const loaded = account.isSuccess
-  // Settings → Privacy links straight to the export and delete panels (#data). They exist
+  // The Privacy tab links straight to the export and delete panels (#data). They exist
   // only once the account has loaded, so the browser's own jump would find nothing.
   useEffect(() => {
     if (loaded && hash === '#data') document.getElementById('data')?.scrollIntoView?.()
   }, [loaded, hash])
-  if (account.isPending) return <ProfileSkeleton />
+  if (account.isPending) return <SettingsTabSkeleton tab="account" />
   if (account.isError)
     return (
-      <>
-        <PageHeader title="Profile" description="Your account and your data." />
-        <ErrorPanel
-          error={account.error}
-          what="your account"
-          onRetry={() => void account.refetch()}
-        />
-      </>
+      <ErrorPanel
+        error={account.error}
+        what="your account"
+        onRetry={() => void account.refetch()}
+      />
     )
 
   return (
-    <>
-      <PageHeader title="Profile" description="Your account and your data." />
+    <div className="space-y-6">
       <AtAGlance account={account.data} />
       <NoPassYet />
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <NamePanel account={account.data} />
-        <div id="data" className="grid scroll-mt-24 gap-6">
+        <div id="data" className="scroll-mt-32 lg:scroll-mt-20">
           <ExportPanel />
-          <DeletePanel email={account.data.email} />
         </div>
       </div>
-    </>
+      <DeletePanel email={account.data.email} />
+    </div>
   )
 }
 
@@ -72,11 +73,7 @@ function NoPassYet() {
   const withoutPass = data?.state === 'trial' || data?.state === 'free'
   // With automatic renewal on, a pass already follows the trial: nothing to offer.
   if (!data?.can_buy || !withoutPass || data.renewal?.state === 'on') return null
-  return (
-    <div className="mt-8">
-      <PassOptions billing={data} />
-    </div>
-  )
+  return <PassOptions billing={data} />
 }
 
 function AtAGlance({ account }: { account: Account }) {
@@ -232,23 +229,20 @@ function DeletePanel({ email }: { email: string }) {
   }
 
   return (
-    <Panel title="Delete your account" icon="x">
-      <p className="text-sm leading-relaxed text-bark-700">
+    <DangerBox>
+      <h2 className="text-lg font-bold tracking-tight">Delete your account</h2>
+      <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-bark-700">
         Removes your account, every application and every forwarded email, right away. It can’t be
         undone, so download your data first if you might want it.
       </p>
       {isDemo() ? (
-        <p className="mt-4 text-sm text-bark-500">There’s no account to delete in the demo.</p>
+        <p className="mt-4 text-sm text-bark-700">There’s no account to delete in the demo.</p>
       ) : !open ? (
-        <button
-          type="button"
-          className="btn mt-5 border border-berry/40 text-berry hover:bg-berry-50"
-          onClick={() => setOpen(true)}
-        >
+        <button type="button" className="btn-danger mt-4 w-full" onClick={() => setOpen(true)}>
           Delete my account
         </button>
       ) : (
-        <form onSubmit={submit} className="mt-5 border-t border-birch-200 pt-5">
+        <form onSubmit={submit} className="mt-5 border-t border-berry/20 pt-5">
           {billing.data?.state === 'pass' && (
             <p className="mb-4 text-sm font-semibold text-berry">
               Your pass is still active. The days left on it are lost with the account.
@@ -266,17 +260,17 @@ function DeletePanel({ email }: { email: string }) {
             onChange={(event) => setTyped(event.target.value)}
             className="mt-1.5 field"
           />
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 grid gap-2">
             <button
               type="submit"
-              className="btn bg-berry text-white hover:bg-berry/90 aria-disabled:opacity-50"
+              className="btn-danger w-full aria-disabled:opacity-50"
               aria-disabled={!matches || remove.isPending}
             >
               {remove.isPending ? 'Deleting…' : 'Delete everything'}
             </button>
             <button
               type="button"
-              className="btn-ghost"
+              className="btn-soft w-full"
               onClick={() => {
                 setOpen(false)
                 setTyped('')
@@ -292,6 +286,6 @@ function DeletePanel({ email }: { email: string }) {
           )}
         </form>
       )}
-    </Panel>
+    </DangerBox>
   )
 }

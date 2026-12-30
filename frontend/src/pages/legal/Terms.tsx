@@ -199,9 +199,9 @@ const SECTIONS: LegalSection[] = [
     title: 'Leaving',
     body: (
       <p>
-        You can delete your account at any time in <Link to="/profile">Profile</Link>. It takes
-        effect right away, stops automatic renewal and can’t be undone. Unused days aren’t refunded
-        automatically, so ask for a refund first if you’re owed one.
+        You can delete your account at any time in <Link to="/settings?tab=account">Settings</Link>.
+        It takes effect right away, stops automatic renewal and can’t be undone. Unused days aren’t
+        refunded automatically, so ask for a refund first if you’re owed one.
       </p>
     ),
   },

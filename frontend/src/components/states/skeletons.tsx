@@ -51,7 +51,7 @@ function BackLink() {
   return <Skeleton className="mt-3 mb-3 h-5 w-28" />
 }
 
-/** A row of page tabs (Dashboard, Profile, Settings). */
+/** A row of page tabs (Dashboard, Settings). */
 function TabRow({ widths, className = '' }: { widths: string[]; className?: string }) {
   return (
     <div className={`flex gap-1 ${className}`}>
@@ -516,44 +516,10 @@ export function InboxSkeleton() {
   )
 }
 
-export function ProfileSkeleton() {
-  return (
-    <>
-      <Header title="w-40" />
-      <DarkPanel className="lg:h-[230px]">
-        <div className="flex items-center gap-5">
-          <Skeleton className="h-20 w-20 shrink-0 rounded-full" />
-          <div className="space-y-3">
-            <Skeleton className="h-8 w-56" />
-            <Skeleton className="h-4 w-44" />
-          </div>
-        </div>
-        <div className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-4 lg:pr-36">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="space-y-2">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-7 w-14" />
-            </div>
-          ))}
-        </div>
-      </DarkPanel>
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
-        {Array.from({ length: 2 }, (_, i) => (
-          <Panel key={i}>
-            <PanelHead />
-            <Skeleton className="h-11 w-full" />
-            <Skeleton className="mt-4 h-10 w-36" />
-          </Panel>
-        ))}
-      </div>
-    </>
-  )
-}
-
 // ---------------------------------------------------------------------------- settings
 
 export type SettingsTab =
-  'email' | 'goals' | 'tracking' | 'privacy' | 'import' | 'status' | 'billing'
+  'account' | 'email' | 'goals' | 'tracking' | 'privacy' | 'import' | 'status' | 'billing'
 
 /** Four small numbers under a dark band. */
 function StatRow() {
@@ -567,8 +533,32 @@ function StatRow() {
 }
 
 /** One Settings tab's panels, matching that tab's layout. */
-export function SettingsTabSkeleton({ tab = 'email' }: { tab?: SettingsTab }) {
+export function SettingsTabSkeleton({ tab = 'account' }: { tab?: SettingsTab }) {
   switch (tab) {
+    case 'account':
+      return (
+        <div className="space-y-6">
+          <DarkPanel className="lg:h-[230px]">
+            <div className="flex items-center gap-5">
+              <Skeleton className="h-20 w-20 shrink-0 rounded-full" />
+              <div className="space-y-3">
+                <Skeleton className="h-8 w-56" />
+                <Skeleton className="h-4 w-44" />
+              </div>
+            </div>
+            <StatRow />
+          </DarkPanel>
+          <div className="grid gap-6 lg:grid-cols-2">
+            {Array.from({ length: 2 }, (_, i) => (
+              <Panel key={i}>
+                <PanelHead />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="mt-4 h-10 w-36" />
+              </Panel>
+            ))}
+          </div>
+        </div>
+      )
     case 'billing':
       return (
         <div className="space-y-6">
@@ -713,7 +703,7 @@ export function SettingsTabSkeleton({ tab = 'email' }: { tab?: SettingsTab }) {
 }
 
 /** The Settings page: header, its tab row, then the open tab's panels. */
-export function SettingsSkeleton({ tab = 'email' }: { tab?: SettingsTab }) {
+export function SettingsSkeleton({ tab = 'account' }: { tab?: SettingsTab }) {
   return (
     <>
       <Header title="w-44" />
