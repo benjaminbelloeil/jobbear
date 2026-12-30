@@ -29,6 +29,8 @@ export default {
         lake: { DEFAULT: '#3F6E8C', 50: '#E8F0F5' },
         heather: { DEFAULT: '#6D5A9E', 50: '#EFECF6' },
         berry: { DEFAULT: '#B23A55', 50: '#F8E8EC' },
+        // Deleting for good, and nothing else. Berry stays for errors and rejections.
+        ember: { DEFAULT: '#C5361F', 50: '#FDF0EB', 700: '#A12813' },
         ash: { DEFAULT: '#8A8A84', 50: '#EEEEEA' },
       },
       fontFamily: {

@@ -12,19 +12,14 @@ import Skeleton from '../components/Skeleton'
 import ErrorPanel from '../components/states/ErrorPanel'
 import { useAccount } from '../hooks/useAccount'
 import { useBilling } from '../hooks/useBilling'
-import {
-  type FollowUpRow,
-  type SendOutcome,
-  useFollowUps,
-  useMailbox,
-  useSendEmail,
-} from '../hooks/useMailbox'
+import { type SendOutcome, useFollowUps, useMailbox, useSendEmail } from '../hooks/useMailbox'
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
 import { LOOK_FOR_EARLIER, senderName } from '../lib/mailboxChoice'
+import { errorMessage, hasStatus } from '../lib/apiErrors'
 import { emailIsOff } from '../lib/passes'
-import type { Resume } from '../types'
+import type { DueFollowUp, Resume } from '../types'
 
 /** What the user changed on one email. The rest is JobBear's own draft. */
 interface Changes extends Partial<Draft> {
@@ -39,7 +34,7 @@ interface Changes extends Partial<Draft> {
 }
 
 interface Prepared {
-  row: FollowUpRow
+  row: DueFollowUp
   id: number
   company: string
   draft: Draft
@@ -121,9 +116,7 @@ export default function FollowUps() {
     }
   })
   const chosen = prepared.filter((email) => email.included && email.ready && !finished(email.id))
-  const missing = prepared.filter(
-    (email) => !email.draft.to && !email.row.searching && !finished(email.id),
-  ).length
+  const missing = prepared.filter((email) => !email.draft.to && !finished(email.id)).length
   // Names and resumes end up in the emails, so they have to be here first.
   const loading = followUps.isPending || mailbox.isPending || account.isPending || resumes.isPending
 
@@ -340,6 +333,9 @@ function EmailCard({
   const saveContact = useSaveContact(email.id)
   const { row, draft, company } = email
   const { contact } = row
+  // Nothing sent there can arrive.
+  const refused =
+    saveContact.isError && saveContact.variables === draft.to && hasStatus(saveContact.error, 422)
 
   return (
     <article className="panel p-4 sm:p-5" aria-labelledby={`${field}-title`}>
@@ -373,7 +369,8 @@ function EmailCard({
             maxLength={320}
             disabled={locked}
             value={draft.to}
-            placeholder={row.searching ? '' : 'name@company.com'}
+            placeholder="name@company.com"
+            aria-invalid={refused || undefined}
             aria-describedby={`${field}-hint`}
             onChange={(event) =>
               onChange({ to: event.target.value, companyId: row.application.company_id })
@@ -385,11 +382,15 @@ function EmailCard({
             }}
             className="mt-1.5 field"
           />
-          <p id={`${field}-hint`} role="status" className="mt-1.5 text-sm text-bark-500">
-            {row.searching ? (
-              'Looking on their website…'
+          <p
+            id={`${field}-hint`}
+            role="status"
+            className={`mt-1.5 text-sm empty:hidden ${refused ? 'font-medium text-berry' : 'text-bark-500'}`}
+          >
+            {refused ? (
+              errorMessage(saveContact.error, 'That address can’t receive email.')
             ) : !draft.to ? (
-              'JobBear found no address. Type one, and it’s kept for next time.'
+              ''
             ) : !ADDRESS.test(draft.to) ? (
               'That isn’t a complete address yet.'
             ) : draft.to === contact.address && contact.source ? (

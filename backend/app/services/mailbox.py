@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
 from app.integrations import gmail_send, mail_sending, outlook_send, smtp_send
+from app.integrations.mail_addresses import can_receive
 from app.integrations.mail_sending import (
     AccessLostError,
     Attachment,
@@ -58,7 +59,7 @@ from app.models import (
 from app.schemas.application import ApplicationRead
 from app.schemas.mailbox import DueFollowUp, SendEmailRequest
 from app.services.billing import has_email_access
-from app.services.contact import find_contact
+from app.services.contact import UndeliverableError, find_contact
 from app.services.follow_ups import follow_up_due
 from app.services.status_rules import set_followed_up
 
@@ -292,7 +293,7 @@ def due_follow_ups(db: Session, user_id: int, now: datetime) -> list[DueFollowUp
     return [
         DueFollowUp(
             application=ApplicationRead.model_validate(row),
-            contact=find_contact(row, now),
+            contact=find_contact(row),
             maybe_sent=latest[row.id].id if row.id in latest else None,
         )
         for row in applications
@@ -335,6 +336,8 @@ def send(
         raise NotDueError
     for latest in _latest(db, [application.id]):
         _ask_first(latest, now, confirmed=latest.id == email.after_email)
+    if not can_receive(email.to):
+        raise UndeliverableError(email.to)
     attachment = _resume(db, user.id, email.resume_id)
     message = (
         outlook_send.build_message(

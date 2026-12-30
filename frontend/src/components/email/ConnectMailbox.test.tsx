@@ -24,7 +24,7 @@ function show(page: React.ReactNode) {
             ? { state: 'pass' }
             : path === '/account'
               ? { email: 'sam@x.example', name: 'Sam Lee', created_at: '2026-12-01T09:00:00Z' }
-              : { address: 'ana@rd.example', source: 'SAVED', page: null, can_search: false },
+              : { address: 'ana@rd.example', source: 'SAVED', page: null },
     ),
   )
   client = new QueryClient()
@@ -112,13 +112,13 @@ it('says which mailbox a new one replaces, and keeps the draft', async () => {
 
 it('offers Yahoo only where it can be sent from', async () => {
   compose()
-  expect(await screen.findByRole('button', { name: /Yahoo/ })).toBeVisible()
+  expect(await screen.findByRole('radio', { name: /Yahoo/ })).toBeInTheDocument()
   cleanup()
   mailbox = { providers: ['gmail', 'outlook'], provider: null, email: null }
   compose()
-  expect(await screen.findByRole('button', { name: /Outlook\s*Connect it/ })).toBeVisible()
-  expect(screen.queryByRole('button', { name: /Yahoo/ })).toBeNull()
-  expect(screen.getByRole('button', { name: /iCloud\s*Opens your Mail app/ })).toBeVisible()
+  expect(await screen.findByRole('radio', { name: /Outlook\s*Not connected/ })).toBeInTheDocument()
+  expect(screen.queryByRole('radio', { name: /Yahoo/ })).toBeNull()
+  expect(screen.getByRole('radio', { name: /iCloud\s*Opens a draft/ })).toBeInTheDocument()
 })
 
 it('holds the other mailboxes back while one is logging in, and forgets an old error', async () => {
@@ -189,8 +189,7 @@ it('does not say which mailbox sent it when a retry went through another one', a
 
   mailbox = { ...mailbox, provider: 'icloud', email: 'sam@icloud.com' }
   await act(() => client.invalidateQueries())
-  await press('Change mailbox')
-  fireEvent.click(await screen.findByRole('button', { name: /iCloud/ }))
+  fireEvent.click(await screen.findByRole('radio', { name: /iCloud/ }))
   post.mockResolvedValueOnce({ state: 'SENT' })
   await press('Send')
   await press('Yes, send it')
@@ -207,9 +206,9 @@ it('calls an Outlook address the one you signed in with, which may not be the se
   vi.spyOn(api, 'post').mockResolvedValueOnce({ state: 'SENT' })
   compose()
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
-  expect(await screen.findByText('Outlook, signed in as a123@school.example')).toBeVisible()
+  expect(await screen.findByText('from Outlook, signed in as a123@school.example')).toBeVisible()
   await press('Send')
   await press('Yes, send it')
-  expect(await screen.findByText(/replies come to your Outlook inbox/)).toBeVisible()
-  expect(screen.queryByText(/a123@school\.example/)).toBeNull()
+  expect(await screen.findByText(/replies come to your own inbox/)).toBeVisible()
+  expect(screen.getByText('Outlook, signed in as a123@school.example')).toBeVisible()
 })

@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 
@@ -15,13 +15,7 @@ import {
   MAILBOX_NAMES,
   type PasswordProvider,
 } from '../lib/mailboxChoice'
-import type {
-  ApplicationContact,
-  DueFollowUp,
-  Mailbox,
-  MailProvider,
-  OutgoingEmail,
-} from '../types'
+import type { DueFollowUp, Mailbox, MailProvider, OutgoingEmail } from '../types'
 import { fromApiOrDemo } from './demoQuery'
 
 /** An API from before Outlook doesn't list the providers, for the minutes a deploy takes. */
@@ -98,15 +92,7 @@ export function useDisconnectMailbox() {
   })
 }
 
-export interface FollowUpRow extends DueFollowUp {
-  /** The company's website is being searched for an address. */
-  searching: boolean
-}
-
-/**
- * GET /follow-ups: the ones that are due. For each without an address, the company's website is
- * searched (POST /applications/{id}/contact/search) and its answer takes over.
- */
+/** GET /follow-ups: the ones that are due, with who to write to. */
 export function useFollowUps() {
   const query = useQuery({
     queryKey: queryKeys.followUps.all,
@@ -115,25 +101,12 @@ export function useFollowUps() {
       () => demoApi.dueFollowUps(),
     ),
   })
-  const due = query.data ?? []
-  const searches = useQueries({
-    queries: due.map(({ application, contact }) => ({
-      queryKey: [...queryKeys.applications.contact(application.id), 'search'],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        api.post<ApplicationContact>(`/applications/${application.id}/contact/search`, undefined, {
-          signal,
-        }),
-      enabled: contact.can_search,
-      retry: false,
-    })),
-  })
-  const rows: FollowUpRow[] = due.map((row, index) => ({
-    ...row,
-    // Only while there is none: an address saved since then beats an older search.
-    contact: (row.contact.can_search && searches[index]?.data) || row.contact,
-    searching: searches[index]?.isFetching ?? false,
-  }))
-  return { rows, isPending: query.isPending, error: query.error, refetch: query.refetch }
+  return {
+    rows: query.data ?? [],
+    isPending: query.isPending,
+    error: query.error,
+    refetch: query.refetch,
+  }
 }
 
 export type SendOutcome =

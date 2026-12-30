@@ -337,6 +337,7 @@ export const sampleFiledEmails: Record<number, ApplicationEmail[]> = {
   1: [
     {
       id: 9,
+      message_id: '<filed-9@northwind.example>',
       sender: 'Northwind Talent <talent@northwind.example>',
       subject: 'Your technical screen with Northwind',
       snippet:
@@ -346,6 +347,7 @@ export const sampleFiledEmails: Record<number, ApplicationEmail[]> = {
     },
     {
       id: 8,
+      message_id: '<filed-8@northwind.example>',
       sender: 'Northwind Talent <talent@northwind.example>',
       subject: 'Next steps for your application',
       snippet:

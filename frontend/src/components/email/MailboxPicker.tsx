@@ -28,60 +28,67 @@ export function MailboxMark({ id, size = 20 }: { id: MailboxId; size?: number })
   )
 }
 
-/** The first step of an email: whose mailbox it goes out from. One press, and it's remembered. */
+/**
+ * Whose mailbox an email goes out from. Every option stays on screen with the chosen one lit, so
+ * nobody has to wonder why it says Gmail or where to change it.
+ */
 export default function MailboxPicker({
-  current,
+  value,
   connected,
   offered,
+  disabled,
   onPick,
 }: {
-  current: MailboxId | undefined
+  value: MailboxId | undefined
   /** The one JobBear sends from by itself. */
   connected: MailboxId | undefined
   /** The ones that could be connected to do that. */
   offered: readonly MailboxId[]
+  disabled: boolean
   onPick: (id: MailboxId) => void
 }) {
-  const question = useId()
-  const details: Record<MailboxId, string> = {
-    gmail: 'Opens a ready draft',
-    icloud: 'Opens your Mail app',
-    outlook: 'Opens a ready draft',
-    yahoo: 'Opens your mail app',
-    other: 'Opens your mail app',
-  }
+  const name = useId()
   // Yahoo's own page can't open a draft, so without sending it is the same as Other.
-  const shown = MAILBOXES.filter((id) => id !== 'yahoo' || offered.includes(id) || connected === id)
+  const shown = MAILBOXES.filter(
+    (id) => id !== 'yahoo' || offered.includes(id) || connected === id || value === id,
+  )
   return (
-    <div role="group" aria-labelledby={question}>
-      <p id={question} className="font-medium">
-        Which mailbox do you want to write from?
-      </p>
+    <fieldset disabled={disabled}>
+      <legend className="label">Send from</legend>
       <div
-        className={`mt-3 grid grid-cols-2 gap-3 ${shown.length > 4 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}
+        className={`mt-2 grid grid-cols-2 gap-2 ${shown.length > 4 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}
       >
         {shown.map((id) => (
-          <button
+          <label
             key={id}
-            type="button"
-            autoFocus={id === (current ?? MAILBOXES[0])}
-            onClick={() => onPick(id)}
-            className="flex min-w-0 flex-col items-start gap-3 rounded-control border border-birch-300 bg-white p-4 text-left transition-colors duration-200 hover:border-bark-400 hover:bg-honey-50"
+            className="choice min-w-0 items-center gap-2.5 px-3 py-2.5 has-disabled:cursor-wait"
           >
-            <MailboxMark id={id} size={28} />
-            <span className="min-w-0">
-              <span className="block font-semibold">{MAILBOX_NAMES[id]}</span>
-              <span className="mt-0.5 block text-sm wrap-anywhere text-bark-500">
-                {id === connected
-                  ? 'Sends from JobBear'
-                  : offered.includes(id)
-                    ? 'Connect it to send from here'
-                    : details[id]}
-              </span>
+            <input
+              type="radio"
+              name={name}
+              className="sr-only"
+              checked={value === id}
+              onChange={() => onPick(id)}
+            />
+            <span className="shrink-0">
+              <MailboxMark id={id} size={22} />
             </span>
-          </button>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{MAILBOX_NAMES[id]}</span>
+              {id === connected ? (
+                <span className="flex items-center gap-1 text-xs font-medium text-pine-700">
+                  <Icon name="check" size={12} className="shrink-0" />
+                  Connected
+                </span>
+              ) : (
+                <span className="block text-xs text-bark-500">
+                  {offered.includes(id) ? 'Not connected' : 'Opens a draft'}
+                </span>
+              )}
+            </span>
+          </label>
         ))}
       </div>
-    </div>
+    </fieldset>
   )
 }

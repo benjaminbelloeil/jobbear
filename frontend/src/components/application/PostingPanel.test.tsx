@@ -98,15 +98,6 @@ describe('PostingPanel', () => {
     await waitFor(() => expect(sent).toEqual({ posting_text: 'Build APIs' }))
   })
 
-  it('looks on the company’s site, and says so when it isn’t there', async () => {
-    mockFetch({
-      'POST /applications/1/posting/find': { status: 404, body: { detail: 'Not found there.' } },
-    })
-    renderWithProviders(<PostingPanel app={makeApplication(LINKEDIN)} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Look on the company’s site' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Not found there.')
-  })
-
   it('links to where the description was found', () => {
     const url = 'https://apply.workable.com/acme/j/A1/'
     renderWithProviders(

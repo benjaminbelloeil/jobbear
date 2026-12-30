@@ -173,7 +173,7 @@ export interface TokenResponse {
 /** One of an application's emails. Its text comes from GET /emails/{id}/body. */
 export type ApplicationEmail = Pick<
   Email,
-  'id' | 'sender' | 'subject' | 'snippet' | 'received_at' | 'classification'
+  'id' | 'message_id' | 'sender' | 'subject' | 'snippet' | 'received_at' | 'classification'
 >
 
 export interface Email {
@@ -463,8 +463,6 @@ export interface ApplicationContact {
   source: 'EMAIL' | 'SAVED' | 'POSTING' | 'WEBSITE' | null
   /** The page of the company's website that has it. */
   page: string | null
-  /** No address yet, but there is a website to search. */
-  can_search: boolean
 }
 
 export type MailProvider = 'gmail' | 'outlook' | 'icloud' | 'yahoo'

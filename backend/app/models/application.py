@@ -56,7 +56,7 @@ class Application(Base):
     # The job description, as pasted. deferred: long, and only the detail page shows it.
     posting_text: Mapped[str | None] = mapped_column(Text, deferred=True)
     posting_saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Where the text was found, when JobBear looked for it (services.postings.find_and_save).
+    # Where the text was found, when JobBear looked for it (services.postings.find_missing).
     # NULL = pasted, or read from job_url.
     posting_source_url: Mapped[str | None] = mapped_column(String(1000))
     # Times services.postings.find_missing looked for the text. At its limit when the user removed

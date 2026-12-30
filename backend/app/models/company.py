@@ -26,8 +26,8 @@ class Company(Base):
     # user (then contact_page is NULL).
     contact_email: Mapped[str | None] = mapped_column(String(320))
     contact_page: Mapped[str | None] = mapped_column(String(1000))
-    # When their website was last searched, found or not: one without an address isn't asked again
-    # every time the page opens.
+    # Not used anymore: when JobBear last searched their website. Dropping a column breaks the old
+    # server while a deploy is replacing it, so that waits for a later release.
     contact_searched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

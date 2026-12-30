@@ -28,6 +28,7 @@ from app.schemas.mailbox import (
     SendEmailResult,
 )
 from app.services import mailbox
+from app.services.contact import UndeliverableError
 from app.services.ownership import get_owned
 from app.services.rate_limit import RateLimiter
 
@@ -186,6 +187,7 @@ def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
             "(still_sending, maybe_sent, already_sent) and email_id."
         },
         413: {"description": "The resume is too big for this provider."},
+        422: {"description": "Not a valid email, or its domain takes none."},
         429: {"description": "Too many emails in the last 24 hours."},
         502: {"description": "The provider refused or couldn't be reached (not_sent)."},
     },
@@ -225,6 +227,8 @@ def send_email(
         raise HTTPException(404, "That application doesn't exist anymore.") from e
     except mailbox.ResumeNotFoundError as e:
         raise HTTPException(404, "That resume doesn't exist anymore.") from e
+    except UndeliverableError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, e.message) from e
     except mailbox.DailyLimitError as e:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,

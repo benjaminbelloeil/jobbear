@@ -1,6 +1,6 @@
 import { type FormEvent, useId, useState } from 'react'
 
-import { useFindPosting, useUpdateApplication } from '../../hooks/useMutations'
+import { useUpdateApplication } from '../../hooks/useMutations'
 import { usePostingLookup } from '../../hooks/usePostingLookup'
 import { errorMessage } from '../../lib/apiErrors'
 import { LIMITS, postingProblem } from '../../lib/applicationForm'
@@ -19,7 +19,6 @@ const savedOn = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 export default function PostingPanel({ app }: { app: Application }) {
   const update = useUpdateApplication(app.id)
   const lookup = usePostingLookup()
-  const find = useFindPosting(app.id)
   const link = app.job_url && canReadPosting(app.job_url) ? app.job_url : null
   const id = useId()
   const saved = app.posting_text ?? ''
@@ -184,30 +183,12 @@ export default function PostingPanel({ app }: { app: Application }) {
                 <Icon name="paste" size={16} />
                 {update.isPending ? 'Saving…' : 'Paste the job page'}
               </button>
-              {!link && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!find.isPending) find.mutate()
-                  }}
-                  aria-busy={find.isPending || undefined}
-                  className="btn-soft"
-                >
-                  <Icon name="search" size={16} />
-                  {find.isPending ? 'Looking…' : 'Look on the company’s site'}
-                </button>
-              )}
             </div>
           }
         >
           {lookup.error && (
             <p role="alert" className="mb-2 font-medium text-berry">
               {errorMessage(lookup.error, 'The posting didn’t load. Paste it instead.')}
-            </p>
-          )}
-          {find.error && (
-            <p role="alert" className="mb-2 font-medium text-berry">
-              {errorMessage(find.error, 'The search didn’t work. Paste the job page instead.')}
             </p>
           )}
           {link

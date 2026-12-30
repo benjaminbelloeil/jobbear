@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -6,7 +6,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
-from app.api.postings import check_lookup_limit
 from app.models.application import Application
 from app.models.company import Company
 from app.models.email import Email
@@ -27,19 +26,14 @@ from app.schemas.application import (
 )
 from app.schemas.email import ApplicationEmailRead, LinkRead
 from app.services import application_links, mailbox, status_rules
-from app.services.contact import find_contact, save_contact, search_website
+from app.services.contact import UndeliverableError, find_contact, save_contact
 from app.services.follow_ups import WAITING_STEPS, needs_the_user
 from app.services.ownership import get_owned
-from app.services.postings import find_and_save, forget_posting
-from app.services.rate_limit import RateLimiter
+from app.services.postings import forget_posting
 from app.services.resumes import default_resume_id
 from app.services.status_rules import InvalidTransitionError, default_next_action
 
 router = APIRouter(prefix="/applications", tags=["applications"])
-
-# More than anyone needs; keeps one account from using JobBear to crawl websites.
-CONTACT_SEARCHES_PER_HOUR = 60
-_contact_searches = RateLimiter(timedelta(hours=1))
 
 
 def _check_resume(db: DbSession, resume_id: int | None, user_id: int) -> None:
@@ -201,27 +195,6 @@ def get_contact(application_id: int, db: DbSession, user: CurrentUser) -> Contac
     return find_contact(db_application)
 
 
-@router.post(
-    "/{application_id}/contact/search",
-    response_model=ContactRead,
-    responses={429: {"description": "Too many searches in the last hour."}},
-)
-def search_contact(application_id: int, db: DbSession, user: CurrentUser) -> ContactRead:
-    """Look for an address on the company's website and keep it. Takes some seconds."""
-    db_application = get_owned(db, Application, application_id, user.id)
-    if db_application is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Application with id '{application_id}' not found.",
-        )
-    if not _contact_searches.allow(str(user.id), CONTACT_SEARCHES_PER_HOUR, datetime.now(UTC)):
-        raise HTTPException(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "That's a lot of searches in one hour. Type the address, or try again later.",
-        )
-    return search_website(db, db_application)
-
-
 @router.patch("/{application_id}/contact", response_model=ContactRead)
 def update_contact(
     application_id: int, payload: ContactUpdate, db: DbSession, user: CurrentUser
@@ -233,7 +206,10 @@ def update_contact(
             status_code=404,
             detail=f"Application with id '{application_id}' not found.",
         )
-    return save_contact(db, db_application, payload.address)
+    try:
+        return save_contact(db, db_application, payload.address)
+    except UndeliverableError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, e.message) from e
 
 
 @router.post("/{application_id}/followed-up", response_model=ApplicationDetail)
@@ -295,36 +271,6 @@ def remove_link(application_id: int, link_id: int, db: DbSession, user: CurrentU
     db_application = get_owned(db, Application, application_id, user.id)
     if db_application is None or not application_links.remove_link(db, db_application, link_id):
         raise HTTPException(status_code=404, detail="That link is already gone.")
-
-
-@router.post(
-    "/{application_id}/posting/find",
-    response_model=ApplicationDetail,
-    responses={
-        404: {"description": "No such application, or the job wasn't found."},
-        429: {"description": "Too many lookups in the last hour."},
-    },
-)
-def find_posting(application_id: int, db: DbSession, user: CurrentUser) -> ApplicationDetail:
-    """Look for the job description on the company's own job board and save it."""
-    db_application = get_owned(db, Application, application_id, user.id)
-    if db_application is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Application with id '{application_id}' not found.",
-        )
-    if not db_application.posting_text:  # never replace what the user already has
-        check_lookup_limit(user.id)
-        if not find_and_save(db_application, datetime.now(UTC)):
-            hint = "" if db_application.location else "Add the job's location and try again, or c"
-            raise HTTPException(
-                status_code=404,
-                detail="JobBear couldn't find this exact job on the company's own job board. "
-                f"{hint or 'C'}opy the page and paste it here.",
-            )
-        db.commit()
-        db.refresh(db_application)
-    return ApplicationDetail.model_validate(db_application)
 
 
 @router.patch("/{application_id}", response_model=ApplicationDetail)
