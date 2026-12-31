@@ -156,7 +156,9 @@ export function useSaveContact(id: number) {
  */
 export function useNoContact({ id, company_id }: Application) {
   const queryClient = useQueryClient()
-  return useMutation<ApplicationContact, Error, boolean>({
+  const companyOf = () =>
+    queryClient.getQueryData<Application>(queryKeys.applications.detail(id))?.company_id
+  return useMutation<ApplicationContact, Error, boolean, number>({
     mutationFn: apiOrDemo(
       (none: boolean) =>
         none
@@ -164,21 +166,25 @@ export function useNoContact({ id, company_id }: Application) {
           : api.delete<ApplicationContact>(`/applications/${id}/contact/none`),
       (none: boolean) => demoApi.setNoContact(id, none),
     ),
-    onSuccess: async (saved, none) => {
+    onMutate: () => companyOf() ?? company_id,
+    onSuccess: async (saved, none, savedFor) => {
       const contact = queryKeys.applications.contact(id)
       await queryClient.cancelQueries({ queryKey: contact })
-      queryClient.setQueryData(contact, saved)
+      // As in useSaveContact: the application may have moved to another company meanwhile.
+      const sameCompany = (companyOf() ?? savedFor) === savedFor
+      if (sameCompany) queryClient.setQueryData(contact, saved)
       // Its next step may have been to follow up.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.applications.all,
-        predicate: ({ queryKey }) => queryKey[2] !== id || queryKey[3] !== contact[3],
+        predicate: ({ queryKey }) =>
+          queryKey[2] !== id || queryKey[3] !== contact[3] || !sameCompany,
       })
       void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
       // On the follow-ups page the row stays, with its undo, until the next visit.
       await queryClient.cancelQueries({ queryKey: queryKeys.followUps.all })
       queryClient.setQueryData<DueFollowUp[]>(queryKeys.followUps.all, (rows) =>
         rows?.map((row) =>
-          row.application.company_id === company_id
+          row.application.company_id === savedFor
             ? { ...row, contact: { ...row.contact, none_exists: none } }
             : row,
         ),

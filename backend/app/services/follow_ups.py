@@ -18,8 +18,11 @@ from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
 WAITING_STEPS = (NextAction.WAITING, NextAction.FOLLOW_UP)
 
 # Not when the user said that the company has no address (services.contact.set_no_contact).
-SOMEBODY_TO_WRITE_TO = Application.company_id.not_in(
-    select(Company.id).where(Company.no_contact_email)
+SOMEBODY_TO_WRITE_TO = ~(
+    select(Company.id)
+    .where(Company.id == Application.company_id, Company.no_contact_email)
+    .correlate(Application)
+    .exists()
 )
 
 # Only while there is no answer, and unless the user picked another next step.

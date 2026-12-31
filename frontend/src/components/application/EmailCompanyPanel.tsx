@@ -181,6 +181,8 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
     )
   }
   const to = useRef<HTMLInputElement>(null)
+  // Read after a save, when the text may have changed since the click.
+  const edited = useRef(false)
   const mailbox = useMailbox().data
   const billing = useBilling().data
   const locked = emailIsOff(billing) ? billing : undefined
@@ -370,7 +372,7 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
                 app={app}
                 onNone={() => {
                   // What they wrote stays, for a contact form or an address found later.
-                  if (typed.subject === undefined && typed.body === undefined) onClose()
+                  if (!edited.current) onClose()
                   else focusIfLost(() => to.current)
                 }}
               />
@@ -386,7 +388,10 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             id={`${id}-subject`}
             maxLength={300}
             value={draft.subject}
-            onChange={(event) => setTyped({ ...typed, subject: event.target.value })}
+            onChange={(event) => {
+              edited.current = true
+              setTyped({ ...typed, subject: event.target.value })
+            }}
             className={`${PLAIN} py-3 font-medium`}
           />
         </div>
@@ -400,7 +405,10 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
             minRows={6}
             maxLength={MAX_MESSAGE}
             value={draft.body}
-            onChange={(event) => setTyped({ ...typed, body: event.target.value })}
+            onChange={(event) => {
+              edited.current = true
+              setTyped({ ...typed, body: event.target.value })
+            }}
             className={`${PLAIN} block py-4 leading-relaxed`}
           />
         </div>

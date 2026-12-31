@@ -1,4 +1,4 @@
-"""remember that a company has no address to write to
+"""remember that a company has no address to write to, and the follow-up before each email
 
 Revision ID: a3f9d1c5e726
 Revises: e8a3c7d9f524
@@ -22,7 +22,9 @@ def upgrade() -> None:
         "companies",
         sa.Column("no_contact_email", sa.Boolean(), server_default=sa.false(), nullable=False),
     )
+    op.add_column("sent_emails", sa.Column("followed_up_before", sa.DateTime(timezone=True)))
 
 
 def downgrade() -> None:
+    op.drop_column("sent_emails", "followed_up_before")
     op.drop_column("companies", "no_contact_email")

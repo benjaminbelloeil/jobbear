@@ -245,6 +245,26 @@ def test_removing_an_email_keeps_a_later_follow_up(
     assert application.followed_up_at == later
 
 
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_removing_every_email_goes_back_to_what_they_sent_themselves(
+    client: TestClient, db_session: Session, application: Application, newest_first: bool
+) -> None:
+    by_hand = SENT_AT - timedelta(days=9)
+    first = add_sent(db_session, application, followed_up_before=by_hand)
+    second = add_sent(
+        db_session,
+        application,
+        created_at=SENT_AT + timedelta(days=1),
+        followed_up_before=first.created_at,
+    )
+    application.followed_up_at = second.created_at
+    db_session.commit()
+    for row in (second, first) if newest_first else (first, second):
+        assert client.delete(f"/sent-emails/{row.id}").status_code == 204
+    db_session.expire_all()
+    assert application.followed_up_at == by_hand
+
+
 def test_only_your_own_and_only_finished_ones_can_be_removed(
     client: TestClient, db_session: Session, application: Application, other_user: User
 ) -> None:

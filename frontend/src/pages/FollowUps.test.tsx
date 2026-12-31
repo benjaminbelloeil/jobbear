@@ -441,7 +441,8 @@ it('starts the next visit without the companies that have no email', async () =>
   await press(/They have no email/)
   await screen.findByRole('button', { name: 'Undo' })
   cleanup()
-  expect(client.getQueryData(queryKeys.followUps.all)).toHaveLength(1)
+  // Nimbus had no address, so its card had the button.
+  expect(client.getQueryData(queryKeys.followUps.all)).toMatchObject([{ application: { id: 1 } }])
   expect(client.getQueryState(queryKeys.followUps.all)?.isInvalidated).toBe(true)
 })
 

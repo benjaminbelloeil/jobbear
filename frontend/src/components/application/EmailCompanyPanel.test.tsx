@@ -593,6 +593,18 @@ it('keeps what you wrote when you then say they have no email', async () => {
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveFocus())
 })
 
+it('keeps what you write while that is being saved', async () => {
+  let save: (answer: unknown) => void = () => {}
+  vi.spyOn(api, 'post').mockReturnValue(new Promise((resolve) => (save = resolve)))
+  show(null)
+  fireEvent.click(await screen.findByRole('button', { name: 'They have no email' }))
+  fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'My own words' } })
+  save({ address: null, source: null, page: null, none_exists: true })
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Saving…' })).toBeNull())
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveFocus())
+  expect(screen.getByLabelText('Message')).toHaveValue('My own words')
+})
+
 it('doesn’t offer it while you clear a known address to type another', async () => {
   show('ana@rd.example')
   await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
