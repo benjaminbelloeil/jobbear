@@ -174,7 +174,30 @@ export interface TokenResponse {
 export type ApplicationEmail = Pick<
   Email,
   'id' | 'message_id' | 'sender' | 'subject' | 'snippet' | 'received_at' | 'classification'
->
+> & {
+  /** The mailbox it was forwarded from, when that is known: the original is there. */
+  forwarded_from?: 'gmail' | 'outlook' | null
+}
+
+/** GET /sent-emails: an email sent from JobBear, and the first answer to it that JobBear got. */
+export interface SentEmail {
+  id: number
+  application_id: number
+  company: string
+  position: string
+  to: string
+  subject: string
+  sent_at: string
+  /** False: the provider never answered, so it may not have gone out. */
+  sure: boolean
+  /** Without an application, the reply waits in the Inbox. */
+  reply: {
+    email_id: number
+    application_id: number | null
+    sender: string
+    received_at: string
+  } | null
+}
 
 export interface Email {
   id: number

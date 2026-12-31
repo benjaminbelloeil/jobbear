@@ -58,6 +58,8 @@ class ApplicationEmailRead(BaseModel):
     id: int
     # The email's own ID, the same in the user's mailbox: opens the original, attachments included.
     message_id: str
+    # The mailbox it was forwarded from, when that is known: the original is there.
+    forwarded_from: Literal["gmail", "outlook"] | None
     sender: str
     subject: str
     snippet: str | None

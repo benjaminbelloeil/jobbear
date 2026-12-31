@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 
 import DeleteApplication from '../components/application/DeleteApplication'
 import EditDetailsForm from '../components/application/EditDetailsForm'
@@ -21,6 +21,7 @@ import StatusBadge from '../components/StatusBadge'
 import { NEXT_ACTION_LABELS, SOURCE_LABELS } from '../components/statusStyles'
 import { ApiError } from '../api/client'
 import { ApplicationNotFound } from '../components/states/empties'
+import SentEmails from '../components/email/SentEmails'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { ApplicationDetailSkeleton } from '../components/states/skeletons'
@@ -29,12 +30,20 @@ import {
   useApplicationEmails,
   useApplicationEvents,
 } from '../hooks/useApplications'
+import { useSentEmails } from '../hooks/useMailbox'
 import { useResumes } from '../hooks/useResumes'
 import { currentEvent, NEEDS_YOU } from '../lib/statusRules'
 import type { Application } from '../types'
 
 const plainDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 const localDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+
+const goToEmail = (id: number | null) =>
+  requestAnimationFrame(() => {
+    const row = document.getElementById(`email-${id}`)
+    row?.scrollIntoView?.({ block: 'center' })
+    row?.focus({ preventScroll: true })
+  })
 
 export default function ApplicationDetail() {
   const id = Number(useParams().id)
@@ -73,15 +82,18 @@ function Detail({ app }: { app: Application }) {
   // The history loads separately; the page shows as soon as the application is here.
   const events = useApplicationEvents(app.id)
   const emails = useApplicationEmails(app.id)
-  const [openEmail, setOpenEmail] = useState<number | null>(null)
+  const sent = useSentEmails(app.id)
+  // A link to one email, such as "Read the reply" on the follow-ups page.
+  const linked = Number(useSearchParams()[0].get('email')) || null
+  const [openEmail, setOpenEmail] = useState(linked)
   const showEmail = (emailId: number) => {
     setOpenEmail(emailId)
-    requestAnimationFrame(() => {
-      const row = document.getElementById(`email-${emailId}`)
-      row?.scrollIntoView({ block: 'center' })
-      row?.focus({ preventScroll: true })
-    })
+    goToEmail(emailId)
   }
+  const linkedIsHere = emails.data?.some(({ id }) => id === linked) ?? false
+  useEffect(() => {
+    if (linkedIsHere) goToEmail(linked)
+  }, [linked, linkedIsHere])
   // The email that put the application where it is now, so "Prepare for OA" leads to the test.
   const askedBy = currentEvent(events.data ?? [])?.email_id
   const stepEmail =
@@ -193,6 +205,12 @@ function Detail({ app }: { app: Application }) {
           )}
 
           <EmailCompanyPanel key={`write-${app.id}`} app={app} />
+
+          {sent.data && sent.data.length > 0 && (
+            <Panel title="Emails you sent" icon="send">
+              <SentEmails emails={sent.data} onOpenReply={showEmail} />
+            </Panel>
+          )}
 
           <EmailsPanel
             emails={emails.data ?? []}

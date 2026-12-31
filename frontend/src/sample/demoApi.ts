@@ -59,6 +59,7 @@ import type {
   Forwarding,
   Account,
   ApplicationLink,
+  SentEmail,
 } from '../types'
 import { APPLICATION_SOURCES, APPLICATION_STATUSES } from '../types'
 import {
@@ -72,6 +73,7 @@ import {
   sampleEmails,
   sampleEvents,
   sampleFiledEmails,
+  sampleSentEmails,
   sampleFunnel,
   samplePostings,
   sampleProfile,
@@ -201,6 +203,7 @@ const db = {
   })),
   events: [...sampleEvents],
   emails: [...sampleEmails],
+  sentEmails: [...sampleSentEmails],
   companies: uniqueCompanies(sampleApplications),
   forwardingAddress: 'u-k7m2xq9prt4h@in.jobbear.org',
   // A hosted account on its second pass, 6 days from the end: close enough that turning
@@ -752,6 +755,28 @@ export const demoApi = {
     return db.applications
       .filter((app) => isNudge(app) && needsTheUser(app))
       .map((app) => ({ application: app, contact: demoApi.contact(app.id), maybe_sent: null }))
+  },
+
+  sentEmails(applicationId: number | null): SentEmail[] {
+    return db.sentEmails.filter(
+      (sent) => applicationId === null || sent.application_id === applicationId,
+    )
+  },
+
+  sendEmail(id: number, { to, subject }: { to: string; subject: string }): void {
+    const { company, position } = demoApi.followedUp(id)
+    const sent: SentEmail = {
+      id: Math.max(...db.sentEmails.map((row) => row.id)) + 1,
+      application_id: id,
+      company: company?.name ?? 'Unknown company',
+      position,
+      to,
+      subject,
+      sent_at: nowIso(),
+      sure: true,
+      reply: null,
+    }
+    db.sentEmails = [sent, ...db.sentEmails]
   },
 
   /** Same rules as status_rules.set_followed_up, on the demo's own calendar week. */

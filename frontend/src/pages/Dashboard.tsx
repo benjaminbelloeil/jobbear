@@ -12,6 +12,7 @@ import GoingQuietList from '../components/GoingQuietList'
 import Icon from '../components/Icon'
 import InsightList from '../components/InsightList'
 import MetricStrip from '../components/MetricStrip'
+import SentEmails from '../components/email/SentEmails'
 import NeedsYouList from '../components/NeedsYouList'
 import Panel from '../components/Panel'
 import Tabs, { TabPanel } from '../components/Tabs'
@@ -21,7 +22,7 @@ import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { DashboardSkeleton } from '../components/states/skeletons'
 import { useAccount } from '../hooks/useAccount'
-import { useMailbox } from '../hooks/useMailbox'
+import { useMailbox, useSentEmails } from '../hooks/useMailbox'
 import { useComingUp, useGoingQuiet, useInsights, useNeedsYou } from '../hooks/useDashboard'
 import { useReviewQueue } from '../hooks/useReviewQueue'
 import { useSourceStats, useStatsSummary, useWeeklyStats } from '../hooks/useStats'
@@ -113,6 +114,7 @@ export default function Dashboard() {
   const reviewQueue = useReviewQueue()
   const needsYou = useNeedsYou()
   const mailbox = useMailbox()
+  const sent = useSentEmails().data ?? []
   const goingQuiet = useGoingQuiet()
   const upcoming = useComingUp()
   const hidden = needsYou.count - needsYou.items.length
@@ -360,6 +362,30 @@ export default function Dashboard() {
             {/* Always here, and moved with CSS only: under another parent React would build it
                 again, and whoever is on its link with the keyboard would lose their place. */}
             {spot && comingUpPanel}
+            {sent.length > 0 && (
+              <Panel
+                title="Emails you sent"
+                description={`${sent.filter(({ reply }) => reply).length} of ${sent.length} answered.`}
+                icon="send"
+                className="dash-in panel-hover xl:col-span-12"
+                style={order(8)}
+                actions={
+                  <Link
+                    to="/follow-ups#sent"
+                    className="group inline-flex items-center gap-1 rounded-control text-sm font-medium text-bark-500 transition-colors hover:text-bark"
+                  >
+                    See all
+                    <Icon
+                      name="arrowRight"
+                      size={14}
+                      className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                    />
+                  </Link>
+                }
+              >
+                <SentEmails emails={sent.slice(0, 3)} />
+              </Panel>
+            )}
             {spot === 'instead' && (
               <p className="flex items-start gap-2 text-sm text-bark-500 xl:col-span-12">
                 <Icon name="hourglass" size={16} className="mt-0.5 shrink-0" />
