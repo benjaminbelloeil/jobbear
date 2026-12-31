@@ -53,13 +53,6 @@ it('leads to the reply, also one still in the Inbox', () => {
   )
 })
 
-it('opens the reply in place on the application’s own page', () => {
-  const onOpenReply = vi.fn()
-  renderWithProviders(<SentEmails emails={[{ ...waiting, reply }]} onOpenReply={onOpenReply} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Read the reply' }))
-  expect(onOpenReply).toHaveBeenCalledWith(9)
-})
-
 it('removes one only after you say yes', async () => {
   const remove = vi.spyOn(api, 'delete').mockResolvedValue(undefined)
   const onRemoved = vi.fn()

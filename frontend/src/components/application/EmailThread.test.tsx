@@ -1,8 +1,8 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 
 import { mockFetch, renderWithProviders } from '../../test/utils'
-import type { ApplicationEmail } from '../../types'
-import EmailsPanel from './EmailsPanel'
+import type { ApplicationEmail, SentEmail } from '../../types'
+import EmailThread from './EmailThread'
 
 const email: ApplicationEmail = {
   id: 7,
@@ -18,7 +18,14 @@ const show = (open: number | null, changes: Partial<ApplicationEmail> = {}) => {
   mockFetch({ 'GET /emails/7/body': { body: { body_text: 'We are happy to offer you the job.' } } })
   const onOpen = vi.fn()
   renderWithProviders(
-    <EmailsPanel emails={[{ ...email, ...changes }]} failed={false} open={open} onOpen={onOpen} />,
+    <EmailThread
+      received={[{ ...email, ...changes }]}
+      sent={[]}
+      failed={false}
+      open={open}
+      onOpen={onOpen}
+      onShow={vi.fn()}
+    />,
   )
   return onOpen
 }
@@ -69,4 +76,61 @@ it('names only the mailbox that has the original, when that is known', () => {
   expect(screen.getByRole('button', { name: 'Find it in Outlook' })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /Gmail/ })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Yahoo' })).toBeNull()
+})
+
+const mine: SentEmail = {
+  id: 7, // The same number as the received one: they are counted apart.
+  application_id: 4,
+  company: 'Acme',
+  position: 'Engineer',
+  to: 'ana@acme.example',
+  subject: 'Following up',
+  sent_at: '2026-12-01T10:00:00Z',
+  sure: true,
+  reply: null,
+}
+
+const thread = (sent: SentEmail[], failed = false) => {
+  const onShow = vi.fn()
+  renderWithProviders(
+    <EmailThread
+      received={failed ? [] : [email]}
+      sent={sent}
+      failed={failed}
+      open={null}
+      onOpen={vi.fn()}
+      onShow={onShow}
+    />,
+  )
+  return onShow
+}
+
+it('puts both sides in one list, newest first', () => {
+  thread([{ ...mine, id: 8, subject: 'Thank you', sent_at: '2026-12-04T10:00:00Z' }, mine])
+  const rows = screen.getAllByRole('listitem')
+  expect(rows).toHaveLength(3)
+  expect(within(rows[0]!).getByText('Thank you')).toBeInTheDocument()
+  expect(within(rows[1]!).getByText('Your offer')).toBeInTheDocument()
+  expect(within(rows[2]!).getByText('Following up')).toBeInTheDocument()
+  expect(within(rows[2]!).getByText('No reply yet')).toBeInTheDocument()
+})
+
+it('goes to the reply in the same list, or to the page that has it', () => {
+  const reply = { email_id: 7, application_id: 4, sender: 'Ana', received_at: email.received_at }
+  const onShow = thread([
+    { ...mine, reply },
+    { ...mine, id: 8, reply: { ...reply, application_id: null } },
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Read the reply' }))
+  expect(onShow).toHaveBeenCalledWith(7)
+  expect(screen.getByRole('link', { name: 'Read the reply from Acme' })).toHaveAttribute(
+    'href',
+    '/inbox',
+  )
+})
+
+it('still lists what you sent when theirs don’t load', () => {
+  thread([mine], true)
+  expect(screen.getByText(/Couldn’t load the emails they sent you/)).toBeInTheDocument()
+  expect(screen.getByText('Following up')).toBeInTheDocument()
 })

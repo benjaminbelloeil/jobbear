@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -73,4 +73,26 @@ it('keeps the keyboard on its link when the dates arrive and the card moves', as
   // It took the place of the empty "Going quiet" card.
   expect(screen.queryByRole('heading', { name: 'Going quiet' })).not.toBeInTheDocument()
   expect(link).toHaveFocus()
+})
+
+it('says so in the dark card when the quiet applications don’t load', async () => {
+  vi.spyOn(api, 'get').mockImplementation((path) => {
+    if (path === '/stats/summary') return Promise.resolve(makeSummary())
+    if (path === '/applications') return Promise.reject(new Error('down'))
+    return new Promise(() => {})
+  })
+  render(
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+  const card = within(await screen.findByRole('region', { name: 'Going quiet' }))
+  // The short version for dark cards, not the pale error panel, which can't be read there.
+  expect(await card.findByRole('alert')).toHaveTextContent(
+    'Your quiet applications didn’t load. Try again',
+  )
 })

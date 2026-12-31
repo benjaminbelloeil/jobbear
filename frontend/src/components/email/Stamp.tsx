@@ -36,8 +36,8 @@ export default function Stamp({
         <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="absolute inset-0 h-full w-full">
           <mask id={mask}>
             <rect width={WIDTH} height={HEIGHT} fill="white" />
-            {TEETH.map(([x, y]) => (
-              <circle key={`${x} ${y}`} cx={x} cy={y} r="2.2" fill="black" />
+            {TEETH.map(([x, y], tooth) => (
+              <circle key={tooth} cx={x} cy={y} r="2.2" fill="black" />
             ))}
           </mask>
           <rect width={WIDTH} height={HEIGHT} mask={`url(#${mask})`} className="fill-honey" />
