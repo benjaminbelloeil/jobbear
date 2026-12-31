@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 
 import { useAccount } from '../../hooks/useAccount'
 import { useApplicationContact } from '../../hooks/useApplications'
@@ -34,9 +34,9 @@ import ConnectMailbox from '../email/ConnectMailbox'
 import MailboxPicker from '../email/MailboxPicker'
 import MissingAddress from '../email/MissingAddress'
 import SentReceipt, { type Sent } from '../email/SentReceipt'
+import Stamp from '../email/Stamp'
 import Select from '../form/Select'
 import Icon from '../Icon'
-import Panel from '../Panel'
 
 /** Where "Write email" links go: the application page with this panel already open. */
 const WRITE = '#write'
@@ -57,8 +57,19 @@ const ROW_LABEL = 'w-16 shrink-0 text-sm text-bark-500'
 const PLAIN =
   'w-full min-w-0 bg-transparent text-sm text-bark placeholder:text-bark-500 focus:outline-hidden'
 
-/** Write to the company from here, and send it from your own mailbox. */
-export default function EmailCompanyPanel({ app }: { app: Application }) {
+/** Everything by email with the company: write to them from your own mailbox, and what was said. */
+export default function EmailCompanyPanel({
+  app,
+  wrote = false,
+  children,
+}: {
+  app: Application
+  /** You sent them an email from here before. */
+  wrote?: boolean
+  /** The emails so far, under the button to write the next one. */
+  children?: ReactNode
+}) {
+  const title = useId()
   const asked = useLocation().hash === WRITE
   const [writing, setWriting] = useState(asked)
   // Also when the address changes to #write later, such as with the Back button.
@@ -81,39 +92,59 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
     requestAnimationFrame(() => writeButton.current?.focus())
   }
 
+  const name = app.company?.name ?? 'the company'
+
   return (
     <div ref={panel} className="scroll-mt-24">
-      <Panel
-        title={`Email ${app.company?.name ?? 'the company'}`}
-        icon="send"
-        description={
-          writing
-            ? undefined
-            : noEmail
-              ? 'You said they have no email, so JobBear doesn’t remind you to follow up.'
-              : missing
-                ? 'JobBear doesn’t know their address yet.'
-                : 'From your own mailbox, so replies come to you.'
-        }
-        actions={
-          writing ? (
+      <section aria-labelledby={title} className="panel p-5 sm:p-6">
+        {/* The front of an envelope: who it is to, and a stamp that is postmarked once you wrote. */}
+        <div className="mb-5 flex items-start justify-between gap-8 sm:gap-14">
+          <div className="min-w-0">
+            <h2 id={title} className="text-lg font-bold tracking-tight wrap-anywhere">
+              {writing ? `Email ${name}` : `Emails with ${name}`}
+            </h2>
+            {!writing && (
+              <>
+                <p className="mt-0.5 max-w-[52ch] text-sm text-bark-500">
+                  {noEmail
+                    ? 'You said they have no email, so JobBear doesn’t remind you to follow up.'
+                    : missing
+                      ? 'JobBear doesn’t know their address yet.'
+                      : 'Sent from your own mailbox, so replies come to you.'}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-2">
+                  <button
+                    ref={writeButton}
+                    type="button"
+                    onClick={() => setWriting(true)}
+                    className={noEmail ? 'btn-soft' : 'btn-primary'}
+                  >
+                    <Icon name="pencil" size={15} />
+                    Write email
+                  </button>
+                  <Link to="/follow-ups" className="group btn-ghost max-sm:-ml-4">
+                    All follow-ups
+                    <Icon
+                      name="arrowRight"
+                      size={14}
+                      className="transition-transform duration-200 ease-arrive group-hover:translate-x-0.5"
+                    />
+                  </Link>
+                </div>
+              </>
+            )}
+          </div>
+          {writing ? (
             <button type="button" onClick={close} aria-label="Close" className="btn-ghost">
               <Icon name="x" size={18} />
             </button>
           ) : (
-            <button
-              ref={writeButton}
-              type="button"
-              onClick={() => setWriting(true)}
-              className={noEmail ? 'btn-soft' : 'btn-primary'}
-            >
-              <Icon name="pencil" size={15} />
-              Write email
-            </button>
-          )
-        }
-        className={writing || noEmail || missing ? '' : '[&>div]:mb-0'}
-      >
+            <Stamp
+              state={wrote ? 'sent' : noEmail ? 'off' : 'on'}
+              className="max-sm:origin-top-right max-sm:scale-75 sm:mr-1"
+            />
+          )}
+        </div>
         {writing ? (
           <Compose app={app} onClose={close} />
         ) : missing ? (
@@ -143,7 +174,8 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
             </>
           )
         )}
-      </Panel>
+        {children && <div className="mt-5 empty:hidden">{children}</div>}
+      </section>
     </div>
   )
 }

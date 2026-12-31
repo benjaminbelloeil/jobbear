@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { useCopy } from '../../hooks/useCopy'
+import { focusIfLost } from '../../lib/focus'
 import { MAILBOX_NAMES } from '../../lib/mailboxChoice'
 import { bySubject, INBOXES, onApple, originalEmail } from '../../lib/originalEmail'
-import type { ApplicationEmail } from '../../types'
+import type { ApplicationEmail, SentEmail } from '../../types'
 import { MailboxMark } from '../email/MailboxPicker'
+import { ReadReply, SentState } from '../email/SentEmails'
+import { useRemoval } from '../email/useRemoval'
 import Icon from '../Icon'
 import { EmailText } from '../inbox/WholeEmail'
-import Panel from '../Panel'
 import { CLASSIFICATION_LABELS } from '../statusStyles'
 
 const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
@@ -19,47 +21,135 @@ function parts(sender: string) {
   return name ? { name, address } : { name: address || sender, address: '' }
 }
 
-interface EmailsPanelProps {
-  /** Newest first. */
-  emails: ApplicationEmail[]
+interface EmailThreadProps {
+  /** What the company wrote, newest first. */
+  received: ApplicationEmail[]
+  /** What you wrote from here, newest first. */
+  sent: SentEmail[]
+  /** What the company wrote didn't load. */
   failed: boolean
   /** The email being read, by id. The page can open one from the history or the next step. */
   open: number | null
   onOpen: (id: number | null) => void
+  /** Opens a received email and goes to it. */
+  onShow: (id: number) => void
 }
 
-/** What the company wrote about one application. Nothing is shown when there is nothing. */
-export default function EmailsPanel({ emails, failed, open, onOpen }: EmailsPanelProps) {
-  if (emails.length === 0 && !failed) return null
+/** Both sides of the conversation about one application, newest first. */
+export default function EmailThread({
+  received,
+  sent,
+  failed,
+  open,
+  onOpen,
+  onShow,
+}: EmailThreadProps) {
+  const list = useRef<HTMLUListElement>(null)
+  const thread = [
+    ...received.map((email) => ({
+      at: Date.parse(email.received_at),
+      key: `in-${email.id}`,
+      email,
+    })),
+    ...sent.map((mine) => ({ at: Date.parse(mine.sent_at), key: `out-${mine.id}`, mine })),
+  ].sort((a, b) => b.at - a.at)
+  if (thread.length === 0 && !failed) return null
   return (
-    <Panel
-      title="Emails"
-      icon="inbox"
-      description={
-        failed
-          ? undefined
-          : `${emails.length === 1 ? 'One email' : `${emails.length} emails`} about this application`
-      }
-    >
-      {failed ? (
-        <p className="text-sm text-bark-700">Couldn’t load the emails. Reload to try again.</p>
-      ) : (
-        <ul className="divide-y divide-birch-200 overflow-hidden rounded-control border border-birch-300 bg-white">
-          {emails.map((email) => (
-            <Row
-              key={email.id}
-              email={email}
-              isOpen={email.id === open}
-              onToggle={() => onOpen(email.id === open ? null : email.id)}
-            />
-          ))}
+    <>
+      {failed && (
+        <p className="mb-3 text-sm text-bark-700">
+          Couldn’t load the emails they sent you. Reload to try again.
+        </p>
+      )}
+      {thread.length > 0 && (
+        <ul
+          ref={list}
+          tabIndex={-1}
+          aria-label="Emails, newest first"
+          className="overflow-hidden rounded-control border border-birch-300 bg-white outline-hidden"
+        >
+          {thread.map((item) =>
+            'mine' in item ? (
+              <Sent
+                key={item.key}
+                email={item.mine}
+                onShow={onShow}
+                // With the last one gone, the list is too.
+                onRemoved={() => focusIfLost(() => list.current ?? document.getElementById('main'))}
+              />
+            ) : (
+              <Received
+                key={item.key}
+                email={item.email}
+                isOpen={item.email.id === open}
+                onToggle={() => onOpen(item.email.id === open ? null : item.email.id)}
+              />
+            ),
+          )}
         </ul>
       )}
-    </Panel>
+    </>
   )
 }
 
-function Row({
+/** A thread from one sender down to the next. */
+const ROW =
+  'relative not-last:after:absolute not-last:after:top-15 not-last:after:-bottom-3 not-last:after:left-9 not-last:after:w-px not-last:after:bg-birch-300'
+
+/** One you wrote. Its text stays in your own mailbox, so there is nothing to open here. */
+function Sent({
+  email,
+  onShow,
+  onRemoved,
+}: {
+  email: SentEmail
+  onShow: (id: number) => void
+  onRemoved: () => void
+}) {
+  const { reply } = email
+  const removal = useRemoval(email, onRemoved)
+  return (
+    <li className={`${ROW} p-4`}>
+      <div className="flex items-start gap-3.5">
+        <span
+          aria-hidden
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-honey text-bark"
+        >
+          <Icon name="send" size={17} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0 truncate text-sm" title={email.to}>
+              <span className="font-semibold">You</span>{' '}
+              <span className="text-bark-500">to {email.to}</span>
+            </p>
+            <time dateTime={email.sent_at} className="shrink-0 text-xs text-bark-500">
+              {day.format(new Date(email.sent_at))}
+            </time>
+          </div>
+          <p className="mt-0.5 font-medium wrap-anywhere">{email.subject}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <SentState email={email} />
+            {reply &&
+              (reply.application_id === email.application_id ? (
+                <button type="button" onClick={() => onShow(reply.email_id)} className="btn-soft">
+                  Read the reply
+                </button>
+              ) : (
+                <ReadReply reply={reply} company={email.company} />
+              ))}
+          </div>
+        </div>
+        {/* As wide as the arrow on the others, so the dates line up. */}
+        {removal.button('-mx-2.5 -my-1.5 w-9 shrink-0')}
+      </div>
+      {/* Over the line to the next email. */}
+      <div className="relative z-1">{removal.confirm}</div>
+    </li>
+  )
+}
+
+function Received({
   email,
   isOpen,
   onToggle,
@@ -75,7 +165,7 @@ function Row({
       ? CLASSIFICATION_LABELS[email.classification]
       : undefined
   return (
-    <li>
+    <li className={ROW}>
       <button
         id={`email-${email.id}`}
         type="button"

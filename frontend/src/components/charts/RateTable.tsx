@@ -1,8 +1,13 @@
+import Icon, { type IconName } from '../Icon'
+
 export interface RateRow {
   id: string | number
   label: string
   /** Optional second line under the label, e.g. "Too few to compare yet". */
   hint?: string
+  icon?: IconName
+  /** Clearly ahead of the others. Say so in the hint too: colour alone isn't enough. */
+  best?: boolean
   applications: number
   /** 0–1 */
   response_rate: number
@@ -62,12 +67,28 @@ export default function RateTable({ rows, labelHeader, ariaLabel }: RateTablePro
         </thead>
         <tbody className="divide-y divide-birch-200/80">
           {rows.map((row, index) => (
-            <tr key={row.id} className="transition-colors duration-150 hover:bg-white">
+            <tr
+              key={row.id}
+              className={`transition-colors duration-150 ${row.best ? 'bg-honey-50' : 'hover:bg-white'}`}
+            >
               <th scope="row" className="rounded-l-control py-3.5 pl-2 text-left font-medium">
-                {row.label}
-                {row.hint && (
-                  <span className="mt-0.5 block text-xs font-normal text-bark-500">{row.hint}</span>
-                )}
+                <span className="flex items-center gap-3">
+                  {row.icon && (
+                    <span className="icon-tile hidden @lg:grid">
+                      <Icon name={row.icon} size={17} />
+                    </span>
+                  )}
+                  <span>
+                    {row.label}
+                    {row.hint && (
+                      <span
+                        className={`mt-0.5 block text-xs ${row.best ? 'font-semibold text-honey-800' : 'font-normal text-bark-500'}`}
+                      >
+                        {row.hint}
+                      </span>
+                    )}
+                  </span>
+                </span>
               </th>
               <td className="py-3.5 text-right text-bark-500 tabular-nums">{row.applications}</td>
               <td className="py-3.5 pl-4 @lg:pl-6">

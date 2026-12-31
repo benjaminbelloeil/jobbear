@@ -30,6 +30,21 @@ export default function Skeleton({ className = '', style }: SkeletonProps) {
   )
 }
 
+/** Bark colours, for skeletons on a dark card. */
+export function DarkSkeletonColors({ children }: { children: ReactNode }) {
+  const reduce = usePrefersReducedMotion()
+  return (
+    <SkeletonTheme
+      baseColor="#3A2C24"
+      highlightColor="#4A3A30"
+      duration={1.4}
+      enableAnimation={!reduce}
+    >
+      {children}
+    </SkeletonTheme>
+  )
+}
+
 /** Birch colours for every skeleton below it; the shimmer stops for reduced motion. */
 export function SkeletonColors({ children }: { children: ReactNode }) {
   const reduce = usePrefersReducedMotion()

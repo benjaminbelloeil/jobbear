@@ -204,6 +204,10 @@ it('says so when your resumes don’t load, and lets you try again', async () =>
 
 it('stays closed until you want to write', () => {
   show('ana@rd.example', {}, '')
+  expect(screen.getByRole('link', { name: 'All follow-ups' })).toHaveAttribute(
+    'href',
+    '/follow-ups',
+  )
   expect(screen.queryByLabelText('Message')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Write email' }))
   expect(screen.getByLabelText('Message')).toBeInTheDocument()

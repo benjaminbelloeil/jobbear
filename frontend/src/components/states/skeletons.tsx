@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
-import { SkeletonTheme } from 'react-loading-skeleton'
 
-import Skeleton from '../Skeleton'
+import Skeleton, { DarkSkeletonColors } from '../Skeleton'
 
 /*
  * Loading shapes, one per page (and one per Settings tab). Each mirrors its page block for
@@ -71,9 +70,7 @@ function Panel({ className = '', children }: { className?: string; children?: Re
 function DarkPanel({ className = '', children }: { className?: string; children?: ReactNode }) {
   return (
     <div className={`overflow-hidden rounded-panel bg-bark p-6 sm:p-8 ${className}`}>
-      <SkeletonTheme baseColor="#3A2C24" highlightColor="#4A3A30">
-        {children}
-      </SkeletonTheme>
+      <DarkSkeletonColors>{children}</DarkSkeletonColors>
     </div>
   )
 }
@@ -182,14 +179,17 @@ export function DashboardSkeleton() {
             <ListRow end="w-24" />
           </div>
         </Panel>
-        <Panel className="xl:col-span-5 xl:h-[460px]">
-          <PanelHead />
+        <DarkPanel className="xl:col-span-5 xl:h-[460px]">
+          <div className="mb-5 space-y-2.5">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-3.5 w-56 max-w-full" />
+          </div>
           <div className="space-y-2">
             {Array.from({ length: 5 }, (_, i) => (
               <BarRow key={i} />
             ))}
           </div>
-        </Panel>
+        </DarkPanel>
       </div>
     </>
   )
@@ -482,6 +482,22 @@ export function ResumesSkeleton() {
           ))}
         </div>
       </Panel>
+    </>
+  )
+}
+
+/** The dark desk on top, then the emails to send. */
+export function FollowUpsSkeleton() {
+  return (
+    <>
+      <DarkPanel className="mb-6 sm:h-[176px]">
+        <Skeleton className="h-10 w-52" />
+        <Skeleton className="mt-3 h-5 w-96 max-w-full" />
+      </DarkPanel>
+      <div className="space-y-4">
+        <Skeleton className="h-28 rounded-panel" />
+        <Skeleton className="h-28 rounded-panel" />
+      </div>
     </>
   )
 }

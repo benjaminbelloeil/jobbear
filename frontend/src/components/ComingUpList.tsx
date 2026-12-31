@@ -3,6 +3,15 @@ import { Link } from 'react-router-dom'
 import { dayLabel, momentOf, timeLabel, titleOf } from '../lib/calendar'
 import type { CalendarItem } from '../types'
 
+/** The colour of the top of each date, the same as its kind of task in "Needs you". */
+const TOP: Record<CalendarItem['kind'], string> = {
+  INTERVIEW: 'bg-honey text-bark',
+  ASSESSMENT: 'bg-heather text-white',
+  DECISION: 'bg-pine text-white',
+  APPLICATION: 'bg-berry text-white',
+  FOLLOW_UP: 'bg-bark text-birch-50',
+}
+
 const month = new Intl.DateTimeFormat(undefined, { month: 'short' })
 
 /** The next dates on the calendar, soonest first. */
@@ -22,11 +31,15 @@ export default function ComingUpList({
             to={`/applications/${item.application_id}${item.kind === 'FOLLOW_UP' ? '#write' : ''}`}
             className="flex items-center gap-3.5 rounded-control px-2 py-2 transition-colors duration-150 hover:bg-white"
           >
-            <span aria-hidden className="w-10 shrink-0 text-center">
-              <span className="block text-xs font-semibold text-bark-500">
+            {/* A leaf torn off the calendar. */}
+            <span
+              aria-hidden
+              className="w-11 shrink-0 overflow-hidden rounded-lg border border-birch-300 bg-white text-center"
+            >
+              <span className={`block text-[0.6875rem] leading-4 font-semibold ${TOP[item.kind]}`}>
                 {month.format(momentOf(item))}
               </span>
-              <span className="block font-display text-xl leading-tight font-bold tabular-nums">
+              <span className="block font-display text-lg leading-6.5 font-bold tabular-nums">
                 {momentOf(item).getDate()}
               </span>
             </span>

@@ -62,3 +62,15 @@ export function compareRates<T extends Rated>(rows: T[]): Comparison<T> {
     ? { verdict: 'clear', best, worst: beaten }
     : { verdict: 'unclear', best, worst: weakest }
 }
+
+/**
+ * The one group that clearly beats every other group big enough to judge, if there is one.
+ * Stricter than `compareRates`, which only needs to beat one of them: "best" is a claim about all.
+ */
+export function clearWinner<T extends Rated>(rows: T[]): T | undefined {
+  const ready = rows.filter((row) => row.applications >= MIN_TO_COMPARE)
+  if (ready.length < 2) return undefined
+  return ready.find((row) =>
+    ready.every((other) => other === row || rangeOf(row).low > rangeOf(other).high),
+  )
+}

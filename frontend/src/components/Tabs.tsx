@@ -23,6 +23,7 @@ interface TabsProps<T extends string> {
  * and End move between tabs, as in any tab list; the honey underline slides to the
  * selected one. Scrolls sideways on narrow screens instead of wrapping. The line under it is a
  * shadow: a border the tabs overlap makes the bar one pixel too short, and it scrolls up and down.
+ * Its colour is a class: our colours come from tailwind.config.ts, so var(--color-…) is empty.
  */
 export default function Tabs<T extends string>({
   tabs,
@@ -59,7 +60,7 @@ export default function Tabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className={`-mx-4 no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden px-4 shadow-[inset_0_-1px_0_var(--color-birch-300)] sm:mx-0 sm:px-0 ${className}`}
+      className={`-mx-4 no-scrollbar flex gap-1 overflow-x-auto overflow-y-hidden px-4 shadow-[inset_0_-1px_0] shadow-birch-300 sm:mx-0 sm:px-0 ${className}`}
       style={style}
     >
       {tabs.map((tab, index) => {

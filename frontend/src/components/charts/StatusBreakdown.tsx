@@ -21,7 +21,7 @@ export default function StatusBreakdown({ items }: StatusBreakdownProps) {
     items.reduce((sum, item) => sum + item.count, 0),
   )
   return (
-    <div>
+    <div className="@container">
       <div aria-hidden className="mb-5 flex h-3.5 fill-in gap-0.5 overflow-hidden rounded-full">
         {items.map(({ status, count }) => (
           <span
@@ -36,7 +36,7 @@ export default function StatusBreakdown({ items }: StatusBreakdownProps) {
         ))}
       </div>
 
-      <ul className="space-y-1">
+      <ul className="grid gap-x-10 gap-y-1 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {items.map(({ status, count }, index) => {
           const meta = STATUS_META[status]
           return (

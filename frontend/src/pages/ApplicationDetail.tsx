@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import DeleteApplication from '../components/application/DeleteApplication'
 import EditDetailsForm from '../components/application/EditDetailsForm'
 import EmailCompanyPanel from '../components/application/EmailCompanyPanel'
-import EmailsPanel from '../components/application/EmailsPanel'
+import EmailThread from '../components/application/EmailThread'
 import FinishNotice from '../components/application/FinishNotice'
 import KeywordPanel from '../components/application/KeywordPanel'
 import LinksPanel from '../components/application/LinksPanel'
@@ -21,7 +21,6 @@ import StatusBadge from '../components/StatusBadge'
 import { NEXT_ACTION_LABELS, SOURCE_LABELS } from '../components/statusStyles'
 import { ApiError } from '../api/client'
 import { ApplicationNotFound } from '../components/states/empties'
-import SentEmails from '../components/email/SentEmails'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
 import { ApplicationDetailSkeleton } from '../components/states/skeletons'
@@ -204,20 +203,20 @@ function Detail({ app }: { app: Application }) {
             </Panel>
           )}
 
-          <EmailCompanyPanel key={`write-${app.id}`} app={app} />
-
-          {sent.data && sent.data.length > 0 && (
-            <Panel title="Emails you sent" icon="send">
-              <SentEmails emails={sent.data} onOpenReply={showEmail} removable />
-            </Panel>
-          )}
-
-          <EmailsPanel
-            emails={emails.data ?? []}
-            failed={emails.isError}
-            open={openEmail}
-            onOpen={setOpenEmail}
-          />
+          <EmailCompanyPanel
+            key={`write-${app.id}`}
+            app={app}
+            wrote={sent.data?.some(({ sure }) => sure)}
+          >
+            <EmailThread
+              received={emails.data ?? []}
+              sent={sent.data ?? []}
+              failed={emails.isError}
+              open={openEmail}
+              onOpen={setOpenEmail}
+              onShow={showEmail}
+            />
+          </EmailCompanyPanel>
 
           <PostingPanel key={`posting-${app.id}`} app={app} />
 
