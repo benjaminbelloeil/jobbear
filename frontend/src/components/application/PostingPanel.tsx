@@ -4,9 +4,11 @@ import { useUpdateApplication } from '../../hooks/useMutations'
 import { usePostingLookup } from '../../hooks/usePostingLookup'
 import { errorMessage } from '../../lib/apiErrors'
 import { LIMITS, postingProblem } from '../../lib/applicationForm'
+import { findPostingPrompt } from '../../lib/aiPrompts'
 import { isAboutJob, linkedInDescription } from '../../lib/copiedPosting'
 import { canReadPosting } from '../../lib/postingLink'
 import type { Application } from '../../types'
+import CopyPrompt from '../CopyPrompt'
 import EmptyState from '../EmptyState'
 import AutoTextarea from '../form/AutoTextarea'
 import Icon from '../Icon'
@@ -183,6 +185,7 @@ export default function PostingPanel({ app }: { app: Application }) {
                 <Icon name="paste" size={16} />
                 {update.isPending ? 'Saving…' : 'Paste the job page'}
               </button>
+              <CopyPrompt prompt={findPostingPrompt(app)} finds="the job description" />
             </div>
           }
         >

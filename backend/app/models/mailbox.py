@@ -66,5 +66,7 @@ class SentEmail(Base):
     fingerprint: Mapped[str] = mapped_column(String(64))
     to_address: Mapped[str] = mapped_column(String(320))
     subject: Mapped[str] = mapped_column(String(300))
+    # When the user had last written before this one, to go back to if they remove it.
+    followed_up_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     state: Mapped[str] = mapped_column(String(10), default=SendState.SENDING)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

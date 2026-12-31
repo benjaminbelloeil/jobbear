@@ -486,6 +486,8 @@ export interface ApplicationContact {
   source: 'EMAIL' | 'SAVED' | 'POSTING' | 'WEBSITE' | null
   /** The page of the company's website that has it. */
   page: string | null
+  /** You said they have no address, so no follow-up is due there. Missing: an API from before. */
+  none_exists?: boolean
 }
 
 export type MailProvider = 'gmail' | 'outlook' | 'icloud' | 'yahoo'

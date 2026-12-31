@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -26,6 +26,8 @@ class Company(Base):
     # user (then contact_page is NULL).
     contact_email: Mapped[str | None] = mapped_column(String(320))
     contact_page: Mapped[str | None] = mapped_column(String(1000))
+    # The user looked and there is no address, so JobBear doesn't remind them to follow up.
+    no_contact_email: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Not used anymore: when JobBear last searched their website. Dropping a column breaks the old
     # server while a deploy is replacing it, so that waits for a later release.
     contact_searched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

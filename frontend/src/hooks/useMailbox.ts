@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 
 import { api, ApiError } from '../api/client'
@@ -110,6 +110,23 @@ export function useDisconnectMailbox() {
 
 /** GET /follow-ups: the ones that are due, with who to write to. */
 export function useFollowUps() {
+  const queryClient = useQueryClient()
+  // Companies without an email stay on the page for their undo. The next visit starts without them.
+  useEffect(
+    () => () => {
+      const rows = queryClient.getQueryData<DueFollowUp[]>(queryKeys.followUps.all)
+      if (!rows?.some(({ contact }) => contact.none_exists)) return
+      queryClient.setQueryData<DueFollowUp[]>(
+        queryKeys.followUps.all,
+        rows.filter(({ contact }) => !contact.none_exists),
+      )
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.followUps.all,
+        refetchType: 'none',
+      })
+    },
+    [queryClient],
+  )
   const query = useQuery({
     queryKey: queryKeys.followUps.all,
     ...fromApiOrDemo(
@@ -137,6 +154,39 @@ export function useSentEmails(applicationId: number | null = null) {
         }),
       () => demoApi.sentEmails(applicationId),
     ),
+  })
+}
+
+/** DELETE /sent-emails/{id}: off your list. The one in your own mailbox stays. */
+export function useForgetSentEmail() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      if (isDemo()) return demoApi.forgetSentEmail(id)
+      try {
+        await api.delete(`/sent-emails/${id}`)
+      } catch (error) {
+        // Already removed in another tab: what the user asked for is done.
+        if (!hasStatus(error, 404)) throw error
+      }
+    },
+    // The reminder it had started goes back to where it was, so everything with reminders changes.
+    onSuccess: async (_, id) => {
+      // Read again on the next visit: here, the ones just sent and every undo stay on the page.
+      await queryClient.cancelQueries({ queryKey: queryKeys.followUps.all })
+      queryClient.setQueryData<DueFollowUp[]>(queryKeys.followUps.all, (rows) =>
+        rows?.map((row) => (row.maybe_sent === id ? { ...row, maybe_sent: null } : row)),
+      )
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.followUps.all,
+        refetchType: 'none',
+      })
+      await Promise.all(
+        [queryKeys.sentEmails.all, queryKeys.applications.all, queryKeys.calendar.all].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        ),
+      )
+    },
   })
 }
 

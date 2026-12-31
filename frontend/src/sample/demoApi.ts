@@ -324,6 +324,7 @@ const isNudge = (app: Application) =>
 
 function needsTheUser(app: Application): boolean {
   if (!isNudge(app)) return NEEDS_YOU.includes(app.next_action)
+  if (noContact.has(app.company_id)) return false
   const days = [app.last_activity_at, app.followed_up_at].flatMap((moment) =>
     moment ? [toDay(new Date(moment))] : [],
   )
@@ -338,6 +339,15 @@ let connectedMailboxes: ConnectedMailbox[] = [
 
 /** Addresses typed in the demo, by company. */
 const savedContacts = new Map<number, string>()
+/** Lumen Ledger, so the demo shows what to do without an address. */
+const noAddressYet = new Set([9])
+/** Companies you said have none. */
+const noContact = new Set<number>()
+/** What each email sent in the demo replaced, by its id, for when you remove it. */
+const beforeSent = new Map<
+  number,
+  { followedUpAt: string | null; day?: string; title?: string | null }
+>()
 /** Links added in the demo, by application id. */
 const addedLinks = new Map<number, ApplicationLink[]>()
 
@@ -388,17 +398,34 @@ export const demoApi = {
 
   /** Every sample company has a made-up address, on a domain that can't get email. */
   contact(id: number): ApplicationContact {
-    const domain = demoApi.application(id).company?.domain
-    const typed = savedContacts.get(demoApi.application(id).company_id)
+    const { company, company_id } = demoApi.application(id)
+    const domain = noAddressYet.has(company_id) ? null : company?.domain
+    const typed = savedContacts.get(company_id)
     return {
       address: typed ?? (domain ? `talent@${domain}` : null),
       source: typed ? 'SAVED' : domain ? 'EMAIL' : null,
       page: null,
+      none_exists: noContact.has(company_id),
     }
   },
 
   saveContact(id: number, address: string): ApplicationContact {
-    savedContacts.set(demoApi.application(id).company_id, address)
+    const { company_id } = demoApi.application(id)
+    savedContacts.set(company_id, address)
+    noContact.delete(company_id)
+    return demoApi.contact(id)
+  },
+
+  setNoContact(id: number, none: boolean): ApplicationContact {
+    const { company_id } = demoApi.application(id)
+    if (none) {
+      noContact.add(company_id)
+      db.applications = db.applications.map((app) =>
+        app.company_id === company_id && app.status === 'APPLIED' && app.next_action === 'FOLLOW_UP'
+          ? { ...app, next_action: 'WAITING' }
+          : app,
+      )
+    } else noContact.delete(company_id)
     return demoApi.contact(id)
   },
 
@@ -499,7 +526,9 @@ export const demoApi = {
     )
     const events = db.calendar.events.filter(
       (item) =>
-        item.kind !== 'ASSESSMENT' || !done.has(item.application_id) || item.day < SAMPLE_TODAY,
+        (item.kind !== 'ASSESSMENT' || !done.has(item.application_id) || item.day < SAMPLE_TODAY) &&
+        (item.kind !== 'FOLLOW_UP' ||
+          !noContact.has(demoApi.application(item.application_id).company_id)),
     )
     return { ...db.calendar, events: [...toFinish, ...events] }
   },
@@ -763,19 +792,52 @@ export const demoApi = {
     )
   },
 
+  /** Same rule as services/mailbox.forget_sent: the reminder goes back to where it was. */
+  forgetSentEmail(id: number): void {
+    const sent = db.sentEmails.find((row) => row.id === id)
+    const before = beforeSent.get(id)
+    if (sent && before) {
+      const app = db.applications.find((row) => row.id === sent.application_id)
+      if (app?.followed_up_at === sent.sent_at) {
+        db.applications = db.applications.map((row) =>
+          row.id === app.id ? { ...row, followed_up_at: before.followedUpAt } : row,
+        )
+        db.calendar.events = db.calendar.events.map((item) =>
+          item.application_id === app.id && item.kind === 'FOLLOW_UP' && before.day
+            ? { ...item, day: before.day, title: before.title ?? null }
+            : item,
+        )
+      }
+      for (const later of demoApi.sentEmails(sent.application_id))
+        if (beforeSent.get(later.id)?.followedUpAt === sent.sent_at)
+          beforeSent.set(later.id, before)
+      beforeSent.delete(id)
+    }
+    db.sentEmails = db.sentEmails.filter((sent) => sent.id !== id)
+  },
+
   sendEmail(id: number, { to, subject }: { to: string; subject: string }): void {
-    const { company, position } = demoApi.followedUp(id)
+    const reminder = db.calendar.events.find(
+      (item) => item.application_id === id && item.kind === 'FOLLOW_UP',
+    )
+    const before = {
+      followedUpAt: demoApi.application(id).followed_up_at,
+      day: reminder?.day,
+      title: reminder?.title,
+    }
+    const { company, position, followed_up_at } = demoApi.followedUp(id)
     const sent: SentEmail = {
-      id: Math.max(...db.sentEmails.map((row) => row.id)) + 1,
+      id: Math.max(0, ...db.sentEmails.map((row) => row.id)) + 1,
       application_id: id,
       company: company?.name ?? 'Unknown company',
       position,
       to,
       subject,
-      sent_at: nowIso(),
+      sent_at: followed_up_at ?? nowIso(),
       sure: true,
       reply: null,
     }
+    beforeSent.set(sent.id, before)
     db.sentEmails = [sent, ...db.sentEmails]
   },
 

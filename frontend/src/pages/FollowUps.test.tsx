@@ -325,3 +325,130 @@ it('points to the Sent folder when sending turned off after a lost answer', asyn
   expect(await screen.findByText(/may have gone out. Look in your Sent folder/)).toBeVisible()
   expect(screen.queryByText(/Send it again/)).not.toBeInTheDocument()
 })
+
+const copied = () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue()
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  return writeText
+}
+
+it('copies one prompt for every company without an address', async () => {
+  const writeText = copied()
+  show([due(1, 'Acme', null), due(2, 'Nimbus', null), due(3, 'Orchard', 'hr@orchard.example')])
+  await press(/^Copy AI prompt to find all 2 emails$/)
+  expect(await screen.findByText(/Paste it into ChatGPT, Claude/)).toBeInTheDocument()
+  const [prompt] = writeText.mock.calls[0]!
+  expect(prompt).toContain('Company: Acme')
+  expect(prompt).toContain('Company: Nimbus')
+  expect(prompt).not.toContain('Orchard')
+  vi.unstubAllGlobals()
+})
+
+it('a company without an email is left out, for all its applications, until you undo it', async () => {
+  const answer = (none_exists: boolean) => ({
+    address: null,
+    source: null,
+    page: null,
+    none_exists,
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue(answer(true))
+  const remove = vi.spyOn(api, 'delete').mockResolvedValue(answer(false))
+  const [one, two] = [due(1, 'Acme', null), due(2, 'Acme', null)]
+  const sameCompany = (row: typeof one) => ({
+    ...row,
+    application: { ...row.application, company_id: 1 },
+  })
+  show([sameCompany(one), sameCompany(two)])
+  fireEvent.click((await screen.findAllByRole('button', { name: 'They have no email' }))[0]!)
+
+  expect(await screen.findAllByText(/No email at Acme/)).toHaveLength(2)
+  expect(post).toHaveBeenCalledExactlyOnceWith('/applications/1/contact/none')
+  expect(screen.queryByLabelText('To')).toBeNull()
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Undo' })[1]!)
+  await waitFor(() => expect(screen.getAllByLabelText('To')).toHaveLength(2))
+  expect(remove).toHaveBeenCalledExactlyOnceWith('/applications/2/contact/none')
+})
+
+it('shows no send bar while there is nothing to send', async () => {
+  show([due(1, 'Acme', null)])
+  await screen.findByLabelText('To')
+  expect(screen.queryByText(/ready to send/)).toBeNull()
+  expect(screen.queryByText(/needs an address from you/)).toBeNull()
+})
+
+const SENT = {
+  id: 7,
+  application_id: 1,
+  company: 'Acme',
+  position: 'Engineer',
+  to: 'jobs@acme.example',
+  subject: 'Following up',
+  sent_at: '2026-12-10T10:00:00Z',
+  sure: true,
+  reply: null,
+}
+/** At a company of its own: the fixture gives every application the same one. */
+const elsewhere = due(2, 'Nimbus', null)
+elsewhere.application.company_id = 2
+const NONE = { address: null, source: null, page: null, none_exists: true }
+
+/** The same page, with one email in the list below. */
+function showWithSent(rows: unknown[]) {
+  const client = show(rows)
+  const others = vi.mocked(api.get).getMockImplementation()!
+  let sent = [SENT]
+  vi.spyOn(api, 'get').mockImplementation((path, options) =>
+    path === '/sent-emails' ? Promise.resolve(sent) : others(path, options),
+  )
+  vi.spyOn(api, 'delete').mockImplementation(() => {
+    sent = []
+    return Promise.resolve(undefined)
+  })
+  return client
+}
+const removeSent = async () => {
+  await press(/Remove the email to Acme/)
+  await press(/Yes, remove it/)
+  await waitFor(() => expect(screen.queryByText('Emails you sent')).toBeNull())
+}
+
+it('keeps the undo of a company without email when you remove a sent one', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue(NONE)
+  showWithSent([due(1, 'Acme', 'jobs@acme.example'), elsewhere])
+  await press(/They have no email/)
+  expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus())
+  await removeSent()
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+  expect(vi.mocked(api.get).mock.calls.filter(([path]) => path === '/follow-ups')).toHaveLength(1)
+})
+
+it('asks again before sending when you remove a sent email', async () => {
+  const post = vi.spyOn(api, 'post')
+  showWithSent([due(1, 'Acme', 'jobs@acme.example')])
+  await screen.findByRole('button', { name: /Remove the email to Acme/ })
+  await press(/^Send 1 email$/)
+  expect(screen.getByRole('button', { name: /Yes, send/ })).toBeInTheDocument()
+  await removeSent()
+  expect(screen.queryByRole('button', { name: /Yes, send/ })).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+})
+
+it('starts the next visit without the companies that have no email', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue(NONE)
+  const client = show([due(1, 'Acme', 'jobs@acme.example'), elsewhere])
+  await press(/They have no email/)
+  await screen.findByRole('button', { name: 'Undo' })
+  cleanup()
+  // Nimbus had no address, so its card had the button.
+  expect(client.getQueryData(queryKeys.followUps.all)).toMatchObject([{ application: { id: 1 } }])
+  expect(client.getQueryState(queryKeys.followUps.all)?.isInvalidated).toBe(true)
+})
+
+it('keeps the email open while you clear its address to type another', async () => {
+  show([due(1, 'Acme', 'jobs@acme.example')])
+  fireEvent.change(await screen.findByLabelText('To'), { target: { value: '' } })
+  expect(screen.getByText(/wanted to check in/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'They have no email' })).toBeNull()
+})
