@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 
 import { useEmailBody } from '../../hooks/useReviewQueue'
+import { readableEmail } from '../../lib/readableEmail'
 import type { Email } from '../../types'
 
 /**
@@ -30,7 +31,7 @@ export function EmailText({ email }: { email: Pick<Email, 'id' | 'subject' | 'sn
       tabIndex={0}
       className="max-h-96 overflow-y-auto rounded-control bg-birch px-4 py-3 wrap-anywhere whitespace-pre-wrap"
     >
-      {body.data.body_text ?? email.snippet ?? 'This email has no text.'}
+      {readableEmail(body.data.body_text ?? email.snippet ?? '') || 'This email has no text.'}
     </div>
   )
 }

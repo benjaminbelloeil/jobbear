@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 
 import { RouteLoading } from '../components/LoadingScreen'
+import { DashboardSkeleton } from '../components/states/skeletons'
 import { useOnboarding } from '../hooks/usePreferences'
 
 /**
@@ -15,7 +16,10 @@ import { useOnboarding } from '../hooks/usePreferences'
  */
 export default function OnboardingGate({ children }: { children: ReactNode }) {
   const onboarding = useOnboarding()
-  if (onboarding.isPending) return <RouteLoading />
+  // The router's name for the page the tab opened on. Only there is the full-page loading screen
+  // already up; coming from another page, it would cover the whole app again.
+  const firstPage = useLocation().key === 'default'
+  if (onboarding.isPending) return firstPage ? <RouteLoading /> : <DashboardSkeleton />
   if (onboarding.data && onboarding.data.completed_at === null) {
     return <Navigate to="/welcome" replace />
   }

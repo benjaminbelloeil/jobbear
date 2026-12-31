@@ -78,6 +78,14 @@ def read_invites(files: list[str]) -> list[Invite]:
     return invites[:MAX_EVENTS_PER_FILE]
 
 
+def _forwarded_from(message_id: str) -> str | None:
+    """The mailbox that made this forward, by the ID it gave it."""
+    domain = message_id.strip().rstrip(">").rpartition("@")[2].lower()
+    if domain.endswith(".outlook.com"):
+        return "outlook"
+    return "gmail" if domain == "mail.gmail.com" else None
+
+
 def _exists(db: Session, user_id: int, message_id: str) -> bool:
     stmt = select(Email.id).where(Email.user_id == user_id, Email.message_id == message_id)
     return db.scalar(stmt) is not None
@@ -123,6 +131,7 @@ def store_inbound_email(db: Session, payload: InboundEmail, user_id: int) -> Ema
     email = Email(
         user_id=user_id,
         message_id=payload.message_id,
+        forwarded_from=_forwarded_from(payload.message_id) if forwarded else None,
         sender=sender[:500],
         subject=subject[:1000],
         reply_to=reply_to[:500] if reply_to else None,

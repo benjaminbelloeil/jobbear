@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { useCopy } from '../../hooks/useCopy'
 import { MAILBOX_NAMES } from '../../lib/mailboxChoice'
-import { INBOXES, onApple, originalEmail } from '../../lib/originalEmail'
+import { bySubject, INBOXES, onApple, originalEmail } from '../../lib/originalEmail'
 import type { ApplicationEmail } from '../../types'
 import { MailboxMark } from '../email/MailboxPicker'
 import Icon from '../Icon'
@@ -133,17 +133,25 @@ function Row({
 }
 
 const SEARCHED = ['outlook', 'icloud', 'yahoo'] as const
+type Searched = (typeof SEARCHED)[number]
 
-/** The way to the original, in the user's own mailbox: JobBear keeps no attachments. */
+/**
+ * The way to the original, in the user's own mailbox: JobBear keeps no attachments. A forward
+ * says which mailbox that is, so only that one shows.
+ */
 function Original({ email }: { email: ApplicationEmail }) {
-  const { copied, copy } = useCopy()
+  const { copy } = useCopy()
+  const [found, setFound] = useState<{ box: Searched; copied: boolean }>()
+  const from = email.forwarded_from
   const links = originalEmail(email.message_id, email.subject)
-  const [search, setSearch] = useState<{ box: (typeof SEARCHED)[number]; ready: boolean }>()
+  const searched = from ? SEARCHED.filter((id) => id === from) : SEARCHED
+  // iCloud and Yahoo take plain words.
+  const wordsFor = (box: Searched) => (box === 'outlook' ? bySubject(email.subject) : email.subject)
   return (
     <div className="mt-5 border-t border-birch-200 pt-4">
       <p className="text-sm text-bark-700">Open the original to see its attachments.</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
-        {links.gmail && (
+        {links.gmail && from !== 'outlook' && (
           <a
             href={links.gmail}
             target="_blank"
@@ -155,49 +163,54 @@ function Original({ email }: { email: ApplicationEmail }) {
             Gmail
           </a>
         )}
-        {links.appleMail && onApple() && (
+        {links.appleMail && !from && onApple() && (
           <a href={links.appleMail} aria-label="Open in Apple Mail" className="btn-soft">
             <Icon name="mail" size={16} />
             Apple Mail
           </a>
         )}
-        {SEARCHED.map((id) => (
-          <a
+        {searched.map((id) => (
+          <button
             key={id}
-            href={INBOXES[id]}
-            aria-label={`Open in ${MAILBOX_NAMES[id]} (opens in a new tab)`}
-            target="_blank"
-            rel="noopener noreferrer"
+            type="button"
+            aria-expanded={found?.box === id}
             onClick={() => {
-              void copy('subject', email.subject).then((ready) => setSearch({ box: id, ready }))
+              if (found?.box === id) return setFound(undefined)
+              void copy('search', wordsFor(id)).then((copied) => setFound({ box: id, copied }))
             }}
-            className="btn-soft"
+            className="btn-soft aria-expanded:border-honey-600 aria-expanded:bg-honey-50"
           >
             <MailboxMark id={id} size={16} />
-            {MAILBOX_NAMES[id]}
-          </a>
-        ))}
-        {email.subject && (
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => {
-              setSearch(undefined)
-              void copy('subject', email.subject)
-            }}
-          >
-            <Icon name={copied ? 'check' : 'note'} size={15} />
-            {copied ? 'Copied' : 'Copy subject'}
+            {from ? `Find it in ${MAILBOX_NAMES[id]}` : MAILBOX_NAMES[id]}
           </button>
+        ))}
+      </div>
+      <div role="status">
+        {found && (
+          <div className="mt-3 view-in rounded-control border border-honey/50 bg-honey-50/70 p-3.5">
+            <p className="text-sm font-medium">
+              {wordsFor(found.box)
+                ? `${found.copied ? 'Copied. Paste this' : 'Copy this, then paste it'} in ${MAILBOX_NAMES[found.box]}’s search box:`
+                : `This email has no subject. Search ${MAILBOX_NAMES[found.box]} for its sender.`}
+            </p>
+            {wordsFor(found.box) && (
+              <p className="mt-2 rounded-control bg-white px-3 py-2 text-sm wrap-anywhere text-bark-700 select-all">
+                {wordsFor(found.box)}
+              </p>
+            )}
+            <a
+              href={INBOXES[found.box]}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-primary mt-3"
+            >
+              Open {MAILBOX_NAMES[found.box]}
+              <Icon name="external" size={15} />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </div>
         )}
       </div>
-      <p role="status" className="mt-2.5 text-sm text-bark-500 empty:hidden">
-        {search
-          ? `${MAILBOX_NAMES[search.box]} can’t open one email from a link. ${search.ready && email.subject ? 'The subject is copied: paste it in the search there.' : 'Search there for the subject.'}`
-          : copied
-            ? 'Subject copied.'
-            : ''}
-      </p>
     </div>
   )
 }

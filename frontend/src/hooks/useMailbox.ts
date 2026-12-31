@@ -15,7 +15,14 @@ import {
   MAILBOX_NAMES,
   type PasswordProvider,
 } from '../lib/mailboxChoice'
-import type { ConnectedMailbox, DueFollowUp, Mailbox, MailProvider, OutgoingEmail } from '../types'
+import type {
+  ConnectedMailbox,
+  DueFollowUp,
+  Mailbox,
+  MailProvider,
+  OutgoingEmail,
+  SentEmail,
+} from '../types'
 import { fromApiOrDemo } from './demoQuery'
 
 /** An API from before several mailboxes names only one, for the minutes a deploy takes. */
@@ -118,6 +125,21 @@ export function useFollowUps() {
   }
 }
 
+/** GET /sent-emails: what you sent from here, newest first, and whether it was answered. */
+export function useSentEmails(applicationId: number | null = null) {
+  return useQuery({
+    queryKey: queryKeys.sentEmails.of(applicationId),
+    ...fromApiOrDemo(
+      (signal) =>
+        api.get<SentEmail[]>('/sent-emails', {
+          query: applicationId === null ? undefined : { application_id: applicationId },
+          signal,
+        }),
+      () => demoApi.sentEmails(applicationId),
+    ),
+  })
+}
+
 export type SendOutcome =
   /** `earlier`: a version from before an edit went out, and this one didn't. */
   | { state: 'earlier' | 'not_due' }
@@ -201,6 +223,7 @@ export function useSendEmail() {
       keys.current.delete(applicationId)
       void queryClient.invalidateQueries({ queryKey: queryKeys.applications.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sentEmails.all })
       // Read again on the next visit: here, the ones just sent stay on the page.
       void queryClient.invalidateQueries({
         queryKey: queryKeys.followUps.all,
@@ -208,7 +231,7 @@ export function useSendEmail() {
       })
     }
     if (isDemo()) {
-      demoApi.followedUp(applicationId)
+      demoApi.sendEmail(applicationId, draft)
       settled()
       return { state: 'sent', unsureFrom: false }
     }

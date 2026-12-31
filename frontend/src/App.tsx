@@ -48,7 +48,14 @@ function Crash(): never {
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
+    queries: {
+      staleTime: 30_000,
+      // Keep what a page showed for as long as the tab is open. Coming back shows it at once, and
+      // it still refreshes behind. Logging out clears it.
+      gcTime: Infinity,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
   },
 })
 

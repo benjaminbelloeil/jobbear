@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, StringConstraints
@@ -51,6 +52,29 @@ class DueFollowUp(BaseModel):
     # An earlier try got no answer from the provider: look in the Sent folder before sending again.
     # The id of that email, for after_email.
     maybe_sent: int | None
+
+
+class ReplyRead(BaseModel):
+    email_id: int
+    # None: it waits in the Inbox, not linked to an application yet.
+    application_id: int | None
+    sender: str
+    received_at: datetime
+
+
+class SentEmailRead(BaseModel):
+    """An email sent from JobBear, and the first answer to it that JobBear got."""
+
+    id: int
+    application_id: int
+    company: str
+    position: str
+    to: str
+    subject: str
+    sent_at: datetime
+    # False: the provider never answered, so it may not have gone out.
+    sure: bool
+    reply: ReplyRead | None
 
 
 class SendFrom(BaseModel):

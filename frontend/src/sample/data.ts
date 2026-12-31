@@ -11,6 +11,7 @@ import type {
   Email,
   ApplicationEmail,
   ApplicationLink,
+  SentEmail,
   StatusEvent,
   WeeklyStats,
 } from '../types'
@@ -357,6 +358,37 @@ export const sampleFiledEmails: Record<number, ApplicationEmail[]> = {
     },
   ],
 }
+
+/** Emails sent from here: one that was answered, one still waiting. */
+export const sampleSentEmails: SentEmail[] = [
+  {
+    id: 2,
+    application_id: 11,
+    company: 'Granite Cloud',
+    position: 'Site Reliability Intern',
+    to: 'talent@granite.example',
+    subject: 'Following up: Site Reliability Intern application',
+    sent_at: '2026-10-02T10:40:00Z',
+    sure: true,
+    reply: null,
+  },
+  {
+    id: 1,
+    application_id: 1,
+    company: 'Northwind Labs',
+    position: 'Backend Engineer Intern',
+    to: 'talent@northwind.example',
+    subject: 'Following up: Backend Engineer Intern application',
+    sent_at: '2026-09-28T09:10:00Z',
+    sure: true,
+    reply: {
+      email_id: 9,
+      application_id: 1,
+      sender: 'Northwind Talent <talent@northwind.example>',
+      received_at: '2026-09-30T14:20:00Z',
+    },
+  },
+]
 
 // --- Resume versions, saved postings and keyword match (that last one has no backend yet)
 
