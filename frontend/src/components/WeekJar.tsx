@@ -1,12 +1,11 @@
+import { goalProgress } from '../lib/goals'
 import type { WeeklyStats } from '../types'
 import HoneyJar from './HoneyJar'
 
 /** This week against the goal, and how the weeks before it went. */
 export default function WeekJar({ weeks, goal }: WeeklyStats) {
-  const done = weeks.at(-1)?.applications ?? 0
+  const { thisWeek: done, finished, met, best } = goalProgress(weeks, goal)
   const left = Math.max(0, goal - done)
-  const met = weeks.filter(({ applications }) => applications >= goal).length
-  const best = Math.max(0, ...weeks.map(({ applications }) => applications))
   return (
     <>
       <h2 className="text-lg font-bold tracking-tight">This week’s jar</h2>
@@ -26,12 +25,14 @@ export default function WeekJar({ weeks, goal }: WeeklyStats) {
         <div>
           <dt className="text-birch-300">Goal met</dt>
           <dd className="mt-0.5 font-semibold tabular-nums">
-            {met} of {weeks.length} weeks
+            {finished > 0
+              ? `${met} of ${finished} ${finished === 1 ? 'week' : 'weeks'}`
+              : 'No full week yet'}
           </dd>
         </div>
         <div>
           <dt className="text-birch-300">Best week</dt>
-          <dd className="mt-0.5 font-semibold tabular-nums">{best} sent</dd>
+          <dd className="mt-0.5 font-semibold tabular-nums">{Math.max(best, done)} sent</dd>
         </div>
       </dl>
     </>

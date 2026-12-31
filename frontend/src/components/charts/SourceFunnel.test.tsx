@@ -25,3 +25,18 @@ it('names no winner while the difference may be luck', () => {
   render(<SourceFunnel rows={[row('LINKEDIN', 12, 0.25), row('REFERRAL', 12, 0.33)]} />)
   expect(screen.queryByText('Best reply rate')).toBeNull()
 })
+
+it('names no winner when two channels share the lead', () => {
+  render(
+    <SourceFunnel
+      rows={[row('REFERRAL', 20, 0.8), row('COMPANY_SITE', 20, 0.8), row('LINKEDIN', 40, 0.05)]}
+    />,
+  )
+  expect(screen.queryByText('Best reply rate')).toBeNull()
+})
+
+it('never names "Other", which is a mix and not a channel', () => {
+  render(<SourceFunnel rows={[row('OTHER', 20, 0.8), row('REFERRAL', 40, 0.05)]} />)
+  expect(screen.getByText('Other')).toBeInTheDocument()
+  expect(screen.queryByText('Best reply rate')).toBeNull()
+})

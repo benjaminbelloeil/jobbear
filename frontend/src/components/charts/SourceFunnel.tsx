@@ -1,4 +1,4 @@
-import { compareRates, MIN_TO_COMPARE } from '../../lib/evidence'
+import { clearWinner, MIN_TO_COMPARE } from '../../lib/evidence'
 import type { ApplicationSource } from '../../types'
 import { SOURCE_LABELS } from '../statusStyles'
 import type { IconName } from '../Icon'
@@ -28,8 +28,8 @@ const ICONS: Record<ApplicationSource, IconName> = {
  * to compare come first, best on top; a winner is only named when it is more than luck.
  */
 export default function SourceFunnel({ rows }: { rows: SourceFunnelRow[] }) {
-  const comparison = compareRates(rows)
-  const best = comparison.verdict === 'clear' ? comparison.best.source : undefined
+  // "Other" is a mix of everything else, not a channel someone can choose to use more.
+  const best = clearWinner(rows.filter((row) => row.source !== 'OTHER'))?.source
   const enough = (row: SourceFunnelRow) => row.applications >= MIN_TO_COMPARE
   const ordered = [...rows].sort(
     (a, b) =>
