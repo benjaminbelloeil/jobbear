@@ -18,6 +18,7 @@ import {
   CalendarSkeleton,
   DashboardSkeleton,
   ExtensionSkeleton,
+  FollowUpsSkeleton,
   InboxSkeleton,
   NewApplicationSkeleton,
   ReportSkeleton,
@@ -55,6 +56,12 @@ export default function Layout() {
     { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' as const },
     { to: '/applications', label: 'Applications', icon: 'applications' as const },
     { to: '/calendar', label: 'Calendar', icon: 'calendar' as const, mobileTopBar: true },
+    {
+      to: '/follow-ups',
+      label: 'Follow-ups',
+      icon: 'send' as const,
+      mobileTopBar: true,
+    },
     { to: '/resumes', label: 'Resumes', icon: 'resume' as const },
     { to: '/inbox', label: 'Inbox', icon: 'inbox' as const, count: waiting },
     {
@@ -143,6 +150,7 @@ function RouteSkeleton({ pathname, search }: { pathname: string; search: string 
     if (pathname.startsWith('/applications/')) return <ApplicationDetailSkeleton />
     if (pathname.startsWith('/applications')) return <ApplicationsSkeleton />
     if (pathname.startsWith('/calendar')) return <CalendarSkeleton />
+    if (pathname.startsWith('/follow-ups')) return <FollowUpsSkeleton />
     if (pathname.startsWith('/resumes')) return <ResumesSkeleton />
     if (pathname.startsWith('/report')) return <ReportSkeleton />
     if (pathname.startsWith('/extension')) return <ExtensionSkeleton />

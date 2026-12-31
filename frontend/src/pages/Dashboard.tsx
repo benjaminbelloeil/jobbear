@@ -12,11 +12,12 @@ import GoingQuietList from '../components/GoingQuietList'
 import Icon from '../components/Icon'
 import InsightList from '../components/InsightList'
 import MetricStrip from '../components/MetricStrip'
-import SentEmails from '../components/email/SentEmails'
+import SentLetters from '../components/email/SentLetters'
 import NeedsYouList from '../components/NeedsYouList'
 import Panel from '../components/Panel'
 import Tabs, { TabPanel } from '../components/Tabs'
-import Skeleton from '../components/Skeleton'
+import WeekJar from '../components/WeekJar'
+import Skeleton, { DarkSkeletonColors } from '../components/Skeleton'
 import { DashboardStart } from '../components/states/empties'
 import ErrorPanel from '../components/states/ErrorPanel'
 import PageState from '../components/states/PageState'
@@ -64,6 +65,22 @@ function greeting(hour: number) {
   return 'Good evening'
 }
 
+/** What didn't load on a dark card, and a way to try again. */
+function NightError({ what, onRetry }: { what: string; onRetry: () => void }) {
+  return (
+    <p role="alert" className="text-sm text-birch-300">
+      Your {what} didn’t load.{' '}
+      <button
+        type="button"
+        onClick={onRetry}
+        className="font-semibold text-honey underline-offset-4 hover:underline"
+      >
+        Try again
+      </button>
+    </p>
+  )
+}
+
 /**
  * One panel's own loading and error states, so a slow or failed chart doesn't blank the whole
  * dashboard: the summary decides the page (PageState below), each panel handles the rest.
@@ -72,15 +89,20 @@ function PanelData({
   query,
   what,
   height,
+  night = false,
   children,
 }: {
   query: { isPending: boolean; error: unknown; refetch: () => unknown }
   what: string
   height: string
+  /** On a dark card: the light error panel and placeholder would be unreadable there. */
+  night?: boolean
   children: ReactNode
 }) {
   if (query.error) {
-    return (
+    return night ? (
+      <NightError what={what} onRetry={() => void query.refetch()} />
+    ) : (
       <ErrorPanel compact error={query.error} onRetry={() => void query.refetch()} what={what} />
     )
   }
@@ -88,7 +110,13 @@ function PanelData({
     return (
       <div role="status">
         <span className="sr-only">Loading {what}…</span>
-        <Skeleton className={`w-full ${height}`} />
+        {night ? (
+          <DarkSkeletonColors>
+            <Skeleton className={`w-full ${height}`} />
+          </DarkSkeletonColors>
+        ) : (
+          <Skeleton className={`w-full ${height}`} />
+        )}
       </div>
     )
   }
@@ -336,28 +364,42 @@ export default function Dashboard() {
             </Panel>
 
             {spot !== 'instead' && (
-              <Panel
-                title="Going quiet"
-                description={`No reply yet. JobBear marks an application ghosted after ${goingQuiet.ghostAfterDays} days.`}
-                icon="hourglass"
-                className={`dash-in panel-hover xl:col-span-5 xl:col-start-8 xl:row-start-1 ${spot === 'left' ? 'xl:row-span-2' : ''}`}
+              <section
+                aria-labelledby="going-quiet"
+                className={`dash-in relative min-w-0 overflow-hidden rounded-panel bg-bark p-5 text-birch-50 sm:p-6 xl:col-span-5 xl:col-start-8 xl:row-start-1 ${spot === 'left' ? 'xl:row-span-2' : ''}`}
                 style={order(6)}
               >
-                <PanelData query={goingQuiet} what="quiet applications" height="h-56">
+                <BearCharacter
+                  mood="sleeping"
+                  size={76}
+                  outlined
+                  className="pointer-events-none absolute top-3 right-3"
+                />
+                <div className="mb-5 pr-22">
+                  <h2 id="going-quiet" className="text-lg font-bold tracking-tight">
+                    Going quiet
+                  </h2>
+                  <p className="mt-0.5 text-sm text-birch-300">
+                    No reply yet. JobBear marks an application ghosted after{' '}
+                    {goingQuiet.ghostAfterDays} days.
+                  </p>
+                </div>
+                <PanelData query={goingQuiet} what="quiet applications" height="h-56" night>
                   {goingQuiet.items.length > 0 ? (
                     <GoingQuietList
                       items={goingQuiet.items}
                       ghostAfterDays={goingQuiet.ghostAfterDays}
+                      night
                     />
                   ) : (
-                    <p className="py-6 text-sm text-bark-500">
+                    <p className="py-6 text-sm text-birch-300">
                       {isNew
                         ? 'Applications without a reply show up here before they go cold.'
                         : nothingQuiet}
                     </p>
                   )}
                 </PanelData>
-              </Panel>
+              </section>
             )}
             {/* Always here, and moved with CSS only: under another parent React would build it
                 again, and whoever is on its link with the keyboard would lose their place. */}
@@ -383,7 +425,7 @@ export default function Dashboard() {
                   </Link>
                 }
               >
-                <SentEmails emails={sent.slice(0, 3)} />
+                <SentLetters emails={sent.slice(0, 3)} />
               </Panel>
             )}
             {spot === 'instead' && (
@@ -404,7 +446,7 @@ export default function Dashboard() {
                   : 'Bars turn honey when you hit your weekly goal.'
               }
               icon="chart"
-              className="dash-in panel-hover xl:col-span-8"
+              className={`dash-in panel-hover ${weekly.error ? 'xl:col-span-12' : 'xl:col-span-8'}`}
               style={order(3)}
             >
               <PanelData query={weekly} what="weekly volume" height="h-[260px]">
@@ -418,11 +460,28 @@ export default function Dashboard() {
               </PanelData>
             </Panel>
 
+            {/* When the weeks don't load, the chart's own message is enough. */}
+            {!weekly.error && (
+              <section
+                aria-label="This week"
+                className="dash-in flex min-w-0 flex-col rounded-panel bg-bark p-5 text-birch-50 sm:p-6 xl:col-span-4"
+                style={order(5)}
+              >
+                {weekly.data ? (
+                  <WeekJar {...weekly.data} />
+                ) : (
+                  <p role="status" className="text-sm text-birch-300">
+                    Counting this week…
+                  </p>
+                )}
+              </section>
+            )}
+
             <Panel
               title="Where things stand"
               description="Every application, by its current status."
               icon="pie"
-              className="dash-in panel-hover xl:col-span-4"
+              className="dash-in panel-hover xl:col-span-12"
               style={order(7)}
             >
               {isNew ? (
@@ -455,16 +514,7 @@ export default function Dashboard() {
                     : `From your ${total} ${total === 1 ? 'application' : 'applications'}.`}
                 </p>
                 {sources.error ? (
-                  <p role="alert" className="text-sm text-birch-300">
-                    Your channel numbers didn’t load.{' '}
-                    <button
-                      type="button"
-                      onClick={() => void sources.refetch()}
-                      className="font-semibold text-honey underline-offset-4 hover:underline"
-                    >
-                      Try again
-                    </button>
-                  </p>
+                  <NightError what="channel numbers" onRetry={() => void sources.refetch()} />
                 ) : insights.length > 0 && !isNew ? (
                   <InsightList insights={insights} />
                 ) : (

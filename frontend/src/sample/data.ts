@@ -77,12 +77,12 @@ export const sampleFunnel: SourceFunnelRow[] = [
 /** Plain-language findings. In the real app these would come from the stats service. */
 export const sampleInsights = [
   {
-    id: 'referrals',
+    id: 'sources',
     headline: 'You hear back more from referrals than from LinkedIn.',
     detail: '9 of 12 replied through referrals, 3 of 19 through LinkedIn.',
   },
   {
-    id: 'volume',
+    id: 'goal',
     headline: 'Your best weeks were also your highest-volume weeks.',
     detail: 'The 3 weeks you hit your goal produced 9 of your 15 replies.',
   },
