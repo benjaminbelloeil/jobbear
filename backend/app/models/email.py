@@ -27,6 +27,9 @@ class Email(Base):
     )
     # Unique per user: the same email forwarded by two users is two rows, one each.
     message_id: Mapped[str] = mapped_column(String(255))
+    # 'outlook' or 'gmail': the user's own mailbox, if this came as a forward from there. Then
+    # message_id is the forward's, and only that mailbox knows it.
+    forwarded_from: Mapped[str | None] = mapped_column(String(10))
     sender: Mapped[str] = mapped_column(String(500))
     subject: Mapped[str] = mapped_column(String(1000))
     # Where replies go. ATS emails often send from no-reply@greenhouse.io but reply to the

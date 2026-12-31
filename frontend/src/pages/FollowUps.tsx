@@ -1,9 +1,10 @@
-import { useId, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 
 import SendingOff from '../components/billing/SendingOff'
 import ConnectMailbox from '../components/email/ConnectMailbox'
 import MailboxPicker from '../components/email/MailboxPicker'
+import SentEmails from '../components/email/SentEmails'
 import EmptyState from '../components/EmptyState'
 import AutoTextarea from '../components/form/AutoTextarea'
 import Icon from '../components/Icon'
@@ -13,7 +14,13 @@ import Skeleton from '../components/Skeleton'
 import ErrorPanel from '../components/states/ErrorPanel'
 import { useAccount } from '../hooks/useAccount'
 import { useBilling } from '../hooks/useBilling'
-import { type SendOutcome, useFollowUps, useMailbox, useSendEmail } from '../hooks/useMailbox'
+import {
+  type SendOutcome,
+  useFollowUps,
+  useMailbox,
+  useSendEmail,
+  useSentEmails,
+} from '../hooks/useMailbox'
 import { useSaveContact } from '../hooks/useMutations'
 import { useResumes } from '../hooks/useResumes'
 import { type Draft, firstDraft, mentionResume } from '../lib/emailDraft'
@@ -334,7 +341,36 @@ export default function FollowUps() {
           )}
         </div>
       )}
+      {!loading && <Sent />}
     </>
+  )
+}
+
+/** Everything sent from here before. Nothing until there is one. */
+function Sent() {
+  const sent = useSentEmails().data ?? []
+  // "See all" on the dashboard leads here, below the ones that are due.
+  const wanted = useLocation().hash === '#sent' && sent.length > 0
+  useEffect(() => {
+    if (!wanted) return
+    // After the emails above have their height. Not smooth: it would stop where the page grew.
+    const frame = requestAnimationFrame(() =>
+      document.getElementById('sent')?.scrollIntoView?.({ behavior: 'instant' }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [wanted])
+  if (sent.length === 0) return null
+  const answered = sent.filter(({ reply }) => reply).length
+  return (
+    <Panel
+      id="sent"
+      title="Emails you sent"
+      icon="send"
+      description={`${answered} of ${sent.length} answered. JobBear sees a reply once your mailbox forwards it here.`}
+      className="mt-8"
+    >
+      <SentEmails emails={sent} />
+    </Panel>
   )
 }
 

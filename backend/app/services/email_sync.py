@@ -5,6 +5,7 @@ Intake is forwarding (4.3), so nothing is fetched here: the emails are already i
 (of one account or of all of them, see sync_emails), oldest first, and for each one:
 
     1. Match it to an application (4.4). An email that is already linked keeps its link.
+       A reply to an email sent from JobBear goes to that one's application (services.replies).
     2. Classify it (4.2) and store `classification`, `confidence` and the guesses. A sure
        confirmation of an application nobody typed in adds it (services.email_applications).
     3. If it matched, `should_auto_update` is true, the sender is a known one
@@ -69,6 +70,7 @@ from app.services.email_applications import (
 )
 from app.services.email_intake import ai_text
 from app.services.postings import save_posting
+from app.services.replies import application_answered
 from app.services.review_queue import is_history, is_settled
 from app.services.same_application import application_by_link
 from app.services.status_rules import InvalidTransitionError, change_status
@@ -157,7 +159,7 @@ def process_email(
     The classifier runs before anything is written, so if it raises, the email row is
     untouched and the rollback has nothing of ours to undo.
     """
-    matched = email.application or match_email(db, email)
+    matched = email.application or application_answered(db, email) or match_email(db, email)
     text = ai_text(email, full=settings.ai_reads_full_email)
     result = classify(email.subject, text)
     if result.classification in NOTHING_TO_CHANGE and (

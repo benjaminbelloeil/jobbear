@@ -166,6 +166,33 @@ def test_forwarded_email_is_stored_as_the_original(
 
 
 @pytest.mark.parametrize(
+    ("message_id", "forward", "mailbox"),
+    [
+        ("<AB1@DM5PR01.namprd01.prod.outlook.com>", True, "outlook"),
+        ("<CAB1@mail.gmail.com>", True, "gmail"),
+        ("<1@mail.example>", True, None),
+        # Not a forward: a company that uses Outlook wrote it.
+        ("<AB1@DM5PR01.namprd01.prod.outlook.com>", False, None),
+    ],
+)
+def test_a_forward_says_which_mailbox_has_the_original(
+    client: TestClient,
+    db_session: Session,
+    payload: dict[str, Any],
+    message_id: str,
+    forward: bool,
+    mailbox: str | None,
+) -> None:
+    text = "From: Nimbus <no-reply@nimbus.example>\nSubject: Thanks\n\nHi" if forward else "Hi"
+    payload |= {"message_id": message_id, "subject": "FW: Thanks" if forward else "Thanks"}
+    payload["text"] = text
+    response = client.post(URL, json=payload, headers={"X-Inbound-Secret": SECRET})
+    email = db_session.get(Email, response.json()["id"])
+    assert email is not None
+    assert email.forwarded_from == mailbox
+
+
+@pytest.mark.parametrize(
     "sender",
     ["LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>", "JOBALERTS-NOREPLY@LINKEDIN.COM"],
 )

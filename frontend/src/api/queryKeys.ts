@@ -33,6 +33,10 @@ export const queryKeys = {
   mailbox: {
     all: ['mailbox'] as const,
   },
+  sentEmails: {
+    all: ['sent-emails'] as const,
+    of: (applicationId: number | null) => [...queryKeys.sentEmails.all, applicationId] as const,
+  },
   companies: {
     all: ['companies'] as const,
   },

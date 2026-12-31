@@ -28,8 +28,9 @@ from app.schemas.mailbox import (
     MailboxRead,
     SendEmailRequest,
     SendEmailResult,
+    SentEmailRead,
 )
-from app.services import mailbox
+from app.services import mailbox, replies
 from app.services.contact import UndeliverableError
 from app.services.ownership import get_owned
 from app.services.rate_limit import RateLimiter
@@ -173,6 +174,14 @@ def disconnect(mailbox_id: int, db: DbSession, user: CurrentUser, client: Google
 def due_follow_ups(db: DbSession, user: CurrentUser) -> list[DueFollowUp]:
     """The follow-ups that are due, with who to write to."""
     return mailbox.due_follow_ups(db, user.id, datetime.now(UTC))
+
+
+@router.get("/sent-emails", response_model=list[SentEmailRead])
+def sent_emails(
+    db: DbSession, user: CurrentUser, application_id: int | None = None
+) -> list[SentEmailRead]:
+    """The emails you sent from here, newest first, and whether each was answered."""
+    return replies.sent_emails(db, user.id, application_id)
 
 
 @router.post(
