@@ -93,7 +93,9 @@ export default function Layout() {
       />
       <main
         id="main"
-        className={`transition-[padding] duration-300 ease-arrive motion-reduce:transition-none ${
+        // So the focus can be put here, when what had it is gone.
+        tabIndex={-1}
+        className={`outline-hidden transition-[padding] duration-300 ease-arrive motion-reduce:transition-none ${
           collapsed ? RAIL_PADDING : 'lg:pl-60'
         }`}
       >

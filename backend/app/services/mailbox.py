@@ -439,6 +439,39 @@ def forget_application(db: Session, application_id: int) -> None:
     )
 
 
+def forget_sent(db: Session, user_id: int, sent_id: int) -> bool:
+    """Take one email off the user's list, such as a test. False if there is no such email.
+
+    The one in their mailbox stays. The row does too, without who and what: it still counts for
+    the daily limit, and its key still can't be sent twice.
+    """
+    mine = (
+        SentEmail.id == sent_id,
+        SentEmail.user_id == user_id,
+        SentEmail.state.in_((SendState.SENT, SendState.UNKNOWN)),
+    )
+    application_id = db.scalar(select(SentEmail.application_id).where(*mine))
+    if application_id is None:  # also one whose application is gone, or that was removed before
+        return False
+    # The application first, as in send() and forget_application().
+    application = db.get(Application, application_id, populate_existing=True, with_for_update=True)
+    row = db.scalar(select(SentEmail).where(*mine).with_for_update())
+    if row is None:
+        return False
+    if application is not None and application.followed_up_at == row.created_at:
+        # This email started the wait for an answer, so the reminder goes back to where it was.
+        application.followed_up_at = db.scalar(
+            select(func.max(SentEmail.created_at)).where(
+                SentEmail.application_id == application_id,
+                SentEmail.id != row.id,
+                SentEmail.state == SendState.SENT,
+            )
+        )
+    row.application_id, row.to_address, row.subject = None, "", ""
+    db.commit()
+    return True
+
+
 def _latest(db: Session, application_ids: list[int]) -> Sequence[SentEmail]:
     """The last email of each application, leaving out the ones that surely didn't go out."""
     return db.scalars(

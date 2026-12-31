@@ -208,7 +208,7 @@ function Detail({ app }: { app: Application }) {
 
           {sent.data && sent.data.length > 0 && (
             <Panel title="Emails you sent" icon="send">
-              <SentEmails emails={sent.data} onOpenReply={showEmail} />
+              <SentEmails emails={sent.data} onOpenReply={showEmail} removable />
             </Panel>
           )}
 

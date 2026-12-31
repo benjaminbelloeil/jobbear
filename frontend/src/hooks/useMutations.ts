@@ -12,6 +12,7 @@ import type {
   ApplicationLink,
   CalendarAnswer,
   Company,
+  DueFollowUp,
   Email,
   EmailSyncResult,
   ReviewAddRequest,
@@ -130,13 +131,61 @@ export function useSaveContact(id: number) {
       // The application may have moved to another company while this was being saved. Asked only
       // now, after the wait above, so nothing can change before the answer is used.
       const sameCompany = companyOf() === savedFor
+      const before = queryClient.getQueryData<ApplicationContact>(contact)
       if (sameCompany) queryClient.setQueryData(contact, saved)
+      if (before?.none_exists) {
+        // There is somebody to write to after all, so the reminders are back.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.applications.lists() })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+        void queryClient.invalidateQueries({ queryKey: queryKeys.followUps.all })
+      }
       // The company's other applications ask again: each may have a better one in its emails.
       void queryClient.invalidateQueries({
         predicate: ({ queryKey }) =>
           queryKey[0] === contact[0] &&
           queryKey[3] === contact[3] &&
           (queryKey[2] !== id || !sameCompany),
+      })
+    },
+  })
+}
+
+/**
+ * POST or DELETE /applications/{id}/contact/none: this company has no address to write to, or does
+ * after all. For the whole company, so its follow-up reminders stop, or come back.
+ */
+export function useNoContact({ id, company_id }: Application) {
+  const queryClient = useQueryClient()
+  return useMutation<ApplicationContact, Error, boolean>({
+    mutationFn: apiOrDemo(
+      (none: boolean) =>
+        none
+          ? api.post<ApplicationContact>(`/applications/${id}/contact/none`)
+          : api.delete<ApplicationContact>(`/applications/${id}/contact/none`),
+      (none: boolean) => demoApi.setNoContact(id, none),
+    ),
+    onSuccess: async (saved, none) => {
+      const contact = queryKeys.applications.contact(id)
+      await queryClient.cancelQueries({ queryKey: contact })
+      queryClient.setQueryData(contact, saved)
+      // Its next step may have been to follow up.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.applications.all,
+        predicate: ({ queryKey }) => queryKey[2] !== id || queryKey[3] !== contact[3],
+      })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all })
+      // On the follow-ups page the row stays, with its undo, until the next visit.
+      await queryClient.cancelQueries({ queryKey: queryKeys.followUps.all })
+      queryClient.setQueryData<DueFollowUp[]>(queryKeys.followUps.all, (rows) =>
+        rows?.map((row) =>
+          row.application.company_id === company_id
+            ? { ...row, contact: { ...row.contact, none_exists: none } }
+            : row,
+        ),
+      )
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.followUps.all,
+        refetchType: 'none',
       })
     },
   })

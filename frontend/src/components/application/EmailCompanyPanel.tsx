@@ -6,7 +6,7 @@ import { useApplicationContact } from '../../hooks/useApplications'
 import { useBilling } from '../../hooks/useBilling'
 import { useCopy } from '../../hooks/useCopy'
 import { type SendOutcome, useMailbox, useSendEmail } from '../../hooks/useMailbox'
-import { useFollowedUp, useSaveContact } from '../../hooks/useMutations'
+import { useFollowedUp, useNoContact, useSaveContact } from '../../hooks/useMutations'
 import { useDownloadResume, useResumes } from '../../hooks/useResumes'
 import { errorMessage, hasStatus } from '../../lib/apiErrors'
 import {
@@ -25,12 +25,14 @@ import {
   senderName,
   usesPassword,
 } from '../../lib/mailboxChoice'
+import { focusIfLost } from '../../lib/focus'
 import { emailIsOff } from '../../lib/passes'
 import type { Application } from '../../types'
 import AutoTextarea from '../form/AutoTextarea'
 import SendingOff from '../billing/SendingOff'
 import ConnectMailbox from '../email/ConnectMailbox'
 import MailboxPicker from '../email/MailboxPicker'
+import MissingAddress from '../email/MissingAddress'
 import SentReceipt, { type Sent } from '../email/SentReceipt'
 import Select from '../form/Select'
 import Icon from '../Icon'
@@ -65,6 +67,10 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
     setWasAsked(asked)
     if (asked) setWriting(true)
   }
+  const contact = useApplicationContact(app.id).data
+  const backAgain = useNoContact(app)
+  const noEmail = contact?.none_exists ?? false
+  const missing = contact !== undefined && !contact.address && !noEmail
   const panel = useRef<HTMLDivElement>(null)
   const writeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -80,7 +86,15 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
       <Panel
         title={`Email ${app.company?.name ?? 'the company'}`}
         icon="send"
-        description={writing ? undefined : 'From your own mailbox, so replies come to you.'}
+        description={
+          writing
+            ? undefined
+            : noEmail
+              ? 'You said they have no email, so JobBear doesn’t remind you to follow up.'
+              : missing
+                ? 'JobBear doesn’t know their address yet.'
+                : 'From your own mailbox, so replies come to you.'
+        }
         actions={
           writing ? (
             <button type="button" onClick={close} aria-label="Close" className="btn-ghost">
@@ -91,16 +105,44 @@ export default function EmailCompanyPanel({ app }: { app: Application }) {
               ref={writeButton}
               type="button"
               onClick={() => setWriting(true)}
-              className="btn-primary"
+              className={noEmail ? 'btn-soft' : 'btn-primary'}
             >
               <Icon name="pencil" size={15} />
               Write email
             </button>
           )
         }
-        className={writing ? '' : '[&>div]:mb-0'}
+        className={writing || noEmail || missing ? '' : '[&>div]:mb-0'}
       >
-        {writing && <Compose app={app} onClose={close} />}
+        {writing ? (
+          <Compose app={app} onClose={close} />
+        ) : missing ? (
+          <MissingAddress app={app} onNone={() => focusIfLost(() => writeButton.current)} />
+        ) : (
+          noEmail && (
+            <>
+              <button
+                type="button"
+                aria-disabled={backAgain.isPending || undefined}
+                onClick={() => {
+                  if (backAgain.isPending) return
+                  backAgain.mutate(false, {
+                    onSuccess: () => focusIfLost(() => writeButton.current),
+                  })
+                }}
+                className="btn-soft aria-disabled:cursor-wait aria-disabled:opacity-70"
+              >
+                <Icon name="undo" size={15} />
+                {backAgain.isPending ? 'Saving…' : 'Remind me again'}
+              </button>
+              <p role="alert" className="mt-2 text-sm font-medium text-berry empty:hidden">
+                {backAgain.error
+                  ? errorMessage(backAgain.error, 'That didn’t save. Try again.')
+                  : ''}
+              </p>
+            </>
+          )
+        )}
       </Panel>
     </div>
   )
@@ -321,6 +363,19 @@ function Compose({ app, onClose }: { app: Application; onClose: () => void }) {
               </>
             )}
           </p>
+          {/* Not while they only clear an address to type another. */}
+          {contact.data && !found && !draft.to && !contact.data.none_exists && !sending && (
+            <div className="pb-3 sm:pl-19">
+              <MissingAddress
+                app={app}
+                onNone={() => {
+                  // What they wrote stays, for a contact form or an address found later.
+                  if (typed.subject === undefined && typed.body === undefined) onClose()
+                  else focusIfLost(() => to.current)
+                }}
+              />
+            </div>
+          )}
         </div>
 
         <div className={`${ROW} flex items-baseline gap-3`}>

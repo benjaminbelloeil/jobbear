@@ -184,6 +184,13 @@ def sent_emails(
     return replies.sent_emails(db, user.id, application_id)
 
 
+@router.delete("/sent-emails/{sent_id}", status_code=status.HTTP_204_NO_CONTENT)
+def forget_sent_email(sent_id: int, db: DbSession, user: CurrentUser) -> None:
+    """Take an email off your list. The one in your own mailbox stays."""
+    if not mailbox.forget_sent(db, user.id, sent_id):
+        raise HTTPException(404, "That email isn't on your list anymore.")
+
+
 @router.post(
     "/applications/{application_id}/send-email",
     response_model=SendEmailResult,

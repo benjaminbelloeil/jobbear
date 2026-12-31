@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import CurrentUser, DbSession
 from app.models.application import Application
@@ -26,7 +26,7 @@ from app.schemas.application import (
 )
 from app.schemas.email import ApplicationEmailRead, LinkRead
 from app.services import application_links, mailbox, status_rules
-from app.services.contact import UndeliverableError, find_contact, save_contact
+from app.services.contact import UndeliverableError, find_contact, save_contact, set_no_contact
 from app.services.follow_ups import WAITING_STEPS, needs_the_user
 from app.services.ownership import get_owned
 from app.services.postings import forget_posting
@@ -210,6 +210,30 @@ def update_contact(
         return save_contact(db, db_application, payload.address)
     except UndeliverableError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, e.message) from e
+
+
+@router.post("/{application_id}/contact/none", response_model=ContactRead)
+def no_contact(application_id: int, db: DbSession, user: CurrentUser) -> ContactRead:
+    """This company has no address to write to: stop reminding about follow-ups there."""
+    return _set_no_contact(db, user.id, application_id, True)
+
+
+@router.delete("/{application_id}/contact/none", response_model=ContactRead)
+def undo_no_contact(application_id: int, db: DbSession, user: CurrentUser) -> ContactRead:
+    """There may be an address after all: the reminders come back."""
+    return _set_no_contact(db, user.id, application_id, False)
+
+
+def _set_no_contact(
+    db: Session, user_id: int, application_id: int, none_exists: bool
+) -> ContactRead:
+    db_application = get_owned(db, Application, application_id, user_id)
+    if db_application is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Application with id '{application_id}' not found.",
+        )
+    return set_no_contact(db, db_application, none_exists)
 
 
 @router.post("/{application_id}/followed-up", response_model=ApplicationDetail)

@@ -207,3 +207,50 @@ def test_a_reply_that_fits_two_applications_is_not_guessed(
     reply = add_email(db_session, user, "leo@elsewhere.example", f"Re: {SUBJECT}")
     sort(db_session, reply)
     assert reply.application is None
+
+
+# --- Taking one off the list ---
+
+
+def test_a_removed_email_is_gone_and_its_reminder_counts_from_before(
+    client: TestClient, db_session: Session, application: Application
+) -> None:
+    earlier = add_sent(db_session, application, created_at=SENT_AT - timedelta(days=9))
+    test = add_sent(db_session, application)
+    application.followed_up_at = test.created_at
+    db_session.commit()
+
+    assert client.delete(f"/sent-emails/{test.id}").status_code == 204
+    assert [row["id"] for row in client.get("/sent-emails").json()] == [earlier.id]
+    db_session.expire_all()
+    assert application.followed_up_at == earlier.created_at
+    # It still counts for the daily limit, without who and what.
+    assert (test.application_id, test.to_address, test.subject) == (None, "", "")
+
+    client.delete(f"/sent-emails/{earlier.id}")
+    db_session.expire_all()
+    assert application.followed_up_at is None
+    assert client.delete(f"/sent-emails/{earlier.id}").status_code == 404
+
+
+def test_removing_an_email_keeps_a_later_follow_up(
+    client: TestClient, db_session: Session, application: Application
+) -> None:
+    test = add_sent(db_session, application)
+    later = SENT_AT + timedelta(days=2)  # "I sent it", from their own mailbox
+    application.followed_up_at = later
+    db_session.commit()
+    client.delete(f"/sent-emails/{test.id}")
+    db_session.expire_all()
+    assert application.followed_up_at == later
+
+
+def test_only_your_own_and_only_finished_ones_can_be_removed(
+    client: TestClient, db_session: Session, application: Application, other_user: User
+) -> None:
+    theirs = add_sent(db_session, add_application(db_session, other_user, "Acme"))
+    sending = add_sent(db_session, application, state=SendState.SENDING)
+    assert client.delete(f"/sent-emails/{theirs.id}").status_code == 404
+    assert client.delete(f"/sent-emails/{sending.id}").status_code == 404
+    db_session.expire_all()
+    assert theirs.to_address and sending.to_address

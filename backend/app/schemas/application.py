@@ -116,6 +116,8 @@ class ContactRead(BaseModel):
     source: ContactSource | None = None
     # The page of the company's website that has it.
     page: str | None = None
+    # The user said that this company has no address, so nothing is due (services.follow_ups).
+    none_exists: bool = False
 
 
 class ContactUpdate(BaseModel):

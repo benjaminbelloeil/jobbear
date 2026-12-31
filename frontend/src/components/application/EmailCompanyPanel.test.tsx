@@ -556,3 +556,46 @@ it('offers the Gmail draft when it couldn’t send from here', async () => {
   expect(await screen.findByText(/Try again tomorrow/)).toBeVisible()
   expect(href(/Open in Gmail/)).toMatch(/ana%40rd\.example/)
 })
+
+it('says when a company has no email, and takes it back', async () => {
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ address: null, source: null, page: null, none_exists: true })
+  const remove = vi
+    .spyOn(api, 'delete')
+    .mockResolvedValue({ address: null, source: null, page: null, none_exists: false })
+  show(null, {}, '')
+  fireEvent.click(await screen.findByRole('button', { name: 'They have no email' }))
+  expect(await screen.findByText(/You said they have no email/)).toBeInTheDocument()
+  expect(post).toHaveBeenCalledExactlyOnceWith('/applications/1/contact/none')
+  // They can still write, such as to an address found later.
+  expect(screen.getByRole('button', { name: 'Write email' })).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remind me again' }))
+  expect(await screen.findByRole('button', { name: 'They have no email' })).toBeInTheDocument()
+  expect(remove).toHaveBeenCalledExactlyOnceWith('/applications/1/contact/none')
+})
+
+it('keeps what you wrote when you then say they have no email', async () => {
+  vi.spyOn(api, 'post').mockResolvedValue({
+    address: null,
+    source: null,
+    page: null,
+    none_exists: true,
+  })
+  show(null)
+  fireEvent.change(await screen.findByLabelText('Message'), { target: { value: 'My own words' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'They have no email' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'They have no email' })).toBeNull(),
+  )
+  expect(screen.getByLabelText('Message')).toHaveValue('My own words')
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveFocus())
+})
+
+it('doesn’t offer it while you clear a known address to type another', async () => {
+  show('ana@rd.example')
+  await waitFor(() => expect(screen.getByLabelText('To')).toHaveValue('ana@rd.example'))
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } })
+  expect(screen.queryByRole('button', { name: 'They have no email' })).toBeNull()
+})
