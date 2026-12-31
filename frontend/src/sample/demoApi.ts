@@ -808,8 +808,9 @@ export const demoApi = {
             : item,
         )
       }
-      for (const [later, was] of beforeSent)
-        if (was.followedUpAt === sent.sent_at) beforeSent.set(later, before)
+      for (const later of demoApi.sentEmails(sent.application_id))
+        if (beforeSent.get(later.id)?.followedUpAt === sent.sent_at)
+          beforeSent.set(later.id, before)
       beforeSent.delete(id)
     }
     db.sentEmails = db.sentEmails.filter((sent) => sent.id !== id)

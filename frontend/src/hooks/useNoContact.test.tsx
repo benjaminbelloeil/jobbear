@@ -32,3 +32,22 @@ it('does not say it about a company the application moved to meanwhile', async (
   expect(client.getQueryData(contact)).toEqual(theirs)
   expect(client.getQueryState(contact)?.isInvalidated).toBe(true)
 })
+
+it('marks the company on the page, not one kept from an earlier visit', async () => {
+  const none = { address: null, source: null, page: null, none_exists: true }
+  vi.spyOn(api, 'post').mockResolvedValue(none)
+  const client = new QueryClient()
+  const app = makeApplication({ id: 1, company_id: 8 })
+  client.setQueryData(queryKeys.applications.detail(1), { ...app, company_id: 7 })
+  client.setQueryData(queryKeys.followUps.all, [{ application: app, contact: {} }])
+  const { result } = renderHook(() => useNoContact(app), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  })
+  act(() => result.current.mutate(true))
+  await waitFor(() => expect(result.current.isSuccess).toBe(true))
+  expect(client.getQueryData(queryKeys.followUps.all)).toMatchObject([
+    { contact: { none_exists: true } },
+  ])
+})

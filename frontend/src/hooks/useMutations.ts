@@ -166,7 +166,8 @@ export function useNoContact({ id, company_id }: Application) {
           : api.delete<ApplicationContact>(`/applications/${id}/contact/none`),
       (none: boolean) => demoApi.setNoContact(id, none),
     ),
-    onMutate: () => companyOf() ?? company_id,
+    // From the row on the page: the detail kept from an earlier visit may be out of date.
+    onMutate: () => company_id,
     onSuccess: async (saved, none, savedFor) => {
       const contact = queryKeys.applications.contact(id)
       await queryClient.cancelQueries({ queryKey: contact })

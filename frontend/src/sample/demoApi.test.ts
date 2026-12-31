@@ -1,8 +1,9 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 import { demoApi } from './demoApi'
 
 afterEach(() => {
+  vi.useRealTimers()
   demoApi.updatePreferences({ follow_up_after_days: 7 })
 })
 
@@ -24,4 +25,21 @@ it('puts the reminder back when you remove a sent email', () => {
   demoApi.forgetSentEmail(demoApi.sentEmails(id)[0]!.id)
   expect(due()).toBe(true)
   expect(demoApi.application(id).followed_up_at).toBe(followed_up_at)
+})
+
+it('keeps the reminders of two companies apart when both emails go out at once', () => {
+  const [first, second] = demoApi.dueFollowUps().map((row) => row.application.id)
+  const send = (id: number) => {
+    demoApi.sendEmail(id, { to: 'a@b.example', subject: 'Hello' })
+    return demoApi.sentEmails(id)[0]!
+  }
+  vi.useFakeTimers()
+  const one = send(first!)
+  const two = send(second!)
+  expect(one.sent_at).toBe(two.sent_at)
+  vi.advanceTimersByTime(60_000)
+  const later = send(second!)
+  demoApi.forgetSentEmail(one.id)
+  demoApi.forgetSentEmail(later.id)
+  expect(demoApi.application(second!).followed_up_at).toBe(two.sent_at)
 })
