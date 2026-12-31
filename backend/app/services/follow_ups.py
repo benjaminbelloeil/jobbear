@@ -9,7 +9,7 @@ from datetime import date, datetime
 from sqlalchemy import ColumnElement, Date, and_, cast, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Application, ApplicationStatus, NextAction
+from app.models import Application, ApplicationStatus, Company, NextAction
 from app.models.preferences import Preferences
 from app.services.status_rules import NEEDS_YOU
 from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
@@ -17,10 +17,19 @@ from app.services.user_settings import FOLLOW_UP_AFTER_DAYS, user_zone
 # A nudge at most: nothing here is waiting for the user to do something of their own.
 WAITING_STEPS = (NextAction.WAITING, NextAction.FOLLOW_UP)
 
+# Not when the user said that the company has no address (services.contact.set_no_contact).
+SOMEBODY_TO_WRITE_TO = ~(
+    select(Company.id)
+    .where(Company.id == Application.company_id, Company.no_contact_email)
+    .correlate(Application)
+    .exists()
+)
+
 # Only while there is no answer, and unless the user picked another next step.
 WAITING_FOR_REPLY = and_(
     Application.status == ApplicationStatus.APPLIED,
     Application.next_action.in_(WAITING_STEPS),
+    SOMEBODY_TO_WRITE_TO,
 )
 
 
@@ -45,6 +54,7 @@ def follow_up_due(db: Session, user_id: int, now: datetime) -> ColumnElement[boo
     today = now.astimezone(user_zone(db, user_id)).date()
     return and_(
         or_(WAITING_FOR_REPLY, Application.next_action == NextAction.FOLLOW_UP),
+        SOMEBODY_TO_WRITE_TO,
         follow_up_day(db, user_id) <= today,
     )
 

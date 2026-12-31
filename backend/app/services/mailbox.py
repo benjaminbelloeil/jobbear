@@ -405,9 +405,16 @@ def send(
         # Both read again: a lot can change while the provider answers. The application is locked
         # first, as in forget_application: in another order, the two could wait for each other.
         written = db.get(Application, application_id, populate_existing=True, with_for_update=True)
-        if written is not None and state == SendState.SENT:
-            set_followed_up(written, now)
         saved = db.get(SentEmail, row_id, populate_existing=True)
+        # Not if they removed the email meanwhile (forget_sent): its reminder is back already.
+        if (
+            state == SendState.SENT
+            and written is not None
+            and saved is not None
+            and saved.application_id == application_id
+        ):
+            saved.followed_up_before = written.followed_up_at
+            set_followed_up(written, now)
         if saved is not None:  # None: the account was deleted meanwhile
             saved.state = state
         if renewed is not None:
@@ -437,6 +444,50 @@ def forget_application(db: Session, application_id: int) -> None:
         .where(SentEmail.application_id == application_id)
         .values(to_address="", subject="")
     )
+
+
+def forget_sent(db: Session, user_id: int, sent_id: int) -> bool:
+    """Take one email off the user's list, such as a test. False if there is no such email.
+
+    The one in their mailbox stays. The row does too, without who and what: it still counts for
+    the daily limit, and its key still can't be sent twice.
+    """
+    mine = (
+        SentEmail.id == sent_id,
+        SentEmail.user_id == user_id,
+        SentEmail.state.in_((SendState.SENT, SendState.UNKNOWN)),
+    )
+    application_id = db.scalar(select(SentEmail.application_id).where(*mine))
+    if application_id is None:  # also one whose application is gone, or that was removed before
+        return False
+    # The application first, as in send() and forget_application().
+    application = db.get(Application, application_id, populate_existing=True, with_for_update=True)
+    row = db.scalar(select(SentEmail).where(*mine).with_for_update())
+    if row is None:
+        return False
+    if application is not None and application.followed_up_at == row.created_at:
+        # This email started the wait for an answer, so the reminder goes back to where it was.
+        # Emails from before followed_up_before existed only have the other emails to go by.
+        # The next step stays: the user may have chosen it since.
+        application.followed_up_at = row.followed_up_before or db.scalar(
+            select(func.max(SentEmail.created_at)).where(
+                SentEmail.application_id == application_id,
+                SentEmail.id != row.id,
+                SentEmail.state == SendState.SENT,
+            )
+        )
+    # A later email that would go back to this one goes back to what was before it instead.
+    db.execute(
+        update(SentEmail)
+        .where(
+            SentEmail.application_id == application_id,
+            SentEmail.followed_up_before == row.created_at,
+        )
+        .values(followed_up_before=row.followed_up_before)
+    )
+    row.application_id, row.to_address, row.subject = None, "", ""
+    db.commit()
+    return True
 
 
 def _latest(db: Session, application_ids: list[int]) -> Sequence[SentEmail]:

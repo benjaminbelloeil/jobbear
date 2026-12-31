@@ -103,7 +103,7 @@ function nightsSince(value: string, now: Date): number {
 }
 
 /** "no reply in 9 days", or how long ago you last wrote, if that was after their last news. */
-function silence(app: Application, now: Date): string {
+export function silence(app: Application, now: Date): string {
   const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
   const lastNews = app.last_activity_at ?? app.applied_at
   const wrote = app.followed_up_at

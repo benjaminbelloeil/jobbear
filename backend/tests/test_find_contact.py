@@ -36,7 +36,7 @@ def found_before(db_session: Session, application: Application) -> None:
 
 def test_no_address_is_not_an_error(client: TestClient, application: Application) -> None:
     body = client.get(f"/applications/{application.id}/contact").json()
-    assert body == {"address": None, "source": None, "page": None}
+    assert body == {"address": None, "source": None, "page": None, "none_exists": False}
 
 
 def test_an_address_that_can_not_receive_email_is_refused(

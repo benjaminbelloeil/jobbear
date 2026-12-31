@@ -571,6 +571,41 @@ def test_a_late_success_is_not_overwritten_by_maybe(
     assert mailbox._settled(db_session, row, datetime.now(UTC)).state == SendState.SENT
 
 
+def test_a_late_success_leaves_the_reminder_of_a_removed_email(
+    client: TestClient, db_session: Session, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+
+    def removed_meanwhile() -> httpx.Response:
+        row = db_session.scalars(select(SentEmail)).one()
+        row.state = SendState.UNKNOWN  # another try gave up waiting
+        db_session.commit()
+        assert mailbox.forget_sent(db_session, application.user_id, row.id)
+        return httpx.Response(200, json={"id": "1"})
+
+    google.on_send = removed_meanwhile
+    send(client, application)
+    db_session.expire_all()
+    assert len(google.sent) == 1
+    assert application.followed_up_at is None
+
+
+def test_remembers_the_follow_up_before_an_email(
+    client: TestClient, db_session: Session, google: FakeGoogle, application: Application
+) -> None:
+    connect(client, google)
+    by_hand = datetime.now(UTC) - timedelta(days=20)
+    application.followed_up_at = by_hand
+    db_session.commit()
+    send(client, application)
+    db_session.expire_all()
+    row = db_session.scalars(select(SentEmail)).one()
+    assert (row.state, row.followed_up_before) == (SendState.SENT, by_hand)
+    assert client.delete(f"/sent-emails/{row.id}").status_code == 204
+    db_session.expire_all()
+    assert application.followed_up_at == by_hand
+
+
 @pytest.mark.parametrize(
     ("answer", "minutes", "reason"),
     [

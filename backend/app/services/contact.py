@@ -21,6 +21,7 @@ there. The sender can write anything in it, so the same rules apply.
 from collections.abc import Mapping
 from typing import Any
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.integrations.email_parsing import email_address
@@ -38,7 +39,7 @@ from app.integrations.matching import (
     is_ats,
     sender_domain,
 )
-from app.models import Application, Company
+from app.models import Application, ApplicationStatus, Company, NextAction
 from app.schemas.application import ContactRead, ContactSource
 from app.services.email_applications import at_saved_domain, known_sender, vouched_for
 
@@ -105,6 +106,12 @@ def _site_of(website: str | None, domain: str | None) -> str | None:
 
 def find_contact(application: Application) -> ContactRead:
     """The best address known already. Opens nothing."""
+    contact = _known_contact(application)
+    contact.none_exists = application.company.no_contact_email
+    return contact
+
+
+def _known_contact(application: Application) -> ContactRead:
     company = application.company
     if address := contact_address(application):
         return ContactRead(address=address, source=ContactSource.EMAIL)
@@ -144,5 +151,33 @@ def save_contact(db: Session, application: Application, address: str) -> Contact
         Company, application.company_id, with_for_update=True, populate_existing=True
     )
     company.contact_email, company.contact_page = address.lower(), None
+    company.no_contact_email = False
+    db.commit()
+    return find_contact(application)
+
+
+def set_no_contact(db: Session, application: Application, none_exists: bool) -> ContactRead:
+    """The user says this company has no address to write to, or takes that back.
+
+    For every application there, like an address they type. That one is kept, in case they take
+    it back.
+    """
+    company = db.get_one(
+        Company, application.company_id, with_for_update=True, populate_existing=True
+    )
+    company.no_contact_email = none_exists
+    if none_exists:
+        # Nobody to follow up with, so that can't be the next step anymore. Only while applied:
+        # there, waiting brings the same reminder back if they undo this. Later on, following up
+        # is a step they picked themselves, and it would be lost.
+        db.execute(
+            update(Application)
+            .where(
+                Application.company_id == company.id,
+                Application.status == ApplicationStatus.APPLIED,
+                Application.next_action == NextAction.FOLLOW_UP,
+            )
+            .values(next_action=NextAction.WAITING)
+        )
     db.commit()
     return find_contact(application)
