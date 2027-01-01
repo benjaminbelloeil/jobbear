@@ -85,6 +85,7 @@ def _note_unfinished(db: Session, email: Email, application: Application) -> Non
             and (later.confidence or 0) >= threshold
             and not is_unfinished(later)
             and known_sender(later, application)
+            and not is_another_job(later, application)
         ):
             note_finishing(later, application, received=True)
     if NextAction.FINISH_APPLICATION not in (before, application.next_action):

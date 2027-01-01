@@ -370,3 +370,11 @@ def test_filing_keeps_a_later_confirmation(
     (application,) = applications(db_session)
     assert application.next_action == step
     assert waiting(db_session) == []
+
+
+def test_filing_ignores_a_later_confirmation_of_another_job(db_session: Session) -> None:
+    application, other = merged(db_session)
+    other.received_at = LATER + timedelta(days=2)
+    stuck(db_session, GENERAL, 10000001)
+    file_unfinished(db_session)
+    assert application.next_action == NextAction.FINISH_APPLICATION
