@@ -29,16 +29,10 @@ def job_number(email: Email) -> str | None:
 
 def own_numbers(application: Application) -> set[str]:
     """The numbers known to be this application's: those in the email that added it. Other emails
-    were linked by their title, which can be wrong."""
+    were linked by their title, which can be wrong. An email the user reviewed is no proof either:
+    linking one and dismissing one leave the same mark (reviewed_at)."""
     added_by = {event.email_id for event in application.status_events if event.from_status is None}
     numbers = (job_number(email) for email in application.emails if email.id in added_by)
-    return {number for number in numbers if number}
-
-
-def _reviewed_numbers(application: Application) -> set[str]:
-    """Numbers in emails the user handled. They may have linked them, or only dismissed them:
-    reviewed_at doesn't say which. So these prove nothing, but they do leave doubt."""
-    numbers = (job_number(email) for email in application.emails if email.reviewed_at is not None)
     return {number for number in numbers if number}
 
 
@@ -48,4 +42,4 @@ def is_another_job(email: Email, application: Application) -> bool:
     if number is None:
         return False
     known = own_numbers(application)
-    return bool(known) and number not in known | _reviewed_numbers(application)
+    return bool(known) and number not in known

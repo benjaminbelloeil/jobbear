@@ -231,9 +231,10 @@ def test_a_dismissed_email_does_not_lend_its_number(db_session: Session) -> None
     application, other = merged(db_session)
     other.reviewed_at = START  # dismissed: the wrong link stayed
     db_session.commit()
-    email = store(db_session, REJECTED, DATABASE, 10000002, LATER)
-    assert application_by_number(db_session, email) is None
+    email = receive(db_session, REJECTED, DATABASE, 10000002, LATER, EmailClassification.REJECTION)
     assert own_numbers(application) == {"10000001"}
+    assert application.status == ApplicationStatus.APPLIED
+    assert waiting(db_session) == [email]
 
 
 # --- Jobs that were folded into another one ---
@@ -253,13 +254,14 @@ def test_a_job_folded_into_another_gets_its_own_application(db_session: Session)
     assert waiting(db_session) == []
 
 
-def test_a_link_the_user_confirmed_is_kept(db_session: Session) -> None:
+def test_an_email_the_user_reviewed_is_not_moved(db_session: Session) -> None:
     application, other = merged(db_session)
     other.reviewed_at = START
     db_session.commit()
     email = receive(db_session, INCOMPLETE, DATABASE, 10000002, LATER)
-    assert len(applications(db_session)) == 1
-    assert email.application_id == application.id
+    assert applications(db_session) == [application]
+    assert other.application_id == application.id
+    assert waiting(db_session) == [email]
 
 
 def test_an_email_that_is_already_linked_is_not_moved(db_session: Session) -> None:
