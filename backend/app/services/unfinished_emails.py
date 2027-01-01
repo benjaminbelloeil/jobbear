@@ -44,7 +44,7 @@ def file_unfinished(db: Session, dry_run: bool = False, user_id: int | None = No
         if email.application is not None:
             if not is_another_job(email, email.application):
                 continue
-            filed.lines.append(f"{about}: taken off application {email.application_id}")
+            about += f", taken off application {email.application_id}"
             email.application = None
             filed.unlinked += 1
         application = application_by_number(db, email)

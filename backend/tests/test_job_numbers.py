@@ -321,7 +321,7 @@ def test_filing_clears_the_emails_already_waiting(db_session: Session) -> None:
     own, folded = stuck(db_session, GENERAL, 10000001), stuck(db_session, DATABASE, 10000002)
     wrong = stuck(db_session, "Software Engineer, Compiler", 10000004, application)
 
-    file_unfinished(db_session, dry_run=True)
+    assert len(file_unfinished(db_session, dry_run=True).lines) == 3  # one line per email
     assert len(applications(db_session)) == 1
 
     file_unfinished(db_session)
