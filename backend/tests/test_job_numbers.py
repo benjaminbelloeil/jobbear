@@ -349,3 +349,22 @@ def test_filing_can_be_limited_to_one_account(db_session: Session) -> None:
     assert email.application_id is None
     (line,) = file_unfinished(db_session, user_id=email.user_id).lines
     assert f"job 10000002: on application {email.application_id}" in line
+
+
+@pytest.mark.parametrize(
+    ("after", "step"),
+    [
+        (timedelta(days=2), NextAction.WAITING),  # the user finished it
+        (timedelta(minutes=5), NextAction.FINISH_APPLICATION),  # the receipt for the form
+    ],
+)
+def test_filing_keeps_a_later_confirmation(
+    db_session: Session, after: timedelta, step: NextAction
+) -> None:
+    receive(db_session, TRACK, GENERAL, 10000001, START)
+    stuck(db_session, GENERAL, 10000001)
+    receive(db_session, TRACK, GENERAL, 10000001, LATER + after)
+    file_unfinished(db_session)
+    (application,) = applications(db_session)
+    assert application.next_action == step
+    assert waiting(db_session) == []

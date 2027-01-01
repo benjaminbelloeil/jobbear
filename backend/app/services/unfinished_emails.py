@@ -11,13 +11,15 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.integrations.classifier import status_for_classification
-from app.models import Email
+from app.models import Application, Email, EmailClassification, NextAction
 from app.services.calendar import add_dates
 from app.services.email_applications import is_unfinished, known_sender, note_finishing
 from app.services.job_numbers import is_another_job, job_number
 from app.services.review_queue import is_history
 from app.services.same_application import application_by_number, split_off
+from app.services.user_settings import effective_threshold
 
 
 @dataclass
@@ -57,7 +59,7 @@ def file_unfinished(db: Session, dry_run: bool = False, user_id: int | None = No
         email.application = application
         add_dates(db, email)
         if known_sender(email, application) and not is_history(email, application):
-            note_finishing(email, application, received=False)
+            _note_unfinished(db, email, application)
         db.flush()
         filed.lines.append(f"{about}: on application {application.id}, {application.next_action}")
     if dry_run:
@@ -65,3 +67,25 @@ def file_unfinished(db: Session, dry_run: bool = False, user_id: int | None = No
     else:
         db.commit()
     return filed
+
+
+def _note_unfinished(db: Session, email: Email, application: Application) -> None:
+    """Make "finish it" the next step, unless a later email confirmed the application.
+
+    The sync reads emails in order, so a confirmation clears the step. Here the older email comes
+    last, so the confirmations after it are gone through again.
+    """
+    before = application.next_action
+    note_finishing(email, application, received=False)
+    threshold = effective_threshold(db, settings, email.user_id)
+    for later in application.emails:
+        if (
+            later.received_at > email.received_at
+            and later.classification == EmailClassification.CONFIRMATION
+            and (later.confidence or 0) >= threshold
+            and not is_unfinished(later)
+            and known_sender(later, application)
+        ):
+            note_finishing(later, application, received=True)
+    if NextAction.FINISH_APPLICATION not in (before, application.next_action):
+        application.next_action = before  # a step the user picked stays
