@@ -1,9 +1,12 @@
 """File the "your application is incomplete" emails that already wait in the Inbox.
 
-For emails read before the sync knew job numbers (job_numbers). Each one goes to the application
-with its number, or takes its job out of the application it was folded into, and that
-application's next step becomes "finish it". One that was put on another job is unlinked, so the
-Inbox asks again. Only emails nobody has decided on are touched.
+link_reminders: the sync calls it when a job is confirmed, for the reminders that came while
+JobBear didn't have the application yet.
+
+file_unfinished: for emails read before the sync knew job numbers (job_numbers). Each one goes to
+the application with its number, or takes its job out of the application it was folded into, and
+that application's next step becomes "finish it". One that was put on another job is unlinked, so
+the Inbox asks again. Only emails nobody has decided on are touched.
 """
 
 from dataclasses import dataclass, field
@@ -18,7 +21,7 @@ from app.services.calendar import add_dates
 from app.services.email_applications import is_unfinished, known_sender, note_finishing
 from app.services.job_numbers import is_another_job, job_number
 from app.services.review_queue import is_history
-from app.services.same_application import application_by_number, split_off
+from app.services.same_application import application_by_number, split_off, waiting_reminders
 from app.services.status_rules import set_finished
 from app.services.user_settings import effective_threshold
 
@@ -70,6 +73,21 @@ def file_unfinished(db: Session, dry_run: bool = False, user_id: int | None = No
     else:
         db.commit()
     return filed
+
+
+def link_reminders(db: Session, confirmation: Email, application: Application) -> None:
+    """Link the reminders about this job that wait in the Inbox, so it stops asking. No commit.
+
+    "Finish it" stays the next step only if the confirmation doesn't answer them (_note_unfinished).
+    """
+    for reminder in waiting_reminders(db, confirmation, application):
+        if not known_sender(reminder, application):
+            continue
+        reminder.application = application
+        if not is_history(reminder, application):
+            _note_unfinished(db, reminder, application)
+        if application.next_action == NextAction.FINISH_APPLICATION:
+            add_dates(db, reminder)  # a deadline for something already sent is only noise
 
 
 def _forget_unfinished(application: Application) -> None:
