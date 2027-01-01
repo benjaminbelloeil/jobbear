@@ -12,7 +12,8 @@ import re
 from app.models import Application, Email
 
 _JOB_NUMBER = re.compile(
-    r"(?:\((?:job |req(?:uisition)? )?ID"
+    r"(?:(?<!\bcandidate )(?<!\bapplicant )(?<!\bapplication )\(ID"
+    r"|\((?:job|req(?:uisition)?) ID"
     r"|\b(?:job|req(?:uisition)?|position|posting) (?:ID|number|no\.?))"
     r"\s?[:#]?\s?#?((?:[A-Z]{1,4}-?)?\d[\d-]{3,}\d)\b",
     re.IGNORECASE,
@@ -27,14 +28,17 @@ def job_number(email: Email) -> str | None:
 
 
 def own_numbers(application: Application) -> set[str]:
-    """The numbers known to be this application's: from the email that added it, and from those
-    the user linked in the Inbox. Other emails were linked by their title, which can be wrong."""
+    """The numbers known to be this application's: those in the email that added it. Other emails
+    were linked by their title, which can be wrong."""
     added_by = {event.email_id for event in application.status_events if event.from_status is None}
-    numbers = (
-        job_number(email)
-        for email in application.emails
-        if email.id in added_by or email.reviewed_at is not None
-    )
+    numbers = (job_number(email) for email in application.emails if email.id in added_by)
+    return {number for number in numbers if number}
+
+
+def _reviewed_numbers(application: Application) -> set[str]:
+    """Numbers in emails the user handled. They may have linked them, or only dismissed them:
+    reviewed_at doesn't say which. So these prove nothing, but they do leave doubt."""
+    numbers = (job_number(email) for email in application.emails if email.reviewed_at is not None)
     return {number for number in numbers if number}
 
 
@@ -44,4 +48,4 @@ def is_another_job(email: Email, application: Application) -> bool:
     if number is None:
         return False
     known = own_numbers(application)
-    return bool(known) and number not in known
+    return bool(known) and number not in known | _reviewed_numbers(application)

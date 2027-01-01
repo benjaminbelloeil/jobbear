@@ -23,10 +23,11 @@ from app.models import (
     StatusEvent,
 )
 from app.schemas.email import EmailSyncResult
-from app.scripts.file_unfinished import file_unfinished
 from app.services.email_sync import sync_emails
-from app.services.job_numbers import job_number
+from app.services.job_numbers import job_number, own_numbers
 from app.services.review_queue import dismiss_review, list_review_queue
+from app.services.same_application import application_by_number
+from app.services.unfinished_emails import file_unfinished
 from tests.conftest import default_user
 
 START = datetime(2026, 12, 28, 13, 0, tzinfo=UTC)
@@ -120,6 +121,9 @@ def merged(db: Session) -> tuple[Application, Email]:
         ("Engineer (ID: 10000001) or Analyst (ID: 10000002)", None),  # a list of jobs
         ("Your candidate ID: 10000001", None),  # the person's, the same for every job
         ("Your application ID: 10000001", None),
+        ("Your candidate (ID: 10000001)", None),
+        ("Your application (ID: 10000001) for Engineer", None),
+        ("Your application (Job ID: 10000001) for Engineer", "10000001"),
         ("Call 10000001", None),
     ],
 )
@@ -189,6 +193,47 @@ def test_a_stranger_who_knows_the_number_changes_nothing(db_session: Session) ->
     (application,) = applications(db_session)
     assert application.next_action == NextAction.WAITING
     assert waiting(db_session) == [email]
+
+
+def test_the_number_can_be_in_the_subject_only(db_session: Session) -> None:
+    first = store(db_session, "Thank you for applying to Nimbus.", GENERAL, 10000001, START)
+    first.subject = f"{GENERAL} (ID: 10000001) at Nimbus"
+    db_session.commit()
+    sync(db_session, GENERAL)
+    receive(db_session, TRACK, GENERAL, 10000002, START)
+    email = receive(db_session, INCOMPLETE, GENERAL, 10000001, LATER)
+    assert email.application_id == applications(db_session)[0].id
+    assert waiting(db_session) == []
+
+
+def test_applying_again_after_a_rejection_is_a_new_application(db_session: Session) -> None:
+    receive(db_session, TRACK, GENERAL, 10000001, START)
+    rejected_at = START + timedelta(days=1)
+    receive(db_session, REJECTED, GENERAL, 10000001, rejected_at, EmailClassification.REJECTION)
+    receive(db_session, TRACK, GENERAL, 10000001, LATER)
+    assert [a.status for a in applications(db_session)] == [
+        ApplicationStatus.REJECTED,
+        ApplicationStatus.APPLIED,
+    ]
+
+
+@pytest.mark.parametrize(("name", "found"), [("Nimbus", True), ("Cumulus", False)])
+def test_a_shared_sender_must_name_the_company(db_session: Session, name: str, found: bool) -> None:
+    shared = "no-reply@greenhouse.io"
+    receive(db_session, TRACK + " Nimbus", GENERAL, 10000001, START, sender=shared)
+    email = store(db_session, INCOMPLETE, GENERAL, 10000001, LATER, sender=shared)
+    email.subject = f"Your {name} job application"
+    (application,) = applications(db_session)
+    assert application_by_number(db_session, email) == (application if found else None)
+
+
+def test_a_dismissed_email_does_not_lend_its_number(db_session: Session) -> None:
+    application, other = merged(db_session)
+    other.reviewed_at = START  # dismissed: the wrong link stayed
+    db_session.commit()
+    email = store(db_session, REJECTED, DATABASE, 10000002, LATER)
+    assert application_by_number(db_session, email) is None
+    assert own_numbers(application) == {"10000001"}
 
 
 # --- Jobs that were folded into another one ---

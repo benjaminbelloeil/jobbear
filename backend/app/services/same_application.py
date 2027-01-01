@@ -20,7 +20,7 @@ answer: such an email may be about the user's profile there, so it never links i
 from collections import defaultdict
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.integrations.classifier import status_for_classification
@@ -29,6 +29,7 @@ from app.integrations.matching import (
     FREE_MAIL,
     OPEN_STATUSES,
     candidate_domains,
+    closed_before,
     is_ats,
     is_shared_ending,
     sender_domain,
@@ -117,7 +118,7 @@ def _only_one_sharing_a_site(db: Session, email: Email, position: str | None) ->
 
 
 def _earlier_with_same_number(db: Session, email: Email) -> list[Email]:
-    """Linked emails from the same address that carry this email's job number, oldest first."""
+    """Linked emails from the same employer that carry this email's job number, oldest first."""
     number = job_number(email)
     if number is None:
         return []
@@ -127,7 +128,12 @@ def _earlier_with_same_number(db: Session, email: Email) -> list[Email]:
             Email.user_id == email.user_id,
             Email.id != email.id,
             Email.application_id.is_not(None),
-            Email.body_text.icontains(number, autoescape=True),
+            or_(
+                *(
+                    column.icontains(number, autoescape=True)
+                    for column in (Email.subject, Email.body_text, Email.snippet)
+                )
+            ),
         )
         .order_by(Email.received_at, Email.id)
     )
@@ -135,17 +141,37 @@ def _earlier_with_same_number(db: Session, email: Email) -> list[Email]:
     return [
         other
         for other in linked
-        if job_number(other) == number and email_address(other.sender) == sender
+        if job_number(other) == number
+        and email_address(other.sender) == sender
+        and other.application is not None
+        and _same_employer(email, other.application)
     ]
 
 
+def _same_employer(email: Email, application: Application) -> bool:
+    """Many companies send from no-reply@greenhouse.io, and two of them can use one number. So an
+    email from such a site must name the company. Any other address is one employer's own."""
+    domain = sender_domain(email.sender)
+    shared = domain is None or is_ats(domain) or domain in FREE_MAIL
+    return not shared or appears(application.company.name, email_text(email))
+
+
 def application_by_number(db: Session, email: Email) -> Application | None:
-    """The one application with this email's job number, open or closed."""
+    """The one application with this email's job number.
+
+    A closed one only for an email from before it closed: a newer one can be about applying
+    again, which is a new application (the same rule as in integrations.matching).
+    """
     number = job_number(email)
     found = {
         other.application
         for other in _earlier_with_same_number(db, email)
-        if other.application and number in own_numbers(other.application)
+        if other.application is not None
+        and number in own_numbers(other.application)
+        and (
+            other.application.status in OPEN_STATUSES
+            or closed_before(other.application, email.received_at)
+        )
     }
     return found.pop() if len(found) == 1 else None
 
