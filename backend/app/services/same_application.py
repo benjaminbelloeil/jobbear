@@ -117,17 +117,17 @@ def _only_one_sharing_a_site(db: Session, email: Email, position: str | None) ->
     return found[0] if len(found) == 1 else None
 
 
-def _earlier_with_same_number(db: Session, email: Email) -> list[Email]:
-    """Linked emails from the same employer that carry this email's job number, oldest first."""
+def _with_same_number(db: Session, email: Email, *, linked: bool) -> list[Email]:
+    """The user's other emails from this sender with this email's job number, oldest first."""
     number = job_number(email)
     if number is None:
         return []
-    linked = db.scalars(
+    found = db.scalars(
         select(Email)
         .where(
             Email.user_id == email.user_id,
             Email.id != email.id,
-            Email.application_id.is_not(None),
+            Email.application_id.is_not(None) if linked else Email.application_id.is_(None),
             or_(
                 *(
                     column.icontains(number, autoescape=True)
@@ -140,11 +140,34 @@ def _earlier_with_same_number(db: Session, email: Email) -> list[Email]:
     sender = email_address(email.sender)
     return [
         other
-        for other in linked
-        if job_number(other) == number
-        and email_address(other.sender) == sender
-        and other.application is not None
-        and _same_employer(email, other.application)
+        for other in found
+        if job_number(other) == number and email_address(other.sender) == sender
+    ]
+
+
+def _earlier_with_same_number(db: Session, email: Email) -> list[Email]:
+    """Linked emails from the same employer that carry this email's job number, oldest first."""
+    return [
+        other
+        for other in _with_same_number(db, email, linked=True)
+        if other.application is not None and _same_employer(email, other.application)
+    ]
+
+
+def waiting_reminders(db: Session, email: Email, application: Application) -> list[Email]:
+    """The "not finished" emails about this email's job that still wait in the Inbox.
+
+    Only if the number is the application's own: a title alone can't say which job it is.
+    """
+    if job_number(email) not in own_numbers(application):
+        return []
+    return [
+        other
+        for other in _with_same_number(db, email, linked=False)
+        if other.reviewed_at is None
+        and other.processed_at is not None
+        and is_unfinished(other)
+        and _same_employer(other, application)
     ]
 
 
