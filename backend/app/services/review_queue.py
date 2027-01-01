@@ -17,7 +17,9 @@ Even then, an email does not need the user when it is settled (see is_settled):
     - its label implies the status the application already has (a REJECTION for a
       rejected application): there is nothing to decide;
     - it is history: the application is closed and the email arrived before its last
-      status change (an old confirmation for an application rejected since).
+      status change (an old confirmation for an application rejected since);
+    - it says an application isn't finished, and its job number says which one: that is the
+      application's next step, on the calendar until it's done.
 Without these, a first sync over months of email fills the inbox with hundreds of
 "decisions" that are not decisions.
 
@@ -48,7 +50,13 @@ from app.models import (
     StatusEvent,
 )
 from app.services.calendar import add_dates
-from app.services.email_applications import add_application, note_done
+from app.services.email_applications import (
+    add_application,
+    is_unfinished,
+    known_sender,
+    note_done,
+)
+from app.services.job_numbers import job_number, own_numbers
 from app.services.postings import save_posting
 from app.services.status_rules import change_status, set_finished
 from app.services.user_settings import effective_threshold
@@ -76,8 +84,20 @@ def is_settled(email: Email, threshold: float) -> bool:
     implied = status_for_classification(email.classification) if email.classification else None
     if implied is not None and implied == application.status:
         return True
+    if implied is None and _is_noted_as_unfinished(email, application):
+        return True
 
     return is_history(email, application)
+
+
+def _is_noted_as_unfinished(email: Email, application: Application) -> bool:
+    """The email says this application isn't finished, and there is no doubt that it means this
+    one: "finish it" is its next step already (email_applications.note_finishing)."""
+    return (
+        is_unfinished(email)
+        and job_number(email) in own_numbers(application)
+        and known_sender(email, application)
+    )
 
 
 def is_history(email: Email, application: Application) -> bool:
