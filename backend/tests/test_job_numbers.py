@@ -378,3 +378,22 @@ def test_filing_ignores_a_later_confirmation_of_another_job(db_session: Session)
     stuck(db_session, GENERAL, 10000001)
     file_unfinished(db_session)
     assert application.next_action == NextAction.FINISH_APPLICATION
+
+
+@pytest.mark.parametrize(
+    ("own_request", "step"),
+    [(False, NextAction.WAITING), (True, NextAction.FINISH_APPLICATION)],
+)
+def test_filing_drops_the_step_another_job_left(
+    db_session: Session, own_request: bool, step: NextAction
+) -> None:
+    receive(db_session, TRACK, GENERAL, 10000001, START)
+    (application,) = applications(db_session)
+    wrong = stuck(db_session, "Software Engineer, Compiler", 10000004, application)
+    if own_request:
+        stuck(db_session, GENERAL, 10000001, application)
+    application.next_action = NextAction.FINISH_APPLICATION
+    db_session.commit()
+    file_unfinished(db_session)
+    assert wrong.application_id is None
+    assert application.next_action == step

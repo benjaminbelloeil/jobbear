@@ -19,6 +19,7 @@ from app.services.email_applications import is_unfinished, known_sender, note_fi
 from app.services.job_numbers import is_another_job, job_number
 from app.services.review_queue import is_history
 from app.services.same_application import application_by_number, split_off
+from app.services.status_rules import set_finished
 from app.services.user_settings import effective_threshold
 
 
@@ -41,11 +42,13 @@ def file_unfinished(db: Session, dry_run: bool = False, user_id: int | None = No
         if not is_unfinished(email) or label is None or status_for_classification(label):
             continue
         about = f"user {email.user_id}, email {email.id}, job {job_number(email)}"
-        if email.application is not None:
-            if not is_another_job(email, email.application):
+        wrong = email.application
+        if wrong is not None:
+            if not is_another_job(email, wrong):
                 continue
-            about += f", taken off application {email.application_id}"
+            about += f", taken off application {wrong.id}"
             email.application = None
+            _forget_unfinished(wrong)
             filed.unlinked += 1
         application = application_by_number(db, email)
         if application is not None:
@@ -67,6 +70,16 @@ def file_unfinished(db: Session, dry_run: bool = False, user_id: int | None = No
     else:
         db.commit()
     return filed
+
+
+def _forget_unfinished(application: Application) -> None:
+    """Another job's email set "finish it" here. Drop the step, unless an email about this job
+    asks for it too."""
+    if not any(
+        is_unfinished(email) and not is_another_job(email, application)
+        for email in application.emails
+    ):
+        set_finished(application, True)
 
 
 def _note_unfinished(db: Session, email: Email, application: Application) -> None:
