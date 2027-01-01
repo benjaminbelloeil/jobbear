@@ -1,9 +1,12 @@
 """File the "your application is incomplete" emails that already wait in the Inbox.
 
-For emails read before the sync knew job numbers (job_numbers). Each one goes to the application
-with its number, or takes its job out of the application it was folded into, and that
-application's next step becomes "finish it". One that was put on another job is unlinked, so the
-Inbox asks again. Only emails nobody has decided on are touched.
+link_reminders: the sync calls it when a job is confirmed, for the reminders that came while
+JobBear didn't have the application yet.
+
+file_unfinished: for emails read before the sync knew job numbers (job_numbers). Each one goes to
+the application with its number, or takes its job out of the application it was folded into, and
+that application's next step becomes "finish it". One that was put on another job is unlinked, so
+the Inbox asks again. Only emails nobody has decided on are touched.
 """
 
 from dataclasses import dataclass, field
@@ -18,7 +21,7 @@ from app.services.calendar import add_dates
 from app.services.email_applications import is_unfinished, known_sender, note_finishing
 from app.services.job_numbers import is_another_job, job_number
 from app.services.review_queue import is_history
-from app.services.same_application import application_by_number, split_off
+from app.services.same_application import application_by_number, split_off, waiting_reminders
 from app.services.status_rules import set_finished
 from app.services.user_settings import effective_threshold
 
@@ -70,6 +73,37 @@ def file_unfinished(db: Session, dry_run: bool = False, user_id: int | None = No
     else:
         db.commit()
     return filed
+
+
+def link_reminders(db: Session, confirmation: Email, application: Application) -> None:
+    """Link the reminders about this job that wait in the Inbox, so it stops asking. No commit.
+
+    "Finish it" stays the next step only if the confirmation doesn't answer them (_note_unfinished).
+    """
+    for found in waiting_reminders(db, confirmation, application):
+        reminder = _lock_if_waiting(db, found)
+        if reminder is None or not known_sender(reminder, application):
+            continue
+        reminder.application = application
+        if not is_history(reminder, application):
+            _note_unfinished(db, reminder, application)
+        if application.next_action == NextAction.FINISH_APPLICATION:
+            add_dates(db, reminder)  # a deadline for something already sent is only noise
+
+
+def _lock_if_waiting(db: Session, email: Email) -> Email | None:
+    """Lock the email's row until the commit, or None if the user answered it in the meantime.
+
+    The Inbox locks the row too (review_queue._get_open_email). If it holds the lock, the user is
+    answering right now, so skip the email: waiting could deadlock, as both also write the
+    application.
+    """
+    return db.scalar(
+        select(Email)
+        .where(Email.id == email.id, Email.reviewed_at.is_(None), Email.application_id.is_(None))
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
 
 
 def _forget_unfinished(application: Application) -> None:

@@ -8,7 +8,7 @@ wrote that none of the eleven was finished, and all of those emails landed in th
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.integrations.classifier import ClassificationResult
@@ -21,12 +21,14 @@ from app.models import (
     EventSource,
     NextAction,
     StatusEvent,
+    User,
 )
 from app.schemas.email import EmailSyncResult
+from app.services import unfinished_emails
 from app.services.email_sync import sync_emails
 from app.services.job_numbers import job_number, own_numbers
 from app.services.review_queue import dismiss_review, list_review_queue
-from app.services.same_application import application_by_number
+from app.services.same_application import application_by_number, waiting_reminders
 from app.services.unfinished_emails import file_unfinished
 from tests.conftest import default_user
 
@@ -35,6 +37,9 @@ LATER = START + timedelta(days=3)
 SENDER = "noreply@mail.nimbus.jobs <noreply@mail.nimbus.jobs>"
 TRACK = "Thank you for your interest in {role} (ID: {number}). You can check the status here."
 INCOMPLETE = "Your application for the position of {role} (ID: {number}) is incomplete."
+SUBMITTED = (
+    "Thank you for applying to Nimbus! We received your application for {role} (ID: {number})."
+)
 REJECTED = "Thank you for applying for the {role} (ID: {number}) position. We chose others."
 GENERAL, DATABASE = "Software Engineer, Early Career", "Software Engineer (Database) Early Career"
 
@@ -304,6 +309,88 @@ def test_an_application_the_user_typed_in_is_never_split(db_session: Session) ->
     receive(db_session, INCOMPLETE, GENERAL, 10000001, LATER)
     assert applications(db_session) == [typed]
     assert typed.next_action == NextAction.FINISH_APPLICATION
+
+
+# --- A reminder that waited in the Inbox until the job was submitted ---
+
+
+def test_a_confirmation_clears_the_reminder_that_waited(db_session: Session) -> None:
+    reminder = receive(db_session, INCOMPLETE, GENERAL, 10000001, START)
+    other = receive(db_session, INCOMPLETE, DATABASE, 10000002, START)
+    assert waiting(db_session) == [other, reminder]
+
+    receive(db_session, SUBMITTED, GENERAL, 10000001, LATER)
+    (application,) = applications(db_session)
+    assert reminder.application_id == application.id
+    assert application.next_action == NextAction.WAITING  # submitted: nothing left to finish
+    assert waiting(db_session) == [other]  # another number is another job
+
+
+def test_a_receipt_minutes_after_the_reminder_does_not_finish_it(db_session: Session) -> None:
+    receive(db_session, INCOMPLETE, GENERAL, 10000001, START)
+    receive(db_session, TRACK, GENERAL, 10000001, START + timedelta(minutes=5))
+    (application,) = applications(db_session)
+    assert application.next_action == NextAction.FINISH_APPLICATION
+    assert waiting(db_session) == []
+
+
+def test_a_reminder_from_after_the_confirmation_is_not_cleared_by_it(db_session: Session) -> None:
+    reminder = receive(db_session, INCOMPLETE, GENERAL, 10000001, LATER)
+    receive(db_session, SUBMITTED, GENERAL, 10000001, START)  # synced late
+    (application,) = applications(db_session)
+    assert reminder.application_id == application.id
+    assert application.next_action == NextAction.FINISH_APPLICATION
+
+
+def test_a_confirmation_leaves_a_dismissed_reminder_alone(db_session: Session) -> None:
+    reminder = receive(db_session, INCOMPLETE, GENERAL, 10000001, START)
+    dismiss_review(db_session, reminder.user_id, reminder.id)
+    receive(db_session, SUBMITTED, GENERAL, 10000001, LATER)
+    (application,) = applications(db_session)
+    assert reminder.application_id is None
+    assert application.next_action == NextAction.WAITING
+
+
+def test_an_answer_given_during_the_sync_wins(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reminder = receive(db_session, INCOMPLETE, GENERAL, 10000001, START)
+
+    def answered_right_after(db: Session, email: Email, application: Application) -> list[Email]:
+        found = waiting_reminders(db, email, application)
+        # Straight to the database, like another request: this session still has the old row.
+        db.execute(
+            update(Email)
+            .where(Email.id == reminder.id)
+            .values(reviewed_at=LATER)
+            .execution_options(synchronize_session=False)
+        )
+        return found
+
+    monkeypatch.setattr(unfinished_emails, "waiting_reminders", answered_right_after)
+    receive(db_session, SUBMITTED, GENERAL, 10000001, LATER)
+    db_session.refresh(reminder)
+    assert (reminder.application_id, reminder.reviewed_at) == (None, LATER)
+
+
+def test_a_confirmation_leaves_a_strangers_reminder_waiting(db_session: Session) -> None:
+    reminder = receive(
+        db_session, INCOMPLETE, GENERAL, 10000001, START, sender="x@stranger.example"
+    )
+    receive(db_session, SUBMITTED, GENERAL, 10000001, LATER)
+    assert reminder.application_id is None
+    assert waiting(db_session) == [reminder]
+
+
+def test_a_confirmation_leaves_another_users_reminder_alone(db_session: Session) -> None:
+    other_user = User(email="other@example.com")
+    db_session.add(other_user)
+    db_session.flush()
+    reminder = receive(db_session, INCOMPLETE, GENERAL, 10000001, START)
+    reminder.user_id = other_user.id
+    db_session.commit()
+    receive(db_session, SUBMITTED, GENERAL, 10000001, LATER)
+    assert reminder.application_id is None
 
 
 # --- Emails that were already waiting when this rule came ---

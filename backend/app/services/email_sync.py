@@ -14,8 +14,10 @@ Intake is forwarding (4.3), so nothing is fetched here: the emails are already i
        email (`event.email_id`). An invalid transition is not an error: the email is left
        for the review queue, where a human decides.
        An email that says the application isn't finished sets that as its next step instead
-       (email_applications.note_finishing). One that says the test or interview is done
-       hands the next step to the company (email_applications.note_done).
+       (email_applications.note_finishing), and the confirmation of a job also files the
+       reminders about it that wait in the Inbox (unfinished_emails.link_reminders).
+       One that says the test or interview is done hands the next step to the company
+       (email_applications.note_done).
     4. Put the interview times and deadlines in it on the calendar (services.calendar).
     5. Set `processed_at`.
 
@@ -80,6 +82,7 @@ from app.services.same_application import (
     split_off,
 )
 from app.services.status_rules import InvalidTransitionError, change_status
+from app.services.unfinished_emails import link_reminders
 from app.services.user_settings import chosen_thresholds
 
 logger = logging.getLogger(__name__)
@@ -225,6 +228,8 @@ def process_email(
         note_finishing(email, application, received=received)
         if sure and result.classification in NOTHING_TO_CHANGE:
             note_done(db, email, application)
+        if received:
+            link_reminders(db, email, application)
 
     email.processed_at = now
     return application is not None, auto_updated, created
