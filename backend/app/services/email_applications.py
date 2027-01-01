@@ -18,6 +18,8 @@ Rules that keep wrong applications out:
       came from email too: both titles are the company's own. If the user typed the first one,
       ask: it may be the same job under their own title.
     - Only closed applications there: this is a new one (they applied again).
+    - A job number in the email ("ID: 10000001") goes before all of these: the same number is
+      the same application, another number is another one (services.job_numbers).
 
 An email with news (a test, an interview, a rejection, an offer) goes through
 application_for_news: what the AI read in it can find the application when the sender and the
@@ -60,6 +62,7 @@ from app.models import (
     StatusEvent,
 )
 from app.services.email_intake import make_snippet
+from app.services.job_numbers import is_another_job
 from app.services.resumes import default_resume_id
 from app.services.status_rules import default_next_action, set_done, set_finished
 from app.services.user_settings import user_zone
@@ -164,14 +167,14 @@ def find_company(db: Session, user_id: int, name: str) -> Company | None:
     return next((company for company in companies if _company_key(company.name) == key), None)
 
 
-def _open_applications(db: Session, company: Company) -> list[Application]:
-    return list(
-        db.scalars(
-            select(Application).where(
-                Application.company_id == company.id, Application.status.in_(OPEN_STATUSES)
-            )
+def _open_applications(db: Session, company: Company, email: Email) -> list[Application]:
+    """The open applications there that this email can be about: not another job's."""
+    open_ones = db.scalars(
+        select(Application).where(
+            Application.company_id == company.id, Application.status.in_(OPEN_STATUSES)
         )
     )
+    return [application for application in open_ones if not is_another_job(email, application)]
 
 
 def _company_domain(name: str, sender: str) -> str | None:
@@ -609,7 +612,7 @@ def application_for_news(
         return None
     fitting = [
         application
-        for application in (_open_applications(db, company) if company else [])
+        for application in (_open_applications(db, company, email) if company else [])
         if position is None or same_role(application.position, position)
     ]
     return fitting[0] if len(fitting) == 1 else None
@@ -706,7 +709,7 @@ def find_or_add(
         return matched, False
 
     company = matched.company if matched else find_company(db, email.user_id, company_name)
-    open_ones = _open_applications(db, company) if company else []
+    open_ones = _open_applications(db, company, email) if company else []
     exact = [app for app in open_ones if _role_words(app.position) == _role_words(position)]
     if len(exact) == 1:
         return exact[0], False

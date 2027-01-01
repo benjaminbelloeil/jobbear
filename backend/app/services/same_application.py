@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.integrations.classifier import status_for_classification
+from app.integrations.email_parsing import email_address
 from app.integrations.matching import (
     FREE_MAIL,
     OPEN_STATUSES,
@@ -32,9 +33,16 @@ from app.integrations.matching import (
     is_shared_ending,
     sender_domain,
 )
-from app.models import Application, Email
-from app.services.email_applications import appears, email_text, same_role
+from app.models import Application, Email, StatusEvent
+from app.services.email_applications import (
+    add_application,
+    appears,
+    email_text,
+    is_unfinished,
+    same_role,
+)
 from app.services.email_links import HIRING_SITES, SOCIAL_SITES, finish_link
+from app.services.job_numbers import is_another_job, job_number, own_numbers
 
 # Sites many companies share: a link there doesn't say whose job it is.
 _SHARED_SITES = SOCIAL_SITES | HIRING_SITES | FREE_MAIL
@@ -97,6 +105,8 @@ def _only_one_sharing_a_site(db: Session, email: Email, position: str | None) ->
         if position and not any(same_role(name, position) for name in names):
             continue
         application = db.get_one(Application, application_id)
+        if is_another_job(email, application):
+            continue
         others = [other for other in application.emails if other.id != email.id]
         links = _linked_sites(application.job_url)
         links = links.union(*(_linked_sites(finish_link(other)) for other in others))
@@ -104,3 +114,70 @@ def _only_one_sharing_a_site(db: Session, email: Email, position: str | None) ->
         if writes_from & links or leads_to & senders:
             found.append(application)
     return found[0] if len(found) == 1 else None
+
+
+def _earlier_with_same_number(db: Session, email: Email) -> list[Email]:
+    """Linked emails from the same address that carry this email's job number, oldest first."""
+    number = job_number(email)
+    if number is None:
+        return []
+    linked = db.scalars(
+        select(Email)
+        .where(
+            Email.user_id == email.user_id,
+            Email.id != email.id,
+            Email.application_id.is_not(None),
+            Email.body_text.icontains(number, autoescape=True),
+        )
+        .order_by(Email.received_at, Email.id)
+    )
+    sender = email_address(email.sender)
+    return [
+        other
+        for other in linked
+        if job_number(other) == number and email_address(other.sender) == sender
+    ]
+
+
+def application_by_number(db: Session, email: Email) -> Application | None:
+    """The one application with this email's job number, open or closed."""
+    number = job_number(email)
+    found = {
+        other.application
+        for other in _earlier_with_same_number(db, email)
+        if other.application and number in own_numbers(other.application)
+    }
+    return found.pop() if len(found) == 1 else None
+
+
+def split_off(db: Session, email: Email, position: str | None) -> Application | None:
+    """Give an unfinished job its own application if it was folded into another job's. No commit.
+
+    "Keep track of your application" emails for jobs with alike titles used to land on one
+    application. When the company then says one of those jobs isn't finished, there is nothing to
+    put "finish it" on, so the job is taken out, with the emails that carry its number.
+
+    Only what the sync put together by itself: an email the user linked, or one that changed the
+    status, stays where it is. None = nothing to take out, so the Inbox asks.
+    """
+    if not is_unfinished(email) or not position or not appears(position, email_text(email)):
+        return None
+    earlier = _earlier_with_same_number(db, email)
+    if not earlier or any(
+        other.application is None
+        or other.reviewed_at is not None
+        or not is_another_job(email, other.application)
+        for other in earlier
+    ):
+        return None
+    ids = [other.id for other in earlier]
+    if db.scalar(select(StatusEvent.id).where(StatusEvent.email_id.in_(ids)).limit(1)):
+        return None
+    first = earlier[0]
+    assert first.application is not None  # checked above; narrows the type
+    application = add_application(
+        db, first, company_name=first.application.company.name, position=position
+    )
+    for other in earlier:
+        other.application = application
+    return application

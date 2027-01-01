@@ -36,7 +36,8 @@ where the user can decide by hand, and a later pass sorts the ones still waiting
 
 "Needs review" mirrors the review queue (4.5): no application, or a confidence below the
 threshold, or a confident label that changed nothing (the rules refuse it, or an unknown sender).
-An application that was started but not sent (email_applications.is_unfinished) always is.
+An application that was started but not sent (email_applications.is_unfinished) always is, unless
+the job's number says which one it is: then "finish it" is that application's next step.
 """
 
 import logging
@@ -69,10 +70,15 @@ from app.services.email_applications import (
     posting_link,
 )
 from app.services.email_intake import ai_text
+from app.services.job_numbers import is_another_job
 from app.services.postings import save_posting
 from app.services.replies import application_answered
 from app.services.review_queue import is_history, is_settled
-from app.services.same_application import application_by_link
+from app.services.same_application import (
+    application_by_link,
+    application_by_number,
+    split_off,
+)
 from app.services.status_rules import InvalidTransitionError, change_status
 from app.services.user_settings import chosen_thresholds
 
@@ -159,7 +165,12 @@ def process_email(
     The classifier runs before anything is written, so if it raises, the email row is
     untouched and the rollback has nothing of ours to undo.
     """
-    matched = email.application or application_answered(db, email) or match_email(db, email)
+    numbered = None if email.application else application_by_number(db, email)
+    matched = email.application or numbered or application_answered(db, email)
+    if matched is None:
+        matched = match_email(db, email)
+        if matched is not None and is_another_job(email, matched):
+            matched = None
     text = ai_text(email, full=settings.ai_reads_full_email)
     result = classify(email.subject, text)
     if result.classification in NOTHING_TO_CHANGE and (
@@ -169,7 +180,11 @@ def process_email(
         result = result.model_copy(update={"confidence": min(GUESSING, threshold / 2)})
     # The same job under another company's name, unless the name already found an application.
     elsewhere = None if matched else application_by_link(db, email, result.position_guess)
-    application, created = elsewhere, False
+    application, created = numbered or elsewhere, False
+    unlinked = application is None and email.application is None  # linked before: never move it
+    if unlinked and result.classification in NOTHING_TO_CHANGE:
+        application = split_off(db, email, result.position_guess)
+        created = application is not None
     if application is None:
         application, created = find_or_add(db, email, matched, result, threshold)
     if application is None and result.classification in NOTHING_TO_CHANGE:
