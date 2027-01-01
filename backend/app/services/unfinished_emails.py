@@ -80,14 +80,30 @@ def link_reminders(db: Session, confirmation: Email, application: Application) -
 
     "Finish it" stays the next step only if the confirmation doesn't answer them (_note_unfinished).
     """
-    for reminder in waiting_reminders(db, confirmation, application):
-        if not known_sender(reminder, application):
+    for found in waiting_reminders(db, confirmation, application):
+        reminder = _lock_if_waiting(db, found)
+        if reminder is None or not known_sender(reminder, application):
             continue
         reminder.application = application
         if not is_history(reminder, application):
             _note_unfinished(db, reminder, application)
         if application.next_action == NextAction.FINISH_APPLICATION:
             add_dates(db, reminder)  # a deadline for something already sent is only noise
+
+
+def _lock_if_waiting(db: Session, email: Email) -> Email | None:
+    """Lock the email's row until the commit, or None if the user answered it in the meantime.
+
+    The Inbox locks the row too (review_queue._get_open_email). If it holds the lock, the user is
+    answering right now, so skip the email: waiting could deadlock, as both also write the
+    application.
+    """
+    return db.scalar(
+        select(Email)
+        .where(Email.id == email.id, Email.reviewed_at.is_(None), Email.application_id.is_(None))
+        .with_for_update(skip_locked=True)
+        .execution_options(populate_existing=True)
+    )
 
 
 def _forget_unfinished(application: Application) -> None:
